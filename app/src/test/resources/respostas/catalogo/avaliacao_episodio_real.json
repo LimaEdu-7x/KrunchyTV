@@ -1,0 +1,6 @@
+{
+  "_fonte": "Formato do EpisodeRating da Crunchyroll (crunchyroll-rs src/media/anime/episode.rs, Episode::rating -> GET /content-reviews/v3/user/{account}/rating/episode/{id}; citado em docs/pesquisa/rotas-f2-f7.md:98). Valores ilustrativos, sem chamada real.",
+  "up": { "displayed": "1.7", "unit": "K" },
+  "down": { "displayed": "38", "unit": "" },
+  "total": 1738
+}

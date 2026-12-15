@@ -1,0 +1,7 @@
+{
+  "1s": { "displayed": "10", "unit": "", "percentage": 2 },
+  "5s": { "displayed": "300", "unit": "", "percentage": 60 },
+  "total": 500,
+  "average": "4.2",
+  "rating": "5s"
+}

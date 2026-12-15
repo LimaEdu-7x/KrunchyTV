@@ -1,0 +1,14 @@
+{
+  "data": [
+    {
+      "id": "entrada-1",
+      "panel": {
+        "id": "serie-2",
+        "title": "Outro Anime",
+        "images": {
+          "poster_wide": [[{ "source": "https://static.crunchyroll.com/assets/wide/serie-2.jpg" }]]
+        }
+      }
+    }
+  ]
+}

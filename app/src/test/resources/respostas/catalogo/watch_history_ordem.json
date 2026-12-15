@@ -1,0 +1,15 @@
+{
+  "data": [
+    {
+      "panel": { "id": "ep-1", "episode_metadata": { "series_id": "serie-1", "season_number": 1, "episode_number": 1 } },
+      "playhead": 10,
+      "fully_watched": false
+    },
+    {
+      "panel": { "id": "ep-2", "episode_metadata": { "series_id": "serie-2", "season_number": 1, "episode_number": 1 } },
+      "playhead": 20,
+      "fully_watched": false
+    }
+  ],
+  "total": 2
+}

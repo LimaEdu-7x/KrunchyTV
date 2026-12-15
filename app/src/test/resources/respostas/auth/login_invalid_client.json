@@ -1,0 +1,7 @@
+{
+  "code": "auth.obtain_access_token.missing_client_credential",
+  "context": [
+    { "code": "auth.obtain_access_token.missing_client_credentials", "field": "Authorization" }
+  ],
+  "error": "invalid_client"
+}

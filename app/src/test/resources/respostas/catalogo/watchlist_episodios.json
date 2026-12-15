@@ -1,0 +1,23 @@
+{
+  "data": [
+    {
+      "panel": {
+        "id": "ep-10",
+        "title": "Episódio 10",
+        "episode_metadata": { "series_id": "serie-1", "season_number": 2, "episode_number": 10 },
+        "images": {
+          "thumbnail": [[{ "source": "https://static.crunchyroll.com/assets/ep/ep-10.jpg" }]]
+        }
+      }
+    },
+    {
+      "panel": {
+        "id": "serie-2",
+        "title": "Outro Anime",
+        "images": {
+          "poster_tall": [[{ "source": "https://static.crunchyroll.com/assets/poster/serie-2.jpg" }]]
+        }
+      }
+    }
+  ]
+}

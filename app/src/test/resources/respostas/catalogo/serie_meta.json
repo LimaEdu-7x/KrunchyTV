@@ -1,0 +1,19 @@
+{
+  "data": [
+    {
+      "id": "serie-3",
+      "series_metadata": {
+        "title": "Meta Anime",
+        "description": "Descrição da meta",
+        "season_year": 2019,
+        "audio_locales": ["ja-JP"],
+        "subtitle_locales": ["pt-BR"],
+        "genres": [{ "id": "drama" }],
+        "maturity_ratings": ["TV-MA"]
+      },
+      "images": {
+        "poster_tall": [[{ "source": "https://static.crunchyroll.com/assets/poster/serie-3.jpg" }]]
+      }
+    }
+  ]
+}

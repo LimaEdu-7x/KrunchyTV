@@ -1,0 +1,34 @@
+{
+  "data": [
+    {
+      "id": "ep-1",
+      "episode_number": 1,
+      "season_number": 1,
+      "title": "Episódio 1",
+      "duration_ms": 1440000,
+      "rating": {
+        "up": { "displayed": "1.7", "unit": "K" },
+        "down": { "displayed": "38", "unit": "" },
+        "total": 1738
+      },
+      "images": {
+        "thumbnail": [[{ "source": "https://static.crunchyroll.com/assets/ep/ep-1.jpg" }]]
+      }
+    },
+    {
+      "id": "ep-2",
+      "episode_number": 2,
+      "season_number": 1,
+      "title": "Episódio 2",
+      "duration_ms": 1440000,
+      "rating": {
+        "up": { "displayed": "842", "unit": "" },
+        "down": { "displayed": "11", "unit": "" },
+        "total": 853
+      },
+      "images": {
+        "thumbnail": [[{ "source": "https://static.crunchyroll.com/assets/ep/ep-2.jpg" }]]
+      }
+    }
+  ]
+}

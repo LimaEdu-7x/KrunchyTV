@@ -1,0 +1,38 @@
+{
+  "data": [
+    {
+      "id": "action",
+      "slug": "action",
+      "images": {
+        "background": [
+          [
+            { "source": "https://static.crunchyroll.com/assets/acao-240.jpg", "width": 240 },
+            { "source": "https://static.crunchyroll.com/assets/acao-640.jpg", "width": 640 }
+          ]
+        ],
+        "low": [
+          [{ "source": "https://static.crunchyroll.com/assets/low/acao.jpg" }]
+        ]
+      },
+      "localization": {
+        "title": "Ação",
+        "description": "Animes de ação",
+        "locale": "pt-BR"
+      }
+    },
+    {
+      "id": "drama",
+      "slug": "drama",
+      "images": {
+        "background": [
+          [{ "source": "https://static.crunchyroll.com/assets/drama-400.jpg", "width": 400 }]
+        ]
+      },
+      "localization": {
+        "title": "Drama",
+        "description": "Animes de drama",
+        "locale": "pt-BR"
+      }
+    }
+  ]
+}

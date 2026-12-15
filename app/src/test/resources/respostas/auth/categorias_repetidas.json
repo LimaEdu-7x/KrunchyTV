@@ -1,0 +1,25 @@
+{
+  "_fonte": "Formato do CategoryInformation do crunchyroll-rs (categories.rs). Com arte, para os testes de cache não dispararem o browse de reserva.",
+  "data": [
+    {
+      "id": "acao",
+      "slug": "acao",
+      "images": {
+        "background": [
+          { "source": "https://static.crunchyroll.com/assets/cat/acao-640.jpg", "type": "background", "width": 640, "height": 360 }
+        ]
+      },
+      "localization": { "title": "Ação", "description": "Porrada", "locale": "pt-BR" }
+    },
+    {
+      "id": "acao",
+      "slug": "acao",
+      "images": {
+        "background": [
+          { "source": "https://static.crunchyroll.com/assets/cat/acao-640.jpg", "type": "background", "width": 640, "height": 360 }
+        ]
+      },
+      "localization": { "title": "Ação", "description": "Porrada", "locale": "pt-BR" }
+    }
+  ]
+}

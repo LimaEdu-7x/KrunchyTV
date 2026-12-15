@@ -1,0 +1,33 @@
+{
+  "data": [
+    {
+      "type": "series",
+      "items": [
+        {
+          "type": "series",
+          "id": "serie-one-piece",
+          "title": "One Piece",
+          "description": "Piratas em busca do lendário tesouro.",
+          "images": {
+            "poster_tall": [[{ "source": "https://static.crunchyroll.com/assets/poster/onepiece.jpg" }]],
+            "poster_wide": [[{ "source": "https://static.crunchyroll.com/assets/wide/onepiece.jpg" }]]
+          },
+          "audio_locales": ["ja-JP", "pt-BR"]
+        },
+        {
+          "type": "series",
+          "id": "serie-another-one",
+          "title": "Another One",
+          "description": "Outra série fictícia.",
+          "images": {
+            "poster_tall": [[{ "source": "https://static.crunchyroll.com/assets/poster/another.jpg" }]],
+            "poster_wide": [[{ "source": "https://static.crunchyroll.com/assets/wide/another.jpg" }]]
+          },
+          "audio_locales": ["ja-JP"]
+        }
+      ],
+      "total": 2
+    }
+  ],
+  "total": 2
+}

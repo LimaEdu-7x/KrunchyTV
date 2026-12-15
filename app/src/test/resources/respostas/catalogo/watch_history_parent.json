@@ -1,0 +1,17 @@
+{
+  "data": [
+    {
+      "parent_id": "serie-1",
+      "panel": {
+        "id": "ep-9",
+        "title": "Episódio 9",
+        "episode_metadata": { "season_number": 1, "episode_number": 9 },
+        "images": {
+          "thumbnail": [[{ "source": "https://static.crunchyroll.com/assets/ep/ep-9.jpg" }]]
+        }
+      },
+      "playhead": 10,
+      "fully_watched": false
+    }
+  ]
+}

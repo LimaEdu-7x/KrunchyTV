@@ -1,0 +1,16 @@
+{
+  "url": "https://cr-play-service.prd.crunchyrollsvc.com/v2/abc123/manifest.mpd",
+  "audioLocale": "pt-BR",
+  "subtitles": [],
+  "captions": [],
+  "token": "token-play-ficticio",
+  "session": {
+    "renewSeconds": 5,
+    "usesStreamLimits": false
+  },
+  "versions": [],
+  "drm": {
+    "name": "widevine",
+    "drmUrl": ""
+  }
+}

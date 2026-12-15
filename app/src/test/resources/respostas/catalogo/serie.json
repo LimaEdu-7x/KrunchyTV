@@ -1,0 +1,18 @@
+{
+  "data": [
+    {
+      "id": "serie-1",
+      "title": "Anime Fictício",
+      "description": "<p>Sinopse fictícia do anime.</p>",
+      "season_year": 2020,
+      "images": {
+        "poster_tall": [[{ "source": "https://static.crunchyroll.com/assets/poster/serie-1.jpg" }]],
+        "poster_wide": [[{ "source": "https://static.crunchyroll.com/assets/wide/serie-1.jpg" }]]
+      },
+      "genres": [{ "id": "action", "name": "Action" }],
+      "maturity_ratings": ["TV-14"],
+      "audio_locales": ["ja-JP", "pt-BR"],
+      "subtitle_locales": ["pt-BR"]
+    }
+  ]
+}

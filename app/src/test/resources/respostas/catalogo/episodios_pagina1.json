@@ -1,0 +1,17 @@
+{
+ "data": [
+  {
+   "id": "pag-1",
+   "episode_number": 1,
+   "season_number": 1,
+   "title": "Um"
+  },
+  {
+   "id": "pag-2",
+   "episode_number": 2,
+   "season_number": 1,
+   "title": "Dois"
+  }
+ ],
+ "total": 3
+}

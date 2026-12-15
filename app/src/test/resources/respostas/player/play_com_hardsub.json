@@ -1,0 +1,32 @@
+{
+  "_fonte": "Formato do play v3 (docs/pesquisa/legendas_estilo.md, seção hardsub): hardSubs + burnedInLocale. Só a forma dos campos, sem token.",
+  "url": "https://cr-play-service.prd.crunchyrollsvc.com/v2/abc123/manifest.mpd",
+  "audioLocale": "ja-JP",
+  "audioRole": "main",
+  "burnedInLocale": "pt-BR",
+  "hardSubs": {
+    "none": { "url": "" },
+    "pt-BR": { "url": "https://cr-play-service.prd.crunchyrollsvc.com/v2/abc123/hardsub.mpd" }
+  },
+  "subtitles": {
+    "pt-BR": {
+      "language": "pt-BR",
+      "url": "https://static.crunchyroll.com/subs/pt-BR.ass",
+      "format": "ass"
+    }
+  },
+  "captions": {},
+  "token": "token-play-ficticio",
+  "session": {
+    "renewSeconds": 120,
+    "usesStreamLimits": true
+  },
+  "versions": [
+    { "guid": "ep-ja", "audio_locale": "ja-JP" },
+    { "guid": "ep-pt", "audio_locale": "pt-BR" }
+  ],
+  "drm": {
+    "name": "widevine",
+    "drmUrl": "https://cr-play-service.prd.crunchyrollsvc.com/license/v1/widevine"
+  }
+}

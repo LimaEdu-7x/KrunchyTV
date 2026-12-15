@@ -1,0 +1,11 @@
+{
+  "data": [
+    {
+      "panel": { "id": "ep-3", "episode_metadata": { "series_id": "serie-1" } },
+      "playhead": 30,
+      "fully_watched": false,
+      "date_played": "2026-12-03T00:00:00Z"
+    }
+  ],
+  "total": 3
+}

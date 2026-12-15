@@ -1,0 +1,7 @@
+{
+  "items": [
+    { "title": "Crunchyroll", "assets": [ { "id": "hime-1.png", "title": "Hime" }, { "id": "http_hime.png", "title": "Outro" } ] },
+    { "title": "Black Clover", "assets": [ { "id": "asta.png", "title": "asta" }, { "id": "hime-1.png", "title": "Hime" } ] },
+    { "title": "Vazia", "assets": [] }
+  ]
+}

@@ -1,0 +1,139 @@
+{
+ "data": [
+  {
+   "id": "ep1-pt",
+   "episode_number": 1,
+   "season_number": 1,
+   "title": "E1",
+   "duration_ms": 1440000,
+   "audio_locale": "pt-BR",
+   "versions": [
+    {
+     "audio_locale": "ja-JP",
+     "guid": "ep1-ja",
+     "media_guid": "m1",
+     "season_guid": "temp-ja",
+     "original": true
+    },
+    {
+     "audio_locale": "en-US",
+     "guid": "ep1-en",
+     "media_guid": "m1",
+     "season_guid": "temp-en",
+     "original": false
+    },
+    {
+     "audio_locale": "pt-BR",
+     "guid": "ep1-pt",
+     "media_guid": "m1",
+     "season_guid": "temp-pt",
+     "original": false
+    },
+    {
+     "audio_locale": "es-419",
+     "guid": "ep1-es",
+     "media_guid": "m1",
+     "season_guid": "temp-es",
+     "original": false
+    },
+    {
+     "audio_locale": "fr-FR",
+     "guid": "ep1-fr",
+     "media_guid": "m1",
+     "season_guid": "temp-fr",
+     "original": false
+    }
+   ]
+  },
+  {
+   "id": "ep2-pt",
+   "episode_number": 2,
+   "season_number": 1,
+   "title": "E2",
+   "duration_ms": 1440000,
+   "audio_locale": "pt-BR",
+   "versions": [
+    {
+     "audio_locale": "ja-JP",
+     "guid": "ep2-ja",
+     "media_guid": "m2",
+     "season_guid": "temp-ja",
+     "original": true
+    },
+    {
+     "audio_locale": "en-US",
+     "guid": "ep2-en",
+     "media_guid": "m2",
+     "season_guid": "temp-en",
+     "original": false
+    },
+    {
+     "audio_locale": "pt-BR",
+     "guid": "ep2-pt",
+     "media_guid": "m2",
+     "season_guid": "temp-pt",
+     "original": false
+    },
+    {
+     "audio_locale": "es-419",
+     "guid": "ep2-es",
+     "media_guid": "m2",
+     "season_guid": "temp-es",
+     "original": false
+    },
+    {
+     "audio_locale": "fr-FR",
+     "guid": "ep2-fr",
+     "media_guid": "m2",
+     "season_guid": "temp-fr",
+     "original": false
+    }
+   ]
+  },
+  {
+   "id": "ep3-pt",
+   "season_number": 1,
+   "title": "E3",
+   "duration_ms": 1440000,
+   "audio_locale": "pt-BR",
+   "versions": [
+    {
+     "audio_locale": "ja-JP",
+     "guid": "ep3-ja",
+     "media_guid": "m3",
+     "season_guid": "temp-ja",
+     "original": true
+    },
+    {
+     "audio_locale": "en-US",
+     "guid": "ep3-en",
+     "media_guid": "m3",
+     "season_guid": "temp-en",
+     "original": false
+    },
+    {
+     "audio_locale": "pt-BR",
+     "guid": "ep3-pt",
+     "media_guid": "m3",
+     "season_guid": "temp-pt",
+     "original": false
+    },
+    {
+     "audio_locale": "es-419",
+     "guid": "ep3-es",
+     "media_guid": "m3",
+     "season_guid": "temp-es",
+     "original": false
+    },
+    {
+     "audio_locale": "fr-FR",
+     "guid": "ep3-fr",
+     "media_guid": "m3",
+     "season_guid": "temp-fr",
+     "original": false
+    }
+   ]
+  }
+ ],
+ "total": 3
+}

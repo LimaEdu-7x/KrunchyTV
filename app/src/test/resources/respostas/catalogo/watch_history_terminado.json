@@ -1,0 +1,22 @@
+{
+  "data": [
+    {
+      "panel": {
+        "id": "ep-1",
+        "title": "Episódio 1",
+        "episode_metadata": {
+          "series_id": "serie-1",
+          "season_number": 1,
+          "episode_number": 1,
+          "duration_ms": 1440000
+        },
+        "images": {
+          "thumbnail": [[{ "source": "https://static.crunchyroll.com/assets/ep/ep-1.jpg" }]]
+        }
+      },
+      "playhead": 1440,
+      "fully_watched": true
+    }
+  ],
+  "total": 1
+}

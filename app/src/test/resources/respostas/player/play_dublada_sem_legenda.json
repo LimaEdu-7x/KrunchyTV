@@ -1,0 +1,16 @@
+{
+  "audioLocale": "pt-BR",
+  "captions": {},
+  "drm": {
+    "name": "widevine",
+    "drmUrl": "https://cr-play-service.prd.crunchyrollsvc.com/license/v1/widevine"
+  },
+  "session": { "renewSeconds": 120, "usesStreamLimits": true },
+  "subtitles": { "none": { "language": "none", "url": "", "format": "" } },
+  "token": "token-dublada-ficticio",
+  "url": "https://cr-play-service.prd.crunchyrollsvc.com/v2/abc123/manifest.mpd",
+  "versions": [
+    { "audio_locale": "ja-JP", "guid": "ep-ja", "original": true },
+    { "audio_locale": "pt-BR", "guid": "ep-pt", "original": false }
+  ]
+}

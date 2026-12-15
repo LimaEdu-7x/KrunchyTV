@@ -1,0 +1,27 @@
+{
+  "data": [
+    {
+      "id": "ep-cal-1",
+      "type": "episode",
+      "title": "Episódio 1",
+      "episode_number": 1,
+      "season_number": 1,
+      "episode_air_date": "2026-12-11T10:00:00Z",
+      "series_id": "serie-1",
+      "series_title": "Anime Fictício",
+      "images": {
+        "thumbnail": [[{ "source": "https://static.crunchyroll.com/assets/ep/cal-1.jpg" }]]
+      }
+    },
+    {
+      "id": "ep-cal-2",
+      "type": "episode",
+      "title": "Episódio 2",
+      "episode_number": 2,
+      "season_number": 1,
+      "episode_air_date": "2026-12-20T10:00:00Z",
+      "series_id": "serie-2"
+    }
+  ],
+  "total": 2
+}

@@ -1,0 +1,13 @@
+{
+  "max_profiles": 4,
+  "profiles": [
+    {
+      "profile_id": "perfil-6",
+      "profile_name": "Com fundo",
+      "background": "#000000",
+      "wallpaper": "fundo-1.jpg",
+      "is_primary": true,
+      "is_selected": true
+    }
+  ]
+}

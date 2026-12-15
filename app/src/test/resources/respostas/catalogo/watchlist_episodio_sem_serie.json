@@ -1,0 +1,23 @@
+{
+  "data": [
+    {
+      "panel": {
+        "id": "ep-sem-serie",
+        "title": "Episódio órfão",
+        "episode_metadata": { "season_number": 1, "episode_number": 1 },
+        "images": {
+          "thumbnail": [[{ "source": "https://static.crunchyroll.com/assets/ep/orfao.jpg" }]]
+        }
+      }
+    },
+    {
+      "panel": {
+        "id": "serie-2",
+        "title": "Outro Anime",
+        "images": {
+          "poster_tall": [[{ "source": "https://static.crunchyroll.com/assets/poster/serie-2.jpg" }]]
+        }
+      }
+    }
+  ]
+}

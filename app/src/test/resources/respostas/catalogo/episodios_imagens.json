@@ -1,0 +1,20 @@
+{
+  "data": [
+    {
+      "id": "ep-1",
+      "episode_number": 1,
+      "season_number": 1,
+      "title": "Episódio 1",
+      "duration_ms": 1440000,
+      "images": {
+        "thumbnail": [
+          [
+            { "source": "https://static.crunchyroll.com/assets/ep/ep-1-320.jpg", "width": 320 },
+            { "source": "https://static.crunchyroll.com/assets/ep/ep-1-1920.jpg", "width": 1920 },
+            { "source": "https://static.crunchyroll.com/assets/ep/ep-1-640.jpg", "width": 640 }
+          ]
+        ]
+      }
+    }
+  ]
+}

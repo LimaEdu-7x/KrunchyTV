@@ -1,0 +1,15 @@
+{
+  "data": [
+    {
+      "resource_type": "hero_carousel",
+      "items": []
+    },
+    {
+      "resource_type": "dynamic_collection",
+      "response_type": "browse",
+      "title": "Trending in the US",
+      "link": "/content/v2/discover/browse?type=series&sort_by=popularity&n=14&start=0&locale=pt-BR&destaque=home"
+    }
+  ],
+  "total": 2
+}

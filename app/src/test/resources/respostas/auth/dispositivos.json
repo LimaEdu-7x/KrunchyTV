@@ -1,0 +1,21 @@
+{
+  "items": [
+    {
+      "id": "aparelho-tv",
+      "device_name": "TV da sala",
+      "device_type": "Android TV",
+      "platform_type": "android_tv",
+      "last_used": "2026-12-10T18:00:00Z",
+      "is_current": true
+    },
+    {
+      "id": "aparelho-celular",
+      "device_name": "Celular",
+      "device_type": "Android",
+      "platform_type": "mobile",
+      "last_used": "2026-12-09T10:00:00Z",
+      "is_current": false
+    }
+  ],
+  "total": 2
+}

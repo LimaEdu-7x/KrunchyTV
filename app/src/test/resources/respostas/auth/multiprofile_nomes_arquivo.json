@@ -1,0 +1,10 @@
+{
+  "profiles": [
+    {
+      "profile_id": "perfil-5",
+      "profile_name": "Nome de arquivo",
+      "avatar": "hime-1.png",
+      "background": "fundo.jpg"
+    }
+  ]
+}

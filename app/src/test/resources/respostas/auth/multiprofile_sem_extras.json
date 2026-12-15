@@ -1,0 +1,12 @@
+{
+  "profiles": [
+    { "profile_id": "perfil-3", "profile_name": "Sem extras" },
+    {
+      "profile_id": "perfil-4",
+      "profile_name": "Com objeto",
+      "avatar": { "source": "https://static.crunchyroll.com/assets/avatar/ficticio-2.png" },
+      "background": { "url": "https://static.crunchyroll.com/assets/background/ficticio-2.jpg" }
+    },
+    { "profile_name": "Sem id" }
+  ]
+}

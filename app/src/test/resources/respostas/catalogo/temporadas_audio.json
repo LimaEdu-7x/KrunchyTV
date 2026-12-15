@@ -1,0 +1,14 @@
+{
+ "data": [
+  {
+   "id": "temp-ja",
+   "season_number": 1,
+   "audio_locale": "ja-JP"
+  },
+  {
+   "id": "temp-pt",
+   "season_number": 1,
+   "audio_locale": "pt-BR"
+  }
+ ]
+}

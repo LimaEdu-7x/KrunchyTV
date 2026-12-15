@@ -1,0 +1,8 @@
+{
+  "data": [
+    { "id": "ep-bc-1-ja", "episode_number": 1, "season_number": 1, "title": "E1 sub", "duration_ms": 1440000 },
+    { "id": "ep-bc-1-pt", "episode_number": 1, "season_number": 1, "title": "E1 dub", "duration_ms": 1440000 },
+    { "id": "ep-bc-2-ja", "episode_number": 2, "season_number": 1, "title": "E2 sub", "duration_ms": 1440000 },
+    { "id": "ep-bc-2-pt", "episode_number": 2, "season_number": 1, "title": "E2 dub", "duration_ms": 1440000 }
+  ]
+}

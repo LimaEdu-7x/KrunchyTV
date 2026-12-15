@@ -1,0 +1,20 @@
+{
+  "data": [
+    {
+      "id": "serie-2",
+      "title": "Outro Anime",
+      "images": {
+        "poster_wide": [[{ "source": "https://static.crunchyroll.com/assets/wide/serie-2.jpg" }]]
+      },
+      "audio_locales": ["ja-JP"]
+    },
+    {
+      "id": "serie-2",
+      "title": "Outro Anime",
+      "images": {
+        "poster_wide": [[{ "source": "https://static.crunchyroll.com/assets/wide/serie-2.jpg" }]]
+      },
+      "audio_locales": ["ja-JP"]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "access_token": "acesso-renovado",
+  "refresh_token": "refresh-renovado",
+  "expires_in": 600,
+  "token_type": "Bearer",
+  "account_id": "conta-ficticia"
+}

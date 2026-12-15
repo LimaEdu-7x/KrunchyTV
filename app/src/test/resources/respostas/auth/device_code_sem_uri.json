@@ -1,0 +1,6 @@
+{
+  "user_code": "ab12cd",
+  "device_code": "dispositivo-ficticio",
+  "interval": 500,
+  "expires_in": 300
+}

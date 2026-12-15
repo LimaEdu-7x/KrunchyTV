@@ -1,0 +1,15 @@
+{
+ "data": [
+  {
+   "id": "esp-1",
+   "season_number": 1,
+   "title": "Especial 1"
+  },
+  {
+   "id": "esp-2",
+   "season_number": 1,
+   "title": "Especial 2"
+  }
+ ],
+ "total": 2
+}

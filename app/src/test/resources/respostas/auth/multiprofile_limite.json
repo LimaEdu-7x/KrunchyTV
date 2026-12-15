@@ -1,0 +1,8 @@
+{
+  "max_profiles": 4,
+  "tier_max_profiles": 5,
+  "profiles": [
+    { "profile_id": "perfil-1", "profile_name": "Um", "is_primary": true, "is_selected": true },
+    { "profile_id": "perfil-2", "profile_name": "Dois", "is_selected": false }
+  ]
+}

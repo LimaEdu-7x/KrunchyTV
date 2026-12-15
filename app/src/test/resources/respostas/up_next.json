@@ -1,0 +1,23 @@
+{
+  "data": [
+    {
+      "id": "G6VQ0GZ9Y",
+      "title": "A promessa dos garotos",
+      "episode_number": 6,
+      "season_number": 1,
+      "duration_ms": 1440000,
+      "series_id": "GY9PJ5KWR",
+      "images": {
+        "thumbnail": [
+          [
+            {
+              "source": "https://img1.ak.crunchyroll.com/i/spire3-tmb/exemplo_full.jpg",
+              "width": 640,
+              "height": 360
+            }
+          ]
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "data": [
+    {
+      "id": "ep-bc-1-ja",
+      "title": "Black Clover E1 (sub)",
+      "episode_number": 1,
+      "season_number": 1,
+      "duration_ms": 1440000,
+      "series_id": "serie-bc",
+      "images": {
+        "thumbnail": [[{ "source": "https://img1.ak.crunchyroll.com/i/spire3-tmb/bc1.jpg" }]]
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "data": [
+    {
+      "type": "top_results",
+      "items": [
+        {
+          "type": "episode",
+          "id": "ep-one-piece-1",
+          "title": "One Piece Episódio 1",
+          "episode_metadata": { "series_id": "serie-one-piece", "season_number": 1, "episode_number": 1 }
+        },
+        {
+          "type": "movie_listing",
+          "id": "filme-one-piece",
+          "title": "One Piece Film"
+        }
+      ]
+    }
+  ]
+}

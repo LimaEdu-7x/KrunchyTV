@@ -1,0 +1,20 @@
+KrunchyTV
+Copyright 2026 KrunchyTV contributors
+
+This product is distributed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party components included:
+- AndroidX, Jetpack Compose, TV Material, Lifecycle, and Media3/ExoPlayer - Apache License 2.0
+- Coil 3 with the OkHttp network fetcher - Apache License 2.0
+- ZXing Core - Apache License 2.0
+- Kotlin and Kotlinx Coroutines - Apache License 2.0
+- Inter font - SIL Open Font License 1.1
+- Material Symbols icons - Apache License 2.0
+
+Anime artwork and metadata shown by the app belong to Crunchyroll and their
+respective owners and are used for identification purposes only.
+
+Development and test dependencies (not part of the app):
+- JUnit 4 - Eclipse Public License 1.0
+- Robolectric, Roborazzi, and AndroidX Test - Apache License 2.0
+- Conscrypt (TLS provider used by Robolectric) - Apache License 2.0

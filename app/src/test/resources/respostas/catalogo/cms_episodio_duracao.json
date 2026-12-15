@@ -1,0 +1,11 @@
+{
+  "data": [
+    {
+      "id": "ep-1",
+      "title": "Episódio 1",
+      "episode_number": 1,
+      "season_number": 1,
+      "duration_ms": 1440000
+    }
+  ]
+}

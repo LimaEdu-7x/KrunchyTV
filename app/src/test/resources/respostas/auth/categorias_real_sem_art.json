@@ -1,0 +1,24 @@
+{
+  "_fonte": "Formato do CategoryInformation do crunchyroll-rs (categories.rs: images.background/low + localization.title) e da amostra da Crawlora (2026-12-09). Aqui as listas de imagem vêm vazias, como na resposta real que deixou os cards cinza.",
+  "data": [
+    {
+      "id": "action",
+      "slug": "action",
+      "images": { "background": [], "low": [] },
+      "localization": {
+        "title": "Ação",
+        "description": "Para quem gosta de porrada e explosão",
+        "locale": "pt-BR"
+      }
+    },
+    {
+      "id": "drama",
+      "slug": "drama",
+      "localization": {
+        "title": "Drama",
+        "description": "Histórias sérias",
+        "locale": "pt-BR"
+      }
+    }
+  ]
+}

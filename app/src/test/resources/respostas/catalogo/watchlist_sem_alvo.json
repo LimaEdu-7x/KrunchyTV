@@ -1,0 +1,22 @@
+{
+  "data": [
+    {
+      "panel": {
+        "id": "serie-8",
+        "title": "Anime Oito",
+        "images": {
+          "poster_tall": [[{ "source": "https://static.crunchyroll.com/assets/poster/8.jpg" }]]
+        }
+      }
+    },
+    {
+      "panel": {
+        "id": "serie-9",
+        "title": "Anime Nove",
+        "images": {
+          "poster_tall": [[{ "source": "https://static.crunchyroll.com/assets/poster/9.jpg" }]]
+        }
+      }
+    }
+  ]
+}

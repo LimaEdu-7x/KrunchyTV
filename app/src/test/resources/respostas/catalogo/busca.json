@@ -1,0 +1,20 @@
+{
+  "data": [
+    {
+      "type": "top_results",
+      "items": [
+        {
+          "type": "series",
+          "id": "serie-9",
+          "title": "Buscado",
+          "description": "Resultado fictício",
+          "images": {
+            "poster_tall": [[{ "source": "https://static.crunchyroll.com/assets/poster/serie-9.jpg" }]],
+            "poster_wide": [[{ "source": "https://static.crunchyroll.com/assets/wide/serie-9.jpg" }]]
+          },
+          "audio_locales": ["ja-JP"]
+        }
+      ]
+    }
+  ]
+}

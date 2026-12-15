@@ -1,0 +1,18 @@
+{
+  "data": [
+    {
+      "panel": {
+        "id": "ep-1", "title": "Episódio 1", "duration_ms": 1440000,
+        "episode_metadata": { "series_id": "serie-1", "season_number": 1, "episode_number": 1 }
+      },
+      "playhead": 300, "fully_watched": false
+    },
+    {
+      "panel": {
+        "id": "ep-2", "title": "Episódio 2", "duration_ms": 1440000,
+        "episode_metadata": { "series_id": "serie-1", "season_number": 1, "episode_number": 2 }
+      },
+      "playhead": 100, "fully_watched": false
+    }
+  ]
+}

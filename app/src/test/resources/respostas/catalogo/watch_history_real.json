@@ -1,0 +1,51 @@
+{
+  "data": [
+    {
+      "panel": {
+        "id": "ep-1",
+        "title": "Episódio 4",
+        "episode_metadata": {
+          "series_id": "serie-1",
+          "series_title": "Anime Fictício",
+          "season_number": 1,
+          "episode_number": 4,
+          "duration_ms": 1440000
+        },
+        "images": {
+          "thumbnail": [[{ "source": "https://static.crunchyroll.com/assets/ep/ep-1.jpg" }]]
+        }
+      },
+      "playhead": 300,
+      "fully_watched": false
+    },
+    {
+      "panel": {
+        "id": "ep-2",
+        "title": "Episódio 2",
+        "episode_metadata": {
+          "series_id": "serie-2",
+          "season_number": 1,
+          "episode_number": 2,
+          "duration_ms": 1440000
+        }
+      },
+      "playhead": 1440,
+      "fully_watched": true
+    },
+    {
+      "panel": {
+        "id": "ep-3",
+        "title": "Episódio 3",
+        "episode_metadata": {
+          "series_id": "serie-3",
+          "season_number": 1,
+          "episode_number": 3,
+          "duration_ms": 1440000
+        }
+      },
+      "playhead": 0,
+      "fully_watched": false
+    }
+  ],
+  "total": 3
+}

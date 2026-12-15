@@ -1,0 +1,6 @@
+{
+  "_fonte": "Mesmo formato do EpisodeRating (crunchyroll-rs src/media/anime/episode.rs, Episode::rating). Valores ilustrativos de outro episódio, para provar que cada um tem os seus números.",
+  "up": { "displayed": "842", "unit": "" },
+  "down": { "displayed": "11", "unit": "" },
+  "total": 853
+}

@@ -1,0 +1,4216 @@
+{
+ "versao": 1,
+ "animes": [
+  {
+   "id": "21",
+   "titulo": "One Piece",
+   "sinopse": "Monkey D. Luffy zarpa em busca do lendário One Piece, o tesouro que pode torná-lo o Rei dos Piratas. No caminho, ele reúne uma tripulação improvável e enfrenta a Marinha e piratas poderosos. Aventura, amizade e liberdade movem cada ilha.",
+   "ano": 1999,
+   "generos": [
+    "acao",
+    "aventura",
+    "comedia",
+    "drama",
+    "fantasia"
+   ],
+   "classificacao": "12",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/21.webp",
+   "paisagem": "file:///android_asset/img/paisagem/21.webp",
+   "estudio": "Toei Animation",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Luffy Monkey",
+     "dublador": "Mayumi Tanaka",
+     "imagem": "file:///android_asset/img/pessoa/21-1.webp"
+    },
+    {
+     "personagem": "Robin Nico",
+     "dublador": "Yuriko Yamaguchi",
+     "imagem": "file:///android_asset/img/pessoa/21-2.webp"
+    },
+    {
+     "personagem": "Zoro Roronoa",
+     "dublador": "Kazuya Nakai",
+     "imagem": "file:///android_asset/img/pessoa/21-3.webp"
+    },
+    {
+     "personagem": "Franky",
+     "dublador": "Kazuki Yao",
+     "imagem": "file:///android_asset/img/pessoa/21-4.webp"
+    },
+    {
+     "personagem": "Sanji",
+     "dublador": "Hiroaki Hirata",
+     "imagem": "file:///android_asset/img/pessoa/21-5.webp"
+    },
+    {
+     "personagem": "Chopper Tony Tony",
+     "dublador": "Ikue Ootani",
+     "imagem": "file:///android_asset/img/pessoa/21-6.webp"
+    },
+    {
+     "personagem": "Nami",
+     "dublador": "Akemi Okamura",
+     "imagem": "file:///android_asset/img/pessoa/21-7.webp"
+    },
+    {
+     "personagem": "Usopp",
+     "dublador": "Kappei Yamaguchi",
+     "imagem": "file:///android_asset/img/pessoa/21-8.webp"
+    }
+   ]
+  },
+  {
+   "id": "113415",
+   "titulo": "Jujutsu Kaisen",
+   "sinopse": "Yuji Itadori engole um dedo amaldiçoado e passa a dividir o corpo com Sukuna, o rei das maldições. Para sobreviver, ele entra na escola de feiticeiros de Tóquio e aprende a exorcizar espíritos. O preço de proteger pessoas pode ser alto demais.",
+   "ano": 2020,
+   "generos": [
+    "acao",
+    "drama",
+    "sobrenatural"
+   ],
+   "classificacao": "14",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/113415.webp",
+   "paisagem": "file:///android_asset/img/paisagem/113415.webp",
+   "estudio": "MAPPA",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Megumi Fushiguro",
+     "dublador": "Yuuma Uchida",
+     "imagem": "file:///android_asset/img/pessoa/113415-1.webp"
+    },
+    {
+     "personagem": "Yuuji Itadori",
+     "dublador": "Junya Enoki",
+     "imagem": "file:///android_asset/img/pessoa/113415-2.webp"
+    },
+    {
+     "personagem": "Satoru Gojou",
+     "dublador": "Yuuichi Nakamura",
+     "imagem": "file:///android_asset/img/pessoa/113415-3.webp"
+    },
+    {
+     "personagem": "Nobara Kugisaki",
+     "dublador": "Asami Seto",
+     "imagem": "file:///android_asset/img/pessoa/113415-4.webp"
+    }
+   ]
+  },
+  {
+   "id": "101922",
+   "titulo": "Demon Slayer: Kimetsu no Yaiba",
+   "sinopse": "Tanjiro Kamado volta para casa e encontra a família morta e a irmã Nezuko transformada em demônio. Ele vira caçador de demônios para curá-la e vingar os seus. Cada respiração é uma luta contra o próprio medo.",
+   "ano": 2019,
+   "generos": [
+    "acao",
+    "aventura",
+    "drama",
+    "fantasia",
+    "sobrenatural"
+   ],
+   "classificacao": "14",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/101922.webp",
+   "paisagem": "file:///android_asset/img/paisagem/101922.webp",
+   "estudio": "ufotable",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Tanjirou Kamado",
+     "dublador": "Natsuki Hanae",
+     "imagem": "file:///android_asset/img/pessoa/101922-1.webp"
+    },
+    {
+     "personagem": "Nezuko Kamado",
+     "dublador": "Akari Kitou",
+     "imagem": "file:///android_asset/img/pessoa/101922-2.webp"
+    },
+    {
+     "personagem": "Inosuke Hashibira",
+     "dublador": "Yoshitsugu Matsuoka",
+     "imagem": "file:///android_asset/img/pessoa/101922-3.webp"
+    },
+    {
+     "personagem": "Zenitsu Agatsuma",
+     "dublador": "Hiro Shimono",
+     "imagem": "file:///android_asset/img/pessoa/101922-4.webp"
+    }
+   ]
+  },
+  {
+   "id": "16498",
+   "titulo": "Attack on Titan",
+   "sinopse": "A humanidade vive cercada por muralhas que contêm titãs devoradores de gente. Quando uma muralha cai, Eren Yeager perde tudo e entra no exército. Por trás dos titãs existe uma verdade pior do que o medo.",
+   "ano": 2013,
+   "generos": [
+    "acao",
+    "drama",
+    "fantasia",
+    "misterio"
+   ],
+   "classificacao": "16",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/16498.webp",
+   "paisagem": "file:///android_asset/img/paisagem/16498.webp",
+   "estudio": "WIT STUDIO",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Eren Yeager",
+     "dublador": "Yuuki Kaji",
+     "imagem": "file:///android_asset/img/pessoa/16498-1.webp"
+    },
+    {
+     "personagem": "Mikasa Ackerman",
+     "dublador": "Yui Ishikawa",
+     "imagem": "file:///android_asset/img/pessoa/16498-2.webp"
+    },
+    {
+     "personagem": "Armin Arlert",
+     "dublador": "Marina Inoue",
+     "imagem": "file:///android_asset/img/pessoa/16498-3.webp"
+    }
+   ]
+  },
+  {
+   "id": "21459",
+   "titulo": "My Hero Academia",
+   "sinopse": "Izuku Midoriya nasce sem individualidade num mundo onde quase todos têm um poder. Após um encontro com All Might, ele herda o One For All e entra na U.A. Ser herói exige mais do que força.",
+   "ano": 2016,
+   "generos": [
+    "acao",
+    "aventura",
+    "comedia"
+   ],
+   "classificacao": "12",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/21459.webp",
+   "paisagem": "file:///android_asset/img/paisagem/21459.webp",
+   "estudio": "bones",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Katsuki Bakugou",
+     "dublador": "Nobuhiko Okamoto",
+     "imagem": "file:///android_asset/img/pessoa/21459-1.webp"
+    },
+    {
+     "personagem": "Ochako Uraraka",
+     "dublador": "Ayane Sakura",
+     "imagem": "file:///android_asset/img/pessoa/21459-2.webp"
+    },
+    {
+     "personagem": "Toshinori Yagi",
+     "dublador": "Kenta Miyake",
+     "imagem": "file:///android_asset/img/pessoa/21459-3.webp"
+    },
+    {
+     "personagem": "Izuku Midoriya",
+     "dublador": "Akeno Watanabe",
+     "imagem": "file:///android_asset/img/pessoa/21459-4.webp"
+    }
+   ]
+  },
+  {
+   "id": "127230",
+   "titulo": "Chainsaw Man",
+   "sinopse": "Denji vive endividado até se fundir com Pochita, seu demônio de estimação, e virar o Chainsaw Man. Caçado por demônios e recrutado por uma agência sombria, ele persegue uma vida simples. O sonho dele é pequeno; o mundo ao redor não é.",
+   "ano": 2022,
+   "generos": [
+    "acao",
+    "drama",
+    "terror",
+    "sobrenatural"
+   ],
+   "classificacao": "16",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/127230.webp",
+   "paisagem": "file:///android_asset/img/paisagem/127230.webp",
+   "estudio": "MAPPA",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Power",
+     "dublador": "Fairouz Ai",
+     "imagem": "file:///android_asset/img/pessoa/127230-1.webp"
+    },
+    {
+     "personagem": "Denji",
+     "dublador": "Kikunosuke Toya",
+     "imagem": "file:///android_asset/img/pessoa/127230-2.webp"
+    },
+    {
+     "personagem": "Aki Hayakawa",
+     "dublador": "Shougo Sakata",
+     "imagem": "file:///android_asset/img/pessoa/127230-3.webp"
+    },
+    {
+     "personagem": "Makima",
+     "dublador": "Tomori Kusunoki",
+     "imagem": "file:///android_asset/img/pessoa/127230-4.webp"
+    }
+   ]
+  },
+  {
+   "id": "140960",
+   "titulo": "SPY x FAMILY",
+   "sinopse": "Um espião precisa de uma família falsa para cumprir uma missão delicada. Ele adota uma filha telepata e se casa com uma assassina sem saber. Ninguém no trio é o que parece, e isso é o melhor da casa.",
+   "ano": 2022,
+   "generos": [
+    "acao",
+    "comedia",
+    "slice",
+    "sobrenatural"
+   ],
+   "classificacao": "12",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/140960.webp",
+   "paisagem": "file:///android_asset/img/paisagem/140960.webp",
+   "estudio": "CloverWorks",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Yor Forger",
+     "dublador": "Saori Hayami",
+     "imagem": "file:///android_asset/img/pessoa/140960-1.webp"
+    },
+    {
+     "personagem": "Anya Forger",
+     "dublador": "Atsumi Tanezaki",
+     "imagem": "file:///android_asset/img/pessoa/140960-2.webp"
+    },
+    {
+     "personagem": "Loid Forger",
+     "dublador": "Takuya Eguchi",
+     "imagem": "file:///android_asset/img/pessoa/140960-3.webp"
+    }
+   ]
+  },
+  {
+   "id": "151807",
+   "titulo": "Solo Leveling",
+   "sinopse": "Sung Jinwoo é o caçador mais fraco, até sobreviver a uma masmorra que deveria matá-lo. Um sistema misterioso aparece e ele começa a subir de nível como ninguém. Poder tem um preço, e as sombras escutam.",
+   "ano": 2024,
+   "generos": [
+    "acao",
+    "aventura",
+    "fantasia"
+   ],
+   "classificacao": "14",
+   "dublado": true,
+   "episodioNovo": true,
+   "poster": "file:///android_asset/img/poster/151807.webp",
+   "paisagem": "file:///android_asset/img/paisagem/151807.webp",
+   "estudio": "A-1 Pictures",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Jin-U Seong",
+     "dublador": "Taito Ban",
+     "imagem": "file:///android_asset/img/pessoa/151807-1.webp"
+    }
+   ]
+  },
+  {
+   "id": "154587",
+   "titulo": "Frieren e a Jornada para o Além",
+   "sinopse": "Depois da jornada do herói, a elfa maga Frieren percebe que não conhecia de verdade os companheiros humanos. Ela parte de novo atrás das memórias e dos sentimentos que passaram rápido demais. A magia é só o caminho; o tempo é o tema.",
+   "ano": 2023,
+   "generos": [
+    "aventura",
+    "drama",
+    "fantasia"
+   ],
+   "classificacao": "14",
+   "dublado": true,
+   "episodioNovo": true,
+   "poster": "file:///android_asset/img/poster/154587.webp",
+   "paisagem": "file:///android_asset/img/paisagem/154587.webp",
+   "estudio": "MADHOUSE",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Frieren",
+     "dublador": "Atsumi Tanezaki",
+     "imagem": "file:///android_asset/img/pessoa/154587-1.webp"
+    },
+    {
+     "personagem": "Fern",
+     "dublador": "Kana Ichinose",
+     "imagem": "file:///android_asset/img/pessoa/154587-2.webp"
+    },
+    {
+     "personagem": "Stark",
+     "dublador": "Chiaki Kobayashi",
+     "imagem": "file:///android_asset/img/pessoa/154587-3.webp"
+    }
+   ]
+  },
+  {
+   "id": "136",
+   "titulo": "Hunter x Hunter",
+   "sinopse": "Gon Freecss quer encontrar o pai, um Hunter lendário. No exame da associação ele conhece Killua, Kurapika e Leorio. Amizade e provas viram algo bem mais perigoso.",
+   "ano": 2011,
+   "generos": [
+    "acao",
+    "aventura",
+    "fantasia"
+   ],
+   "classificacao": "14",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/136.webp",
+   "paisagem": "file:///android_asset/img/paisagem/136.webp",
+   "estudio": "Nippon Animation",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Killua Zoldyck",
+     "dublador": "Kanako Mitsuhashi",
+     "imagem": "file:///android_asset/img/pessoa/136-1.webp"
+    },
+    {
+     "personagem": "Kurapika",
+     "dublador": "Yuki Kaida",
+     "imagem": "file:///android_asset/img/pessoa/136-2.webp"
+    },
+    {
+     "personagem": "Leorio Paradinight",
+     "dublador": "Hozumi Gouda",
+     "imagem": "file:///android_asset/img/pessoa/136-3.webp"
+    },
+    {
+     "personagem": "Gon Freecss",
+     "dublador": "Junko Takeuchi",
+     "imagem": "file:///android_asset/img/pessoa/136-4.webp"
+    }
+   ]
+  },
+  {
+   "id": "20",
+   "titulo": "Naruto",
+   "sinopse": "Naruto Uzumaki carrega uma raposa demoníaca selada e o desprezo da vila. Sonhando ser Hokage, ele treina e faz amigos improváveis. Reconhecimento e persistência são o coração da história.",
+   "ano": 2002,
+   "generos": [
+    "acao",
+    "aventura",
+    "comedia",
+    "drama",
+    "fantasia",
+    "sobrenatural"
+   ],
+   "classificacao": "12",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/20.webp",
+   "paisagem": "file:///android_asset/img/paisagem/20.webp",
+   "estudio": "Studio Pierrot",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Naruto Uzumaki",
+     "dublador": "Junko Takeuchi",
+     "imagem": "file:///android_asset/img/pessoa/20-1.webp"
+    },
+    {
+     "personagem": "Sasuke Uchiha",
+     "dublador": "Noriaki Sugiyama",
+     "imagem": "file:///android_asset/img/pessoa/20-2.webp"
+    },
+    {
+     "personagem": "Kakashi Hatake",
+     "dublador": "Kazuhiko Inoue",
+     "imagem": "file:///android_asset/img/pessoa/20-3.webp"
+    },
+    {
+     "personagem": "Sakura Haruno",
+     "dublador": "Chie Nakamura",
+     "imagem": "file:///android_asset/img/pessoa/20-4.webp"
+    }
+   ]
+  },
+  {
+   "id": "269",
+   "titulo": "Bleach",
+   "sinopse": "Ichigo Kurosaki vira um shinigami substituto após um encontro com Rukia. O dever de guardar almas o leva à Soul Society e a batalhas contra Hollows. Espadas falam, e nem sempre dizem a verdade.",
+   "ano": 2004,
+   "generos": [
+    "acao",
+    "aventura",
+    "sobrenatural"
+   ],
+   "classificacao": "14",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/269.webp",
+   "paisagem": "file:///android_asset/img/paisagem/269.webp",
+   "estudio": "Studio Pierrot",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Ichigo Kurosaki",
+     "dublador": "Masakazu Morita",
+     "imagem": "file:///android_asset/img/pessoa/269-1.webp"
+    },
+    {
+     "personagem": "Rukia Kuchiki",
+     "dublador": "Fumiko Orikasa",
+     "imagem": "file:///android_asset/img/pessoa/269-2.webp"
+    },
+    {
+     "personagem": "Orihime Inoue",
+     "dublador": "Yuki Matsuoka",
+     "imagem": "file:///android_asset/img/pessoa/269-3.webp"
+    },
+    {
+     "personagem": "Uryuu Ishida",
+     "dublador": "Noriaki Sugiyama",
+     "imagem": "file:///android_asset/img/pessoa/269-4.webp"
+    },
+    {
+     "personagem": "Yasutora Sado",
+     "dublador": "Hiroki Yasumoto",
+     "imagem": "file:///android_asset/img/pessoa/269-5.webp"
+    },
+    {
+     "personagem": "Renji Abarai",
+     "dublador": "Kentarou Itou",
+     "imagem": "file:///android_asset/img/pessoa/269-6.webp"
+    }
+   ]
+  },
+  {
+   "id": "97940",
+   "titulo": "Black Clover",
+   "sinopse": "Asta nasce sem magia num mundo em que ela define tudo. Com esforço e um grimório raro, ele busca o título de Rei Mago. Onde falta talento, sobra teimosia.",
+   "ano": 2017,
+   "generos": [
+    "acao",
+    "aventura",
+    "comedia",
+    "fantasia"
+   ],
+   "classificacao": "12",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/97940.webp",
+   "paisagem": "file:///android_asset/img/paisagem/97940.webp",
+   "estudio": "Studio Pierrot",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Noelle Silva",
+     "dublador": "Kana Yuuki",
+     "imagem": "file:///android_asset/img/pessoa/97940-1.webp"
+    },
+    {
+     "personagem": "Yuno",
+     "dublador": "Nobunaga Shimazaki",
+     "imagem": "file:///android_asset/img/pessoa/97940-2.webp"
+    },
+    {
+     "personagem": "Asta",
+     "dublador": "Gakuto Kajiwara",
+     "imagem": "file:///android_asset/img/pessoa/97940-3.webp"
+    }
+   ]
+  },
+  {
+   "id": "105333",
+   "titulo": "Dr. STONE",
+   "sinopse": "Um raio petrifica a humanidade e Senku acorda milhares de anos depois. Ele decide reconstruir a ciência do zero para salvar todos. Pedra, química e amizade no mesmo experimento.",
+   "ano": 2019,
+   "generos": [
+    "acao",
+    "aventura",
+    "comedia",
+    "ficcao"
+   ],
+   "classificacao": "12",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/105333.webp",
+   "paisagem": "file:///android_asset/img/paisagem/105333.webp",
+   "estudio": "TMS Entertainment",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Senkuu Ishigami",
+     "dublador": "Yuusuke Kobayashi",
+     "imagem": "file:///android_asset/img/pessoa/105333-1.webp"
+    },
+    {
+     "personagem": "Kohaku",
+     "dublador": "Manami Numakura",
+     "imagem": "file:///android_asset/img/pessoa/105333-2.webp"
+    },
+    {
+     "personagem": "Tsukasa Shishiou",
+     "dublador": "Yuuichi Nakamura",
+     "imagem": "file:///android_asset/img/pessoa/105333-3.webp"
+    },
+    {
+     "personagem": "Chrome",
+     "dublador": "Gen Satou",
+     "imagem": "file:///android_asset/img/pessoa/105333-4.webp"
+    },
+    {
+     "personagem": "Taiju Ooki",
+     "dublador": "Makoto Furukawa",
+     "imagem": "file:///android_asset/img/pessoa/105333-5.webp"
+    },
+    {
+     "personagem": "Yuzuriha Ogawa",
+     "dublador": "Kana Ichinose",
+     "imagem": "file:///android_asset/img/pessoa/105333-6.webp"
+    },
+    {
+     "personagem": "Suika",
+     "dublador": "Karin Takahashi",
+     "imagem": "file:///android_asset/img/pessoa/105333-7.webp"
+    }
+   ]
+  },
+  {
+   "id": "21507",
+   "titulo": "Mob Psycho 100",
+   "sinopse": "Mob tem poderes psíquicos enormes e quase nenhuma vida social. Ele trabalha com um exorcista charlatão e tenta crescer como pessoa. Quando as emoções chegam a 100%, algo acontece.",
+   "ano": 2016,
+   "generos": [
+    "acao",
+    "comedia",
+    "drama",
+    "misterio",
+    "slice",
+    "sobrenatural"
+   ],
+   "classificacao": "16",
+   "dublado": false,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/21507.webp",
+   "paisagem": "file:///android_asset/img/paisagem/21507.webp",
+   "estudio": "bones",
+   "audios": [
+    "Japonês"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Shigeo Kageyama",
+     "dublador": "Setsuo Itou",
+     "imagem": "file:///android_asset/img/pessoa/21507-1.webp"
+    },
+    {
+     "personagem": "Arataka Reigen",
+     "dublador": "Takahiro Sakurai",
+     "imagem": "file:///android_asset/img/pessoa/21507-2.webp"
+    },
+    {
+     "personagem": "Ekubo",
+     "dublador": "Akio Ootsuka",
+     "imagem": "file:///android_asset/img/pessoa/21507-3.webp"
+    },
+    {
+     "personagem": "Ritsu Kageyama",
+     "dublador": "Miyu Irino",
+     "imagem": "file:///android_asset/img/pessoa/21507-4.webp"
+    },
+    {
+     "personagem": "Teruki Hanazawa",
+     "dublador": "Yoshitsugu Matsuoka",
+     "imagem": "file:///android_asset/img/pessoa/21507-5.webp"
+    }
+   ]
+  },
+  {
+   "id": "21087",
+   "titulo": "One-Punch Man",
+   "sinopse": "Saitama treinou tanto que vence qualquer inimigo com um soco. O problema é o tédio. A comédia de super-heróis encontra o vazio existencial do mais forte.",
+   "ano": 2015,
+   "generos": [
+    "acao",
+    "comedia",
+    "ficcao",
+    "sobrenatural"
+   ],
+   "classificacao": "12",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/21087.webp",
+   "paisagem": "file:///android_asset/img/paisagem/21087.webp",
+   "estudio": "MADHOUSE",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Saitama",
+     "dublador": "Makoto Furukawa",
+     "imagem": "file:///android_asset/img/pessoa/21087-1.webp"
+    },
+    {
+     "personagem": "Genos",
+     "dublador": "Kaito Ishikawa",
+     "imagem": "file:///android_asset/img/pessoa/21087-2.webp"
+    }
+   ]
+  },
+  {
+   "id": "20605",
+   "titulo": "Tokyo Ghoul",
+   "sinopse": "Kaneki sobrevive a um encontro fatal e acorda meio ghoul. Ele precisa comer o que repugna para não enlouquecer. Identidade e fome se misturam em Tóquio.",
+   "ano": 2014,
+   "generos": [
+    "acao",
+    "drama",
+    "terror",
+    "misterio",
+    "sobrenatural"
+   ],
+   "classificacao": "16",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/20605.webp",
+   "paisagem": "file:///android_asset/img/paisagem/20605.webp",
+   "estudio": "Studio Pierrot",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Ken Kaneki",
+     "dublador": "Natsuki Hanae",
+     "imagem": "file:///android_asset/img/pessoa/20605-1.webp"
+    },
+    {
+     "personagem": "Touka Kirishima",
+     "dublador": "Sora Amamiya",
+     "imagem": "file:///android_asset/img/pessoa/20605-2.webp"
+    }
+   ]
+  },
+  {
+   "id": "11757",
+   "titulo": "Sword Art Online",
+   "sinopse": "Kirito e milhares de jogadores ficam presos num MMO, e morrer no jogo significa morrer de verdade. Ele avança para sair vivo. Romance e espadas dentro do sistema.",
+   "ano": 2012,
+   "generos": [
+    "acao",
+    "aventura",
+    "fantasia",
+    "romance"
+   ],
+   "classificacao": "12",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/11757.webp",
+   "paisagem": "file:///android_asset/img/paisagem/11757.webp",
+   "estudio": "A-1 Pictures",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Kazuto Kirigaya",
+     "dublador": "Yoshitsugu Matsuoka",
+     "imagem": "file:///android_asset/img/pessoa/11757-1.webp"
+    },
+    {
+     "personagem": "Asuna Yuuki",
+     "dublador": "Haruka Tomatsu",
+     "imagem": "file:///android_asset/img/pessoa/11757-2.webp"
+    },
+    {
+     "personagem": "Suguha Kirigaya",
+     "dublador": "Ayana Taketatsu",
+     "imagem": "file:///android_asset/img/pessoa/11757-3.webp"
+    }
+   ]
+  },
+  {
+   "id": "21355",
+   "titulo": "Re:ZERO -Starting Life in Another World-",
+   "sinopse": "Subaru é levado a outro mundo e descobre que volta no tempo toda vez que morre. Para salvar quem ama, ele repete os mesmos dias. O sofrimento é o preço da informação.",
+   "ano": 2016,
+   "generos": [
+    "acao",
+    "aventura",
+    "drama",
+    "fantasia",
+    "misterio",
+    "romance"
+   ],
+   "classificacao": "16",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/21355.webp",
+   "paisagem": "file:///android_asset/img/paisagem/21355.webp",
+   "estudio": "WHITE FOX",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Emilia",
+     "dublador": "Rie Takahashi",
+     "imagem": "file:///android_asset/img/pessoa/21355-1.webp"
+    },
+    {
+     "personagem": "Subaru Natsuki",
+     "dublador": "Yuusuke Kobayashi",
+     "imagem": "file:///android_asset/img/pessoa/21355-2.webp"
+    },
+    {
+     "personagem": "Rem",
+     "dublador": "Inori Minase",
+     "imagem": "file:///android_asset/img/pessoa/21355-3.webp"
+    },
+    {
+     "personagem": "Ram",
+     "dublador": "Rie Murakawa",
+     "imagem": "file:///android_asset/img/pessoa/21355-4.webp"
+    }
+   ]
+  },
+  {
+   "id": "21202",
+   "titulo": "KonoSuba: God's Blessing on This Wonderful World!",
+   "sinopse": "Kazuma morre de forma ridícula e é enviado a um mundo de fantasia. Ele forma um grupo com uma deusa inútil, uma maga explosiva e uma cavaleira masoquista. A aventura é menos épica do que ele esperava.",
+   "ano": 2016,
+   "generos": [
+    "aventura",
+    "comedia",
+    "fantasia"
+   ],
+   "classificacao": "12",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/21202.webp",
+   "paisagem": "file:///android_asset/img/paisagem/21202.webp",
+   "estudio": "Studio DEEN",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Kazuma Satou",
+     "dublador": "Jun Fukushima",
+     "imagem": "file:///android_asset/img/pessoa/21202-1.webp"
+    },
+    {
+     "personagem": "Aqua",
+     "dublador": "Sora Amamiya",
+     "imagem": "file:///android_asset/img/pessoa/21202-2.webp"
+    },
+    {
+     "personagem": "Megumin",
+     "dublador": "Rie Takahashi",
+     "imagem": "file:///android_asset/img/pessoa/21202-3.webp"
+    },
+    {
+     "personagem": "Darkness",
+     "dublador": "Ai Kayano",
+     "imagem": "file:///android_asset/img/pessoa/21202-4.webp"
+    }
+   ]
+  },
+  {
+   "id": "20832",
+   "titulo": "Overlord",
+   "sinopse": "Momonga fica preso dentro do próprio jogo como um esqueleto poderoso. Seus servos o tratam como deus enquanto ele tenta entender o novo mundo. Poder absoluto e solidão dividem o trono.",
+   "ano": 2015,
+   "generos": [
+    "acao",
+    "aventura",
+    "fantasia"
+   ],
+   "classificacao": "14",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/20832.webp",
+   "paisagem": "file:///android_asset/img/paisagem/20832.webp",
+   "estudio": "MADHOUSE",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Momonga",
+     "dublador": "Satoshi Hino",
+     "imagem": "file:///android_asset/img/pessoa/20832-1.webp"
+    }
+   ]
+  },
+  {
+   "id": "21827",
+   "titulo": "Violet Evergarden",
+   "sinopse": "Violet é uma ex-soldado que passa a escrever cartas para clientes. Ela aprende sentimentos que nunca teve nome. Cada carta é uma vida, e cada vida muda a dela.",
+   "ano": 2018,
+   "generos": [
+    "drama",
+    "fantasia",
+    "slice"
+   ],
+   "classificacao": "12",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/21827.webp",
+   "paisagem": "file:///android_asset/img/paisagem/21827.webp",
+   "estudio": "Kyoto Animation",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Violet Evergarden",
+     "dublador": "Yui Ishikawa",
+     "imagem": "file:///android_asset/img/pessoa/21827-1.webp"
+    }
+   ]
+  },
+  {
+   "id": "20665",
+   "titulo": "Your Lie in April",
+   "sinopse": "Kousei era pianista prodígio até perder a mãe e a audição das próprias notas. Kaori, violinista impulsiva, o puxa de volta à música. Um ano de primavera para dizer tudo o que ficou preso.",
+   "ano": 2014,
+   "generos": [
+    "drama",
+    "romance",
+    "slice"
+   ],
+   "classificacao": "12",
+   "dublado": false,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/20665.webp",
+   "paisagem": "file:///android_asset/img/paisagem/20665.webp",
+   "estudio": "A-1 Pictures",
+   "audios": [
+    "Japonês"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Kaori Miyazono",
+     "dublador": "Risa Taneda",
+     "imagem": "file:///android_asset/img/pessoa/20665-1.webp"
+    },
+    {
+     "personagem": "Kousei Arima",
+     "dublador": "Natsuki Hanae",
+     "imagem": "file:///android_asset/img/pessoa/20665-2.webp"
+    },
+    {
+     "personagem": "Ryouta Watari",
+     "dublador": "Ryouta Oosaka",
+     "imagem": "file:///android_asset/img/pessoa/20665-3.webp"
+    },
+    {
+     "personagem": "Tsubaki Sawabe",
+     "dublador": "Ayane Sakura",
+     "imagem": "file:///android_asset/img/pessoa/20665-4.webp"
+    }
+   ]
+  },
+  {
+   "id": "20464",
+   "titulo": "Haikyu!!",
+   "sinopse": "Hinata decide ser jogador de vôlei apesar da baixa estatura. Na escola Karasuno, ele encontra o levantador Kageyama, seu antigo rival. Cada set é velocidade, confiança e suor.",
+   "ano": 2014,
+   "generos": [
+    "comedia",
+    "drama",
+    "esporte"
+   ],
+   "classificacao": "12",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/20464.webp",
+   "paisagem": "file:///android_asset/img/paisagem/20464.webp",
+   "estudio": "Production I.G",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Shouyou Hinata",
+     "dublador": "Ayumu Murase",
+     "imagem": "file:///android_asset/img/pessoa/20464-1.webp"
+    },
+    {
+     "personagem": "Tobio Kageyama",
+     "dublador": "Kaito Ishikawa",
+     "imagem": "file:///android_asset/img/pessoa/20464-2.webp"
+    },
+    {
+     "personagem": "Yuu Nishinoya",
+     "dublador": "Nobuhiko Okamoto",
+     "imagem": "file:///android_asset/img/pessoa/20464-3.webp"
+    },
+    {
+     "personagem": "Kiyoko Shimizu",
+     "dublador": "Kaori Nazuka",
+     "imagem": "file:///android_asset/img/pessoa/20464-4.webp"
+    }
+   ]
+  },
+  {
+   "id": "137822",
+   "titulo": "Blue Lock",
+   "sinopse": "A federação japonesa reúne 300 atacantes para criar o melhor do mundo. Isagi precisa vencer egoístas num sistema cruel. Aqui, passar a bola pode custar sua vaga.",
+   "ano": 2022,
+   "generos": [
+    "acao",
+    "drama",
+    "esporte"
+   ],
+   "classificacao": "14",
+   "dublado": true,
+   "episodioNovo": true,
+   "poster": "file:///android_asset/img/poster/137822.webp",
+   "paisagem": "file:///android_asset/img/paisagem/137822.webp",
+   "estudio": "8-bit",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Yoichi Isagi",
+     "dublador": "Eri Yukimura",
+     "imagem": "file:///android_asset/img/pessoa/137822-1.webp"
+    },
+    {
+     "personagem": "Meguru Bachira",
+     "dublador": "Tasuku Kaito",
+     "imagem": "file:///android_asset/img/pessoa/137822-2.webp"
+    },
+    {
+     "personagem": "Rensuke Kunigami",
+     "dublador": "Yuuki Ono",
+     "imagem": "file:///android_asset/img/pessoa/137822-3.webp"
+    },
+    {
+     "personagem": "Hyouma Chigiri",
+     "dublador": "Souma Saitou",
+     "imagem": "file:///android_asset/img/pessoa/137822-4.webp"
+    }
+   ]
+  },
+  {
+   "id": "151801",
+   "titulo": "MASHLE: MAGIC AND MUSCLES",
+   "sinopse": "Mash vive numa sociedade mágica sem conseguir fazer magia. Ele compensa com músculos absurdos e entra na escola de magia. O absurdo é parte da graça.",
+   "ano": 2023,
+   "generos": [
+    "acao",
+    "comedia",
+    "fantasia"
+   ],
+   "classificacao": "12",
+   "dublado": true,
+   "episodioNovo": true,
+   "poster": "file:///android_asset/img/poster/151801.webp",
+   "paisagem": "file:///android_asset/img/paisagem/151801.webp",
+   "estudio": "A-1 Pictures",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Lance Crown",
+     "dublador": "Kaito Ishikawa",
+     "imagem": "file:///android_asset/img/pessoa/151801-1.webp"
+    },
+    {
+     "personagem": "Finn Ames",
+     "dublador": "Reiji Kawashima",
+     "imagem": "file:///android_asset/img/pessoa/151801-2.webp"
+    },
+    {
+     "personagem": "Lemon  Irvine",
+     "dublador": "Reina Ueda",
+     "imagem": "file:///android_asset/img/pessoa/151801-3.webp"
+    },
+    {
+     "personagem": "Mash Burnedead",
+     "dublador": "Chiaki Kobayashi",
+     "imagem": "file:///android_asset/img/pessoa/151801-4.webp"
+    },
+    {
+     "personagem": "Dot Barrett",
+     "dublador": "Takuya Eguchi",
+     "imagem": "file:///android_asset/img/pessoa/151801-5.webp"
+    }
+   ]
+  },
+  {
+   "id": "105310",
+   "titulo": "Fire Force",
+   "sinopse": "Pessoas viram monstros de fogo e bombeiros especiais combatem as chamas. Shinra entra na Brigada 8 atrás da verdade sobre o irmão. Poder, fé e fogo no mesmo inferno.",
+   "ano": 2019,
+   "generos": [
+    "acao",
+    "drama",
+    "ficcao",
+    "sobrenatural"
+   ],
+   "classificacao": "14",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/105310.webp",
+   "paisagem": "file:///android_asset/img/paisagem/105310.webp",
+   "estudio": "david production",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Shinra Kusakabe",
+     "dublador": "Maaya Sakamoto",
+     "imagem": "file:///android_asset/img/pessoa/105310-1.webp"
+    },
+    {
+     "personagem": "Akitaru Oubi",
+     "dublador": "Kazuya Nakai",
+     "imagem": "file:///android_asset/img/pessoa/105310-2.webp"
+    },
+    {
+     "personagem": "Maki Oze",
+     "dublador": "Saeko Kamijou",
+     "imagem": "file:///android_asset/img/pessoa/105310-3.webp"
+    },
+    {
+     "personagem": "Takehisa Hinawa",
+     "dublador": "Kenichi Suzumura",
+     "imagem": "file:///android_asset/img/pessoa/105310-4.webp"
+    },
+    {
+     "personagem": "Arthur Boyle",
+     "dublador": "Yuusuke Kobayashi",
+     "imagem": "file:///android_asset/img/pessoa/105310-5.webp"
+    },
+    {
+     "personagem": "Iris",
+     "dublador": "Mao Ichimichi",
+     "imagem": "file:///android_asset/img/pessoa/105310-6.webp"
+    },
+    {
+     "personagem": "Tamaki Kotatsu",
+     "dublador": "Aoi Yuuki",
+     "imagem": "file:///android_asset/img/pessoa/105310-7.webp"
+    }
+   ]
+  },
+  {
+   "id": "666",
+   "titulo": "JoJo's Bizarre Adventure",
+   "sinopse": "Cada geração da família Joestar enfrenta inimigos com poderes estranhos chamados Stands. Moda, pose e criatividade são armas tanto quanto força. A saga muda de tom sem perder a identidade.",
+   "ano": 1993,
+   "generos": [
+    "acao",
+    "aventura",
+    "drama",
+    "terror",
+    "sobrenatural"
+   ],
+   "classificacao": "16",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/666.webp",
+   "paisagem": "file:///android_asset/img/paisagem/666.webp",
+   "estudio": "APPP",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Joutarou Kuujou",
+     "dublador": "Juurouta Kosugi",
+     "imagem": "file:///android_asset/img/pessoa/666-1.webp"
+    },
+    {
+     "personagem": "Dio Brando",
+     "dublador": "Nobuo Tanaka",
+     "imagem": "file:///android_asset/img/pessoa/666-2.webp"
+    },
+    {
+     "personagem": "Jean-Pierre Polnareff",
+     "dublador": "Katsuji Mori",
+     "imagem": "file:///android_asset/img/pessoa/666-3.webp"
+    },
+    {
+     "personagem": "Joseph Joestar",
+     "dublador": "Chikao Ootsuka",
+     "imagem": "file:///android_asset/img/pessoa/666-4.webp"
+    },
+    {
+     "personagem": "Noriaki Kakyouin",
+     "dublador": "Hirotaka Suzuoki",
+     "imagem": "file:///android_asset/img/pessoa/666-5.webp"
+    },
+    {
+     "personagem": "Mohammed Avdol",
+     "dublador": "Kiyoshi Kobayashi",
+     "imagem": "file:///android_asset/img/pessoa/666-6.webp"
+    },
+    {
+     "personagem": "Iggy",
+     "dublador": null,
+     "imagem": "file:///android_asset/img/pessoa/666-7.webp"
+    }
+   ]
+  },
+  {
+   "id": "1",
+   "titulo": "Cowboy Bebop",
+   "sinopse": "Spike e a tripulação do Bebop caçam recompensas pelo sistema solar. Cada episódio tem seu próprio som, e o passado sempre volta. Jazz, solidão e um dos melhores finais do meio.",
+   "ano": 1998,
+   "generos": [
+    "acao",
+    "aventura",
+    "drama",
+    "ficcao"
+   ],
+   "classificacao": "14",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/1.webp",
+   "paisagem": "file:///android_asset/img/paisagem/1.webp",
+   "estudio": "Sunrise",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Spike Spiegel",
+     "dublador": "Kouichi Yamadera",
+     "imagem": "file:///android_asset/img/pessoa/1-1.webp"
+    },
+    {
+     "personagem": "Faye Valentine",
+     "dublador": "Megumi Hayashibara",
+     "imagem": "file:///android_asset/img/pessoa/1-2.webp"
+    },
+    {
+     "personagem": "Jet Black",
+     "dublador": "Unshou Ishizuka",
+     "imagem": "file:///android_asset/img/pessoa/1-3.webp"
+    },
+    {
+     "personagem": "Edward Wong Hau Pepelu Tivrusky IV",
+     "dublador": "Aoi Tada",
+     "imagem": "file:///android_asset/img/pessoa/1-4.webp"
+    }
+   ]
+  },
+  {
+   "id": "21175",
+   "titulo": "Dragon Ball Super",
+   "sinopse": "Goku e amigos enfrentam deuses, torneios e versões de si mesmos depois da batalha contra Majin Buu. O universo ganha escala e novos rivais. Luta, humor e transformações sem parar.",
+   "ano": 2015,
+   "generos": [
+    "acao",
+    "aventura",
+    "comedia",
+    "fantasia",
+    "ficcao"
+   ],
+   "classificacao": "12",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/21175.webp",
+   "paisagem": "file:///android_asset/img/paisagem/21175.webp",
+   "estudio": "Toei Animation",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Gokuu Son",
+     "dublador": "Masako Nozawa",
+     "imagem": "file:///android_asset/img/pessoa/21175-1.webp"
+    },
+    {
+     "personagem": "Bulma",
+     "dublador": "Hiromi Tsuru",
+     "imagem": "file:///android_asset/img/pessoa/21175-2.webp"
+    },
+    {
+     "personagem": "Vegeta",
+     "dublador": "Ryou Horikawa",
+     "imagem": "file:///android_asset/img/pessoa/21175-3.webp"
+    },
+    {
+     "personagem": "Gohan Son",
+     "dublador": "Masako Nozawa",
+     "imagem": "file:///android_asset/img/pessoa/21175-4.webp"
+    },
+    {
+     "personagem": "Whis",
+     "dublador": "Masakazu Morita",
+     "imagem": "file:///android_asset/img/pessoa/21175-5.webp"
+    }
+   ]
+  },
+  {
+   "id": "918",
+   "titulo": "Gintama",
+   "sinopse": "Gintoki e seus amigos fazem trabalhos estranhos numa Terra tomada por alienígenas. Comédia sem limites, com golpes emocionais de vez em quando. Paródia é só a superfície.",
+   "ano": 2006,
+   "generos": [
+    "acao",
+    "comedia",
+    "drama",
+    "ficcao"
+   ],
+   "classificacao": "12",
+   "dublado": false,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/918.webp",
+   "paisagem": "file:///android_asset/img/paisagem/918.webp",
+   "estudio": "Sunrise",
+   "audios": [
+    "Japonês"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Gintoki Sakata",
+     "dublador": "Tomokazu Sugita",
+     "imagem": "file:///android_asset/img/pessoa/918-1.webp"
+    },
+    {
+     "personagem": "Shinpachi Shimura",
+     "dublador": "Daisuke Sakaguchi",
+     "imagem": "file:///android_asset/img/pessoa/918-2.webp"
+    },
+    {
+     "personagem": "Kagura",
+     "dublador": "Rie Kugimiya",
+     "imagem": "file:///android_asset/img/pessoa/918-3.webp"
+    },
+    {
+     "personagem": "Sadaharu",
+     "dublador": "Mikako Takahashi",
+     "imagem": "file:///android_asset/img/pessoa/918-4.webp"
+    }
+   ]
+  },
+  {
+   "id": "151970",
+   "titulo": "Shangri-La Frontier",
+   "sinopse": "Sunraku ama jogos ruins até entrar em Shangri-La Frontier, um dos melhores do mundo. Ele usa experiência estranha para vencer chefes absurdos. Diversão antes de vitória.",
+   "ano": 2023,
+   "generos": [
+    "acao",
+    "aventura",
+    "comedia",
+    "fantasia",
+    "ficcao"
+   ],
+   "classificacao": "12",
+   "dublado": true,
+   "episodioNovo": true,
+   "poster": "file:///android_asset/img/poster/151970.webp",
+   "paisagem": "file:///android_asset/img/paisagem/151970.webp",
+   "estudio": "C2C",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Rakurou Hizutome",
+     "dublador": "Yuuma Uchida",
+     "imagem": "file:///android_asset/img/pessoa/151970-1.webp"
+    }
+   ]
+  },
+  {
+   "id": "163270",
+   "titulo": "WIND BREAKER",
+   "sinopse": "Haruka Sakura entra numa escola de delinquentes tentando ser o mais forte. Em vez disso, encontra uma turma que protege a cidade. Brigar por alguém é diferente de brigar por si.",
+   "ano": 2024,
+   "generos": [
+    "acao",
+    "comedia",
+    "drama"
+   ],
+   "classificacao": "12",
+   "dublado": true,
+   "episodioNovo": true,
+   "poster": "file:///android_asset/img/poster/163270.webp",
+   "paisagem": "file:///android_asset/img/paisagem/163270.webp",
+   "estudio": "CloverWorks",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Haruka Sakura",
+     "dublador": "Yuuma Uchida",
+     "imagem": "file:///android_asset/img/pessoa/163270-1.webp"
+    }
+   ]
+  },
+  {
+   "id": "153288",
+   "titulo": "Kaiju No. 8",
+   "sinopse": "Kafka quer entrar na defesa contra kaijus, mas um encontro o transforma num monstro. Ele se infiltra na força mantendo o segredo. Herói ou ameaça, tudo depende do ponto de vista.",
+   "ano": 2024,
+   "generos": [
+    "acao",
+    "ficcao"
+   ],
+   "classificacao": "14",
+   "dublado": true,
+   "episodioNovo": true,
+   "poster": "file:///android_asset/img/poster/153288.webp",
+   "paisagem": "file:///android_asset/img/paisagem/153288.webp",
+   "estudio": "Production I.G",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Kafka Hibino",
+     "dublador": "Megumi Han",
+     "imagem": "file:///android_asset/img/pessoa/153288-1.webp"
+    },
+    {
+     "personagem": "Kikoru Shinomiya",
+     "dublador": "Fairouz Ai",
+     "imagem": "file:///android_asset/img/pessoa/153288-2.webp"
+    },
+    {
+     "personagem": "Reno Ichikawa",
+     "dublador": "Wataru Katou",
+     "imagem": "file:///android_asset/img/pessoa/153288-3.webp"
+    }
+   ]
+  },
+  {
+   "id": "171018",
+   "titulo": "DAN DA DAN",
+   "sinopse": "Momo e Okarun brigam sobre fantasmas e alienígenas, e os dois estão certos. Eles ganham poderes e se metem em confusões absurdas. Terror, romance e humor no mesmo caos.",
+   "ano": 2024,
+   "generos": [
+    "acao",
+    "comedia",
+    "drama",
+    "ficcao",
+    "romance",
+    "sobrenatural"
+   ],
+   "classificacao": "12",
+   "dublado": true,
+   "episodioNovo": true,
+   "poster": "file:///android_asset/img/poster/171018.webp",
+   "paisagem": "file:///android_asset/img/paisagem/171018.webp",
+   "estudio": "Science SARU",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Ken Takakura",
+     "dublador": "Natsuki Hanae",
+     "imagem": "file:///android_asset/img/pessoa/171018-1.webp"
+    },
+    {
+     "personagem": "Momo Ayase",
+     "dublador": "Shion Wakayama",
+     "imagem": "file:///android_asset/img/pessoa/171018-2.webp"
+    }
+   ]
+  },
+  {
+   "id": "153518",
+   "titulo": "Delicious in Dungeon",
+   "sinopse": "Laios e o grupo descem numa masmorra atrás da irmã devorada por um dragão. Sem comida, eles cozinham monstros no caminho. Aventura de RPG com receitas duvidosas.",
+   "ano": 2024,
+   "generos": [
+    "aventura",
+    "comedia",
+    "fantasia"
+   ],
+   "classificacao": "12",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/153518.webp",
+   "paisagem": "file:///android_asset/img/paisagem/153518.webp",
+   "estudio": "TRIGGER",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Laios Thorden",
+     "dublador": "Kentarou Kumagai",
+     "imagem": "file:///android_asset/img/pessoa/153518-1.webp"
+    },
+    {
+     "personagem": "Marcille Donato",
+     "dublador": "Sayaka Senbongi",
+     "imagem": "file:///android_asset/img/pessoa/153518-2.webp"
+    },
+    {
+     "personagem": "Chilchuck Tims",
+     "dublador": "Asuna Tomari",
+     "imagem": "file:///android_asset/img/pessoa/153518-3.webp"
+    },
+    {
+     "personagem": "Senshi",
+     "dublador": "Hiroshi Naka",
+     "imagem": "file:///android_asset/img/pessoa/153518-4.webp"
+    }
+   ]
+  },
+  {
+   "id": "161645",
+   "titulo": "Os Diários da Boticária",
+   "sinopse": "Maomao é uma boticária sequestrada e levada ao palácio do imperador. Com venenos e observação, ela resolve mistérios que ninguém quer ver. Intriga de corte com uma protagonista afiada.",
+   "ano": 2023,
+   "generos": [
+    "drama",
+    "misterio"
+   ],
+   "classificacao": "16",
+   "dublado": true,
+   "episodioNovo": true,
+   "poster": "file:///android_asset/img/poster/161645.webp",
+   "paisagem": "file:///android_asset/img/paisagem/161645.webp",
+   "estudio": "OLM",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Maomao",
+     "dublador": "Aoi Yuuki",
+     "imagem": "file:///android_asset/img/pessoa/161645-1.webp"
+    },
+    {
+     "personagem": "Jinshi",
+     "dublador": "Takeo Ootsuka",
+     "imagem": "file:///android_asset/img/pessoa/161645-2.webp"
+    }
+   ]
+  },
+  {
+   "id": "150672",
+   "titulo": "OSHI NO KO",
+   "sinopse": "As estrelas do entretenimento escondem o que os fãs não veem. Ai Hoshino brilha, e o preço da fama aparece cedo. Showbiz, mentiras e vingança numa história que engana.",
+   "ano": 2023,
+   "generos": [
+    "drama",
+    "misterio",
+    "sobrenatural"
+   ],
+   "classificacao": "16",
+   "dublado": true,
+   "episodioNovo": true,
+   "poster": "file:///android_asset/img/poster/150672.webp",
+   "paisagem": "file:///android_asset/img/paisagem/150672.webp",
+   "estudio": "Doga Kobo",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Kana Arima",
+     "dublador": "Megumi Han",
+     "imagem": "file:///android_asset/img/pessoa/150672-1.webp"
+    },
+    {
+     "personagem": "Ruby Hoshino",
+     "dublador": "Tomoyo Takayanagi",
+     "imagem": "file:///android_asset/img/pessoa/150672-2.webp"
+    },
+    {
+     "personagem": "Aquamarine Hoshino",
+     "dublador": "Yumi Uchiyama",
+     "imagem": "file:///android_asset/img/pessoa/150672-3.webp"
+    }
+   ]
+  },
+  {
+   "id": "142770",
+   "titulo": "Suzume",
+   "sinopse": "Suzume encontra uma porta misteriosa nas ruínas e liberta algo que não devia. Ao lado de um jovem transformado em cadeira, ela viaja o Japão fechando portas. Desastres, memória e recomeço.",
+   "ano": 2022,
+   "generos": [
+    "aventura",
+    "fantasia",
+    "misterio",
+    "sobrenatural"
+   ],
+   "classificacao": "16",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/142770.webp",
+   "paisagem": "file:///android_asset/img/paisagem/142770.webp",
+   "estudio": "CoMix Wave",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Suzume Iwato",
+     "dublador": "Nanoka Hara",
+     "imagem": "file:///android_asset/img/pessoa/142770-1.webp"
+    },
+    {
+     "personagem": "Souta Munakata",
+     "dublador": "Hokuto Matsumura",
+     "imagem": "file:///android_asset/img/pessoa/142770-2.webp"
+    }
+   ]
+  },
+  {
+   "id": "156415",
+   "titulo": "Fui Reencarnado como o 7º Príncipe, então Posso Perfeiçoar minha Magia no Meu Ritmo",
+   "sinopse": "Um menino reencarna como príncipe com memória de mago e sede de estudo. Ele é subestimado pela família, mas domina magia com calma e precisão. Cada experimento é mais perigoso que o anterior.",
+   "ano": 2024,
+   "generos": [
+    "acao",
+    "aventura",
+    "fantasia"
+   ],
+   "classificacao": "14",
+   "dublado": true,
+   "episodioNovo": false,
+   "poster": "file:///android_asset/img/poster/156415.webp",
+   "paisagem": "file:///android_asset/img/paisagem/156415.webp",
+   "estudio": "Tsumugi Akita Anime Lab",
+   "audios": [
+    "Japonês",
+    "Português (Brasil)"
+   ],
+   "legendas": [],
+   "elenco": [
+    {
+     "personagem": "Lloyd de Saloum",
+     "dublador": "Jun Fukuyama",
+     "imagem": "file:///android_asset/img/pessoa/156415-1.webp"
+    },
+    {
+     "personagem": "Grimoire",
+     "dublador": "Fairouz Ai",
+     "imagem": "file:///android_asset/img/pessoa/156415-2.webp"
+    }
+   ]
+  }
+ ],
+ "episodios": [
+  {
+   "id": "21-t1e130",
+   "animeId": "21",
+   "temporada": 1,
+   "numero": 130,
+   "titulo": "Cheiro de perigo! O sétimo membro é Nico Robin!",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21-t1e130.webp",
+   "progressoSeg": 0,
+   "lancamento": "2002-10-27"
+  },
+  {
+   "id": "21-t1e129",
+   "animeId": "21",
+   "temporada": 1,
+   "numero": 129,
+   "titulo": "Tudo começou naquele dia! Vivi conta a história da sua aventura!",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21-t1e129.webp",
+   "progressoSeg": 0,
+   "lancamento": "2002-10-20"
+  },
+  {
+   "id": "21-t1e128",
+   "animeId": "21",
+   "temporada": 1,
+   "numero": 128,
+   "titulo": "O banquete dos piratas e a operação de fuga de Alabasta!",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21-t1e128.webp",
+   "progressoSeg": 576,
+   "lancamento": "2002-10-06"
+  },
+  {
+   "id": "21-t1e127",
+   "animeId": "21",
+   "temporada": 1,
+   "numero": 127,
+   "titulo": "Adeus às armas! Piratas e ideias diferentes de justiça!",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21-t1e127.webp",
+   "progressoSeg": 0,
+   "lancamento": "2002-10-06"
+  },
+  {
+   "id": "21-t1e126",
+   "animeId": "21",
+   "temporada": 1,
+   "numero": 126,
+   "titulo": "Eu vou te superar! Chove em Alabasta!",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21-t1e126.webp",
+   "progressoSeg": 0,
+   "lancamento": "2002-09-15"
+  },
+  {
+   "id": "113415-t1e1",
+   "animeId": "113415",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Ryomen Sukuna",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/113415-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2020-10-03",
+   "sinopse": "Itadori Yuji é um estudante do ensino médio com habilidades físicas excepcionais. Na noite em que seu avô morre, ele conhece Fushiguro Megumi, da Jujutsu High."
+  },
+  {
+   "id": "113415-t1e2",
+   "animeId": "113415",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Por mim mesmo",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/113415-t1e2.webp",
+   "progressoSeg": 0,
+   "lancamento": "2020-10-10",
+   "sinopse": "Itadori acorda em um quarto desconhecido e diante dele está Gojo Satoru, um professor da Jujutsu High, que declara que a execução secreta de Itadori foi decidida. Gojo apresenta a Itadori duas opções."
+  },
+  {
+   "id": "113415-t1e3",
+   "animeId": "113415",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Garota de aço",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/113415-t1e3.webp",
+   "progressoSeg": 0,
+   "lancamento": "2020-10-17",
+   "sinopse": "Itadori, Fushiguro e Gojo saem para se encontrar com o terceiro primeiro ano, Kugizaki Nobara."
+  },
+  {
+   "id": "113415-t1e4",
+   "animeId": "113415",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "O útero amaldiçoado deve morrer",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/113415-t1e4.webp",
+   "progressoSeg": 0,
+   "lancamento": "2020-10-24",
+   "sinopse": "Uma emergência surge em um centro de detenção juvenil e Itadori, Fushiguro e Kugisaki são enviados para cuidar da situação."
+  },
+  {
+   "id": "113415-t1e5",
+   "animeId": "113415",
+   "temporada": 1,
+   "numero": 5,
+   "titulo": "O útero amaldiçoado deve morrer -II-",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/113415-t1e5.webp",
+   "progressoSeg": 0,
+   "lancamento": "2020-10-31",
+   "sinopse": "Depois de se retirar para fora do centro de detenção juvenil, Fushiguro percebe a morte do espírito amaldiçoado de grau especial."
+  },
+  {
+   "id": "113415-t2e1",
+   "animeId": "113415",
+   "temporada": 2,
+   "numero": 1,
+   "titulo": "Ryomen Sukuna",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/113415-t2e1.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "113415-t2e2",
+   "animeId": "113415",
+   "temporada": 2,
+   "numero": 2,
+   "titulo": "Por mim mesmo",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/113415-t2e2.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "113415-t2e3",
+   "animeId": "113415",
+   "temporada": 2,
+   "numero": 3,
+   "titulo": "Garota de aço",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/113415-t2e3.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "113415-t2e4",
+   "animeId": "113415",
+   "temporada": 2,
+   "numero": 4,
+   "titulo": "O útero amaldiçoado deve morrer",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/113415-t2e4.webp",
+   "progressoSeg": 1368
+  },
+  {
+   "id": "101922-t1e1",
+   "animeId": "101922",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Crueldade",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/101922-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2019-04-06",
+   "sinopse": "É o Período Taisho. Tanjiro Kamado vive uma vida modesta, mas feliz, nas montanhas com sua família."
+  },
+  {
+   "id": "101922-t1e2",
+   "animeId": "101922",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "O mestre Sakonji Urokodaki",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/101922-t1e2.webp",
+   "progressoSeg": 0,
+   "lancamento": "2019-04-13",
+   "sinopse": "A pedido de Giyu Tomioka, Tanjiro segue para o Monte. Sagiri com sua irmã Nezuko, que foi transformada em um demônio. Durante a noite, Tanjiro sente cheiro de sangue vindo de dentro de um templo."
+  },
+  {
+   "id": "101922-t1e3",
+   "animeId": "101922",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Sabito e Makomo",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/101922-t1e3.webp",
+   "progressoSeg": 0,
+   "lancamento": "2019-04-20",
+   "sinopse": "The Demon Slayer Corps. Uma organização que caça demônios desde os tempos antigos. Sakonji Urokodaki começa a treinar Tanjiro para a Seleção Final, o teste para ingressar na unidade."
+  },
+  {
+   "id": "101922-t1e4",
+   "animeId": "101922",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "Seleção final",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/101922-t1e4.webp",
+   "progressoSeg": 0,
+   "lancamento": "2019-04-27",
+   "sinopse": "Para passar na Seleção Final, é preciso sobreviver por sete dias no Monte. Fujikasane, onde os demônios capturados pelos Demon Slayers foram aprisionados."
+  },
+  {
+   "id": "101922-t1e5",
+   "animeId": "101922",
+   "temporada": 1,
+   "numero": 5,
+   "titulo": "Meu próprio aço",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/101922-t1e5.webp",
+   "progressoSeg": 0,
+   "lancamento": "2019-05-04",
+   "sinopse": "Quando o dia amanhece, restam apenas quatro espadachins de pé após a batalha de sete dias. Os guias que cumprimentam Tanjiro e os outros sobreviventes explicam o sistema Demon Slayer Corps."
+  },
+  {
+   "id": "16498-t1e1",
+   "animeId": "16498",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Para você, 2000 anos no futuro - A queda de Shiganshina (1)",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/16498-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2013-04-06",
+   "sinopse": "A Queda de Shiganshina, Parte 1. Após cem anos de paz, a humanidade subitamente se lembra do terror de estar à mercê dos Titãs."
+  },
+  {
+   "id": "16498-t1e2",
+   "animeId": "16498",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Aquele dia - A queda de Shiganshina (2)",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/16498-t1e2.webp",
+   "progressoSeg": 0,
+   "lancamento": "2013-04-13",
+   "sinopse": "A Queda de Shiganshina, Parte 2. Após os Titãs romperem a muralha, os cidadãos de Shiganshina devem correr para salvar suas vidas."
+  },
+  {
+   "id": "16498-t1e3",
+   "animeId": "16498",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Uma luz fraca no breu do desespero - A humanidade se ergue de novo (1)",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/16498-t1e3.webp",
+   "progressoSeg": 0,
+   "lancamento": "2013-04-20",
+   "sinopse": "Eren começa seu treinamento no Corpo de Cadetes, mas questões sobre seu passado doloroso o dominam. Quando ele tem dificuldades com um exercício de manobra, Berholt e Reiner oferecem conselhos gentis."
+  },
+  {
+   "id": "16498-t1e4",
+   "animeId": "16498",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "A noite da formatura - A humanidade se ergue de novo (2)",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/16498-t1e4.webp",
+   "progressoSeg": 0,
+   "lancamento": "2013-04-27",
+   "sinopse": "Annie prova sua habilidade em uma sessão de sparring, Jan sonha em servir ao lado do Rei, e o dia da formatura traz revelações chocantes – junto com um súbito surto de violência!"
+  },
+  {
+   "id": "16498-t1e5",
+   "animeId": "16498",
+   "temporada": 1,
+   "numero": 5,
+   "titulo": "Primeira batalha - A batalha de Trost (1)",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/16498-t1e5.webp",
+   "progressoSeg": 0,
+   "lancamento": "2013-05-04",
+   "sinopse": "Eren enfrenta o Titã Colossal depois que ele aparece do nada e abre um buraco estratégico no portão da Muralha das Rosas."
+  },
+  {
+   "id": "16498-t2e1",
+   "animeId": "16498",
+   "temporada": 2,
+   "numero": 1,
+   "titulo": "Para você, 2000 anos no futuro - A queda de Shiganshina (1)",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/16498-t2e1.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "16498-t2e2",
+   "animeId": "16498",
+   "temporada": 2,
+   "numero": 2,
+   "titulo": "Aquele dia - A queda de Shiganshina (2)",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/16498-t2e2.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "16498-t2e3",
+   "animeId": "16498",
+   "temporada": 2,
+   "numero": 3,
+   "titulo": "Uma luz fraca no breu do desespero - A humanidade se ergue de novo (1)",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/16498-t2e3.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "16498-t2e4",
+   "animeId": "16498",
+   "temporada": 2,
+   "numero": 4,
+   "titulo": "A noite da formatura - A humanidade se ergue de novo (2)",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/16498-t2e4.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "21459-t1e159",
+   "animeId": "21459",
+   "temporada": 1,
+   "numero": 159,
+   "titulo": "Batalha sem individualidade",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21459-t1e159.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "21459-t1e158",
+   "animeId": "21459",
+   "temporada": 1,
+   "numero": 158,
+   "titulo": "O ego de uma garota",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21459-t1e158.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "21459-t1e157",
+   "animeId": "21459",
+   "temporada": 1,
+   "numero": 157,
+   "titulo": "Eu estou aqui",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21459-t1e157.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "21459-t1e156",
+   "animeId": "21459",
+   "temporada": 1,
+   "numero": 156,
+   "titulo": "O mundo é pequeno",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21459-t1e156.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "21459-t1e155",
+   "animeId": "21459",
+   "temporada": 1,
+   "numero": 155,
+   "titulo": "Esperanças",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21459-t1e155.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "127230-t1e1",
+   "animeId": "127230",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Chainsaw Man",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/127230-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2022-10-11",
+   "sinopse": "Denji é um adolescente que vive como um caçador de demônios."
+  },
+  {
+   "id": "127230-t1e2",
+   "animeId": "127230",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Episódio 2",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/127230-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2022-10-18",
+   "sinopse": "Depois de ser levado sob custódia por Makima, um dos Caçadores de Demônios da Segurança Pública, Denji se vê perdidamente apaixonado por ela graças às suas insinuações sugestivas."
+  },
+  {
+   "id": "127230-t1e3",
+   "animeId": "127230",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Episódio 3",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/127230-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2022-10-25",
+   "sinopse": "Denji decide que seu novo sonho é “acariciar alguns peitos”."
+  },
+  {
+   "id": "127230-t1e4",
+   "animeId": "127230",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "Episódio 4",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/127230-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2022-11-01",
+   "sinopse": "Após uma batalha feroz, Denji derrota o “Bat Devil” e resgata Power mesmo depois de ela tê-lo preso. Ele diz que é tudo para “tocar nos peitos do Power”."
+  },
+  {
+   "id": "140960-t1e1",
+   "animeId": "140960",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Operação Strix",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/140960-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2022-04-09",
+   "sinopse": "Twilight é um agente que trabalha para a WISE, a agência de inteligência de Westalis, e tem a tarefa de investigar Desmond, que está em Ostania e planeja iniciar uma guerra."
+  },
+  {
+   "id": "140960-t1e2",
+   "animeId": "140960",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Arranje uma esposa",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/140960-t1e2.webp",
+   "progressoSeg": 216,
+   "lancamento": "2022-04-16",
+   "sinopse": "O funcionário público Yor Briar tem uma identidade secreta: uma assassina chamada Princesa Thorn. Ultimamente, mulheres solteiras eram suspeitas de serem espiãs, o que deixava Yor nervoso."
+  },
+  {
+   "id": "140960-t1e3",
+   "animeId": "140960",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Prepare-se para a entrevista",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/140960-t1e3.webp",
+   "progressoSeg": 0,
+   "lancamento": "2022-04-23"
+  },
+  {
+   "id": "140960-t1e4",
+   "animeId": "140960",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "A entrevista da escola de elite",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/140960-t1e4.webp",
+   "progressoSeg": 0,
+   "lancamento": "2022-04-30",
+   "sinopse": "O dia para o qual eles estavam se preparando finalmente chegou! Os Forjadores estão totalmente preparados e vão para a entrevista."
+  },
+  {
+   "id": "140960-t1e5",
+   "animeId": "140960",
+   "temporada": 1,
+   "numero": 5,
+   "titulo": "Eles vão passar ou reprovar?",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/140960-t1e5.webp",
+   "progressoSeg": 0,
+   "lancamento": "2022-05-07",
+   "sinopse": "O dia em que o Eden College anunciaria os candidatos que ingressaram na escola finalmente chegou, mas o número de Anya não está listado."
+  },
+  {
+   "id": "140960-t2e1",
+   "animeId": "140960",
+   "temporada": 2,
+   "numero": 1,
+   "titulo": "Operação Strix",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/140960-t2e1.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "140960-t2e2",
+   "animeId": "140960",
+   "temporada": 2,
+   "numero": 2,
+   "titulo": "Arranje uma esposa",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/140960-t2e2.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "140960-t2e3",
+   "animeId": "140960",
+   "temporada": 2,
+   "numero": 3,
+   "titulo": "Prepare-se para a entrevista",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/140960-t2e3.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "140960-t2e4",
+   "animeId": "140960",
+   "temporada": 2,
+   "numero": 4,
+   "titulo": "A entrevista da escola de elite",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/140960-t2e4.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "151807-t1e25",
+   "animeId": "151807",
+   "temporada": 1,
+   "numero": 25,
+   "titulo": "Agora, o próximo alvo",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/151807-t1e25.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "151807-t1e24",
+   "animeId": "151807",
+   "temporada": 1,
+   "numero": 24,
+   "titulo": "Você é o rei dos humanos?",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/151807-t1e24.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "151807-t1e23",
+   "animeId": "151807",
+   "temporada": 1,
+   "numero": 23,
+   "titulo": "Vai ficar ainda mais intenso",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/151807-t1e23.webp",
+   "progressoSeg": 864
+  },
+  {
+   "id": "151807-t1e22",
+   "animeId": "151807",
+   "temporada": 1,
+   "numero": 22,
+   "titulo": "Precisamos de um herói",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/151807-t1e22.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "151807-t1e21",
+   "animeId": "151807",
+   "temporada": 1,
+   "numero": 21,
+   "titulo": "Valeu a pena",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/151807-t1e21.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "154587-t1e1",
+   "animeId": "154587",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "O fim da jornada",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/154587-t1e1.webp",
+   "progressoSeg": 360,
+   "lancamento": "2023-09-29",
+   "sinopse": "O mundo celebra a derrota do Rei Demônio nas mãos do Herói e seus companheiros. Agora que sua grande aventura acabou, o que Frieren, o mago, fará a seguir?"
+  },
+  {
+   "id": "154587-t1e2",
+   "animeId": "154587",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Não precisava ser magia...",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/154587-t1e2.webp",
+   "progressoSeg": 0,
+   "lancamento": "2023-09-29",
+   "sinopse": "Frieren instrui Fern no uso da magia enquanto decifra um grimório para Heiter."
+  },
+  {
+   "id": "154587-t1e3",
+   "animeId": "154587",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Magia letal",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/154587-t1e3.webp",
+   "progressoSeg": 0,
+   "lancamento": "2023-09-29",
+   "sinopse": "Ao refazer o caminho que percorreu em sua aventura com seus antigos companheiros de viagem, Frieren enfrenta um antigo inimigo."
+  },
+  {
+   "id": "154587-t1e4",
+   "animeId": "154587",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "A terra onde as almas repousam",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/154587-t1e4.webp",
+   "progressoSeg": 0,
+   "lancamento": "2023-09-29",
+   "sinopse": "Frieren e Fern visitam Eisen, que solicita sua ajuda para encontrar as anotações de Flamme, o Mago Lendário."
+  },
+  {
+   "id": "154587-t1e5",
+   "animeId": "154587",
+   "temporada": 1,
+   "numero": 5,
+   "titulo": "Fantasmas dos mortos",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/154587-t1e5.webp",
+   "progressoSeg": 0,
+   "lancamento": "2023-10-06",
+   "sinopse": "Frieren e Fern investigam avistamentos de fantasmas em uma vila onde pessoas começaram a desaparecer."
+  },
+  {
+   "id": "136-t1e1",
+   "animeId": "136",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Partida x E x Amigos",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/136-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2011-10-02",
+   "sinopse": "A história começa com um menino chamado Gon, que aspira ser um caçador assim como seu pai Ging. Ging deixa seu filho aos cuidados de Mito, tia de Gon, e não é mais visto desde então."
+  },
+  {
+   "id": "136-t1e2",
+   "animeId": "136",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Teste x De x Testes",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/136-t1e2.webp",
+   "progressoSeg": 0,
+   "lancamento": "2011-10-09",
+   "sinopse": "Gon, Kurapika e Leorio chegam ao porto de Dolle e recebem instruções do capitão para se dirigirem ao cedro no topo da colina atrás da cidade."
+  },
+  {
+   "id": "136-t1e3",
+   "animeId": "136",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Rivais x Na x Sobrevivência",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/136-t1e3.webp",
+   "progressoSeg": 0,
+   "lancamento": "2011-10-16",
+   "sinopse": "Com a ajuda dos navegadores, Gon, Kurapika e Leorio chegam à cidade de Zaban, local do exame. O navegador os conduz até um pequeno restaurante, que se revela a fachada do local."
+  },
+  {
+   "id": "136-t1e4",
+   "animeId": "136",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "Esperança x E x Ambição",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/136-t1e4.webp",
+   "progressoSeg": 0,
+   "lancamento": "2011-10-23",
+   "sinopse": "Durante o primeiro teste, vários participantes caíram de fadiga depois de correr pelo menos quarenta quilômetros. Leorio quase desiste até ser incentivado por Gon, que o espera."
+  },
+  {
+   "id": "136-t1e5",
+   "animeId": "136",
+   "temporada": 1,
+   "numero": 5,
+   "titulo": "Hisoka x É x Traiçoeiro",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/136-t1e5.webp",
+   "progressoSeg": 0,
+   "lancamento": "2011-10-30",
+   "sinopse": "Ao seguir Satotz, uma névoa se move para o pântano e a maioria dos participantes fica inconsciente ou é morta por armadilhas e feras ferozes."
+  },
+  {
+   "id": "20-t1e1",
+   "animeId": "20",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Entrando em cena: Naruto Uzumaki!",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/20-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2002-10-03",
+   "sinopse": "Bem-vindo à Vila Escondida nas Folhas, onde Ninjas mortais vagam pela paisagem e o travesso Naruto Uzumaki causa problemas onde quer que vá."
+  },
+  {
+   "id": "20-t1e2",
+   "animeId": "20",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Meu nome é Konohamaru!",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/20-t1e2.webp",
+   "progressoSeg": 0,
+   "lancamento": "2002-10-10",
+   "sinopse": "Naruto finalmente se forma na Academia Ninja e afirma saber tudo. Bem, pelo menos é o que ele diz a Konohamaru, o neto pequenininho do ancião da Vila."
+  },
+  {
+   "id": "20-t1e3",
+   "animeId": "20",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Sasuke e Sakura: amigos ou inimigos?",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/20-t1e3.webp",
+   "progressoSeg": 0,
+   "lancamento": "2002-10-17",
+   "sinopse": "Naruto está se preparando para a orientação Genin. É tudo uma história feliz até que o Sensei escolhe um time para todos os ninjas. Naruto se juntou a sua paixão, Sakura, e seu pior inimigo, Sasuke."
+  },
+  {
+   "id": "20-t1e4",
+   "animeId": "20",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "Passar ou reprovar: o teste de sobrevivência",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/20-t1e4.webp",
+   "progressoSeg": 0,
+   "lancamento": "2002-10-24",
+   "sinopse": "Naruto finalmente conhece seu novo sensei. Seu nome é Kakashi Hatake. Ele diz ao grupo que antes que eles possam se tornar Genin, eles terão que passar no teste de sobrevivência."
+  },
+  {
+   "id": "20-t1e5",
+   "animeId": "20",
+   "temporada": 1,
+   "numero": 5,
+   "titulo": "Você falhou! A decisão final de Kakashi",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/20-t1e5.webp",
+   "progressoSeg": 0,
+   "lancamento": "2002-10-31",
+   "sinopse": "O tempo está se esgotando para Naruto e seu grupo. Com Sasuke sendo o único que sobrou, ele tenta ter sucesso onde os outros falharam. Será que eles conseguirão pegar os sinos antes que o tempo acabe?"
+  },
+  {
+   "id": "269-t1e1",
+   "animeId": "269",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Episódio 1",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/269-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2004-10-05",
+   "sinopse": "Ichigo Kurosaki, um adolescente que pode ver fantasmas, ajuda uma jovem fantasma quando alguns skatistas derrubam um vaso de oferendas para ela."
+  },
+  {
+   "id": "269-t1e2",
+   "animeId": "269",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Episódio 2",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/269-t1e2.webp",
+   "progressoSeg": 0,
+   "lancamento": "2004-10-12",
+   "sinopse": "Após o ataque da noite anterior, Ichigo decide verificar sua família e descobre que eles não se lembram de nada do que aconteceu."
+  },
+  {
+   "id": "269-t1e3",
+   "animeId": "269",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Episódio 3",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/269-t1e3.webp",
+   "progressoSeg": 0,
+   "lancamento": "2004-10-19",
+   "sinopse": "Orihime e seu amigo Tasuki estão sendo atacados por um Hollow que já foi irmão de Orihime. Ichigo aparece e começa a brigar com ele. O irmão de Orihime também está lutando para ganhar o controle."
+  },
+  {
+   "id": "269-t1e4",
+   "animeId": "269",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "Episódio 4",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/269-t1e4.webp",
+   "progressoSeg": 0,
+   "lancamento": "2004-10-26",
+   "sinopse": "O amigo de Ichigo, Chad, encontra um pássaro que dizem trazer azar. Chad acolhe o pássaro de qualquer maneira porque ele tem uma queda por animais."
+  },
+  {
+   "id": "269-t1e5",
+   "animeId": "269",
+   "temporada": 1,
+   "numero": 5,
+   "titulo": "Episódio 5",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/269-t1e5.webp",
+   "progressoSeg": 0,
+   "lancamento": "2004-11-02",
+   "sinopse": "Rukia e Chad estão lutando contra Hollow que estava caçando a alma do menino. Chad não pode ver o Hollow, mas pode senti-lo e atacá-lo."
+  },
+  {
+   "id": "97940-t1e1",
+   "animeId": "97940",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Asta e Yuno",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/97940-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2017-10-03",
+   "sinopse": "Asta et Yuno eram meninos órfãos que cresceram juntos, mas um teve mais sorte que o outro quando se tratava de magia."
+  },
+  {
+   "id": "97940-t1e2",
+   "animeId": "97940",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "A promessa dos garotos",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/97940-t1e2.webp",
+   "progressoSeg": 0,
+   "lancamento": "2017-10-10",
+   "sinopse": "O livro de Yuno foi roubado por Lebuty. Indefeso sem isso, Asta salta para lutar apesar de não ter magia própria para se defender. ou não?"
+  },
+  {
+   "id": "97940-t1e3",
+   "animeId": "97940",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Rumo à capital real do Reino do Trevo!",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/97940-t1e3.webp",
+   "progressoSeg": 0,
+   "lancamento": "2017-10-17",
+   "sinopse": "Asta e Yuno passam seis meses treinando para o próximo Exame de Admissão dos Cavaleiros Mágicos. Todos parecem pensar que Yuno certamente passará, mas temem que Asta esteja apenas perdendo tempo."
+  },
+  {
+   "id": "97940-t1e4",
+   "animeId": "97940",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "O exame de admissão dos Cavaleiros Mágicos",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/97940-t1e4.webp",
+   "progressoSeg": 0,
+   "lancamento": "2017-10-24",
+   "sinopse": "Asta e Yuno dirigem-se ao coliseu na capital real para o Exame de Admissão dos Cavaleiros Mágicos, enquanto olham ao redor e admiram todas as coisas que nunca viram antes."
+  },
+  {
+   "id": "97940-t1e5",
+   "animeId": "97940",
+   "temporada": 1,
+   "numero": 5,
+   "titulo": "O caminho para o Rei Mago",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/97940-t1e5.webp",
+   "progressoSeg": 0,
+   "lancamento": "2017-10-31",
+   "sinopse": "O vestibular finalmente chega ao fim. Chegou a hora de os capitães decidirem quais candidatos desejam integrar em seus elencos."
+  },
+  {
+   "id": "105333-t1e16",
+   "animeId": "105333",
+   "temporada": 1,
+   "numero": 16,
+   "titulo": "Mecanismo Medusa",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/105333-t1e16.webp",
+   "progressoSeg": 0,
+   "lancamento": "2019-10-18",
+   "sinopse": "Tendo vencido a Grande Batalha de forma justa e curado a sacerdotisa da aldeia Ruri de sua pneumonia, Senku conquistou os corações e mentes da aldeia. Ruri delivers Senku a message from someone dear."
+  },
+  {
+   "id": "105333-t1e15",
+   "animeId": "105333",
+   "temporada": 1,
+   "numero": 15,
+   "titulo": "A fuga",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/105333-t1e15.webp",
+   "progressoSeg": 0,
+   "lancamento": "2019-10-11",
+   "sinopse": "Com Magma derrotado, cabe a Senku e Ginro assumir o trono. Embora ambos estejam na mesma equipe, um deles é movido pela ganância pessoal e pelo oportunismo. A luta começou!"
+  },
+  {
+   "id": "105333-t1e14",
+   "animeId": "105333",
+   "temporada": 1,
+   "numero": 14,
+   "titulo": "Corrida terrestre",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/105333-t1e14.webp",
+   "progressoSeg": 0,
+   "lancamento": "2019-10-04",
+   "sinopse": "A Grande Luta começou. O reino da ciência deve derrotar Magma e tomar o lugar do chefe da aldeia para dar o antibiótico a Ruru e conquistar a aldeia."
+  },
+  {
+   "id": "105333-t1e13",
+   "animeId": "105333",
+   "temporada": 1,
+   "numero": 13,
+   "titulo": "Olhando a mesma lua",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/105333-t1e13.webp",
+   "progressoSeg": 0,
+   "lancamento": "2019-09-27",
+   "sinopse": "Tudo o que é necessário para produzir antibióticos é álcool."
+  },
+  {
+   "id": "105333-t1e12",
+   "animeId": "105333",
+   "temporada": 1,
+   "numero": 12,
+   "titulo": "Reencontro",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/105333-t1e12.webp",
+   "progressoSeg": 0,
+   "lancamento": "2019-09-20",
+   "sinopse": "Para fazer antibióticos, Senku e seu reino precisam obter ácido sulfúrico de uma fonte dessa substância. A equipe vai preparada, mas não há garantia de que conseguirão voltar com vida."
+  },
+  {
+   "id": "21507-t1e1",
+   "animeId": "21507",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Médium autoproclamado: Reigen Arataka ~E Mob~",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21507-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2016-07-12",
+   "sinopse": "Os médiuns lutam contra fenômenos sobrenaturais que não podem ser explicados pela ciência. Reigen Arataka, que dirige o escritório de Consulta de Espíritos e Afins, é um daqueles médiuns."
+  },
+  {
+   "id": "21507-t1e2",
+   "animeId": "21507",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Dúvidas sobre a juventude ~O Clube da Telepatia aparece~",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21507-t1e2.webp",
+   "progressoSeg": 0,
+   "lancamento": "2016-07-19",
+   "sinopse": "O Clube de Telepatia é informado de que será fechado pelo conselho estudantil por falta de membros. Foi então que um dos membros, Inukawa, pensou em possivelmente conseguir a adesão de Mob."
+  },
+  {
+   "id": "21507-t1e3",
+   "animeId": "21507",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Um convite para uma reunião ~Resumindo, só quero ser popular~",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21507-t1e3.webp",
+   "progressoSeg": 0,
+   "lancamento": "2016-07-26",
+   "sinopse": "É ótimo que Mob tenha se juntado ao Body Improvement Club, mas ele desmaia de repente enquanto corria à beira do rio. Seu desejo é ficar mais forte e poder se aproximar de sua amada Tsubomi-chan."
+  },
+  {
+   "id": "21507-t1e4",
+   "animeId": "21507",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "Evento só para idiotas ~Kin~",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21507-t1e4.webp",
+   "progressoSeg": 0,
+   "lancamento": "2016-08-02",
+   "sinopse": "Após o incidente com a organização religiosa (LOL), o espírito maligno, Dimple, continua seguindo Mob. Além disso, por causa do incidente, Mezato Ichi, do jornal da escola, também começa a seguir Mob."
+  },
+  {
+   "id": "21507-t1e5",
+   "animeId": "21507",
+   "temporada": 1,
+   "numero": 5,
+   "titulo": "OCHIMUSHA ~Poderes psíquicos e eu~",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21507-t1e5.webp",
+   "progressoSeg": 0,
+   "lancamento": "2016-08-09",
+   "sinopse": "Mob é desafiado para uma luta cara-a-cara com o líder das sombras da Black Vinegar Middle School, Hanazawa Teruki, também conhecido como Teru."
+  },
+  {
+   "id": "21087-t1e1",
+   "animeId": "21087",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "O homem mais forte",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21087-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2015-10-04",
+   "sinopse": "Saitama é um cara que é um herói por diversão. Depois de salvar uma criança da morte certa, ele decidiu se tornar um herói e treinou duro por três anos."
+  },
+  {
+   "id": "21087-t1e2",
+   "animeId": "21087",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "O ciborgue solitário",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21087-t1e2.webp",
+   "progressoSeg": 0,
+   "lancamento": "2015-10-11",
+   "sinopse": "Um monstro está se movendo em direção à Cidade Z, criado pela misteriosa organização conhecida como A Casa da Evolução."
+  },
+  {
+   "id": "21087-t1e3",
+   "animeId": "21087",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "O cientista obsessivo",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21087-t1e3.webp",
+   "progressoSeg": 0,
+   "lancamento": "2015-10-18",
+   "sinopse": "Saitama e Genos invadem a Casa da Evolução para enfrentar o Doutor Genus. Ele libera Asura Rhino, mas Saitama vence fácil e revela seu treino diário. Genus abandona a evolução artificial."
+  },
+  {
+   "id": "21087-t1e4",
+   "animeId": "21087",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "O ninja moderno",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21087-t1e4.webp",
+   "progressoSeg": 0,
+   "lancamento": "2015-10-26",
+   "sinopse": "Um grupo de terroristas vestidos de batalha chamados \"The Paradisers\" aparece na Cidade F, liderado por um homem enorme conhecido como Hammerhead."
+  },
+  {
+   "id": "21087-t1e5",
+   "animeId": "21087",
+   "temporada": 1,
+   "numero": 5,
+   "titulo": "O mestre supremo",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21087-t1e5.webp",
+   "progressoSeg": 0,
+   "lancamento": "2015-11-01",
+   "sinopse": "No episódio 5, Saitama e Genos finalmente se tornarão heróis registrados, mas primeiro terão que passar por um teste físico e escrito para provar que são dignos de ser heróis."
+  },
+  {
+   "id": "20605-t1e1",
+   "animeId": "20605",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Tragédia",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/20605-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2014-07-04",
+   "sinopse": "Em meio a notícias de ataques de \"Ghouls\" nas proximidades, Ken Kaneki aponta Rize, uma garota em quem ele está interessado, para seu amigo Hide em uma cafeteria local."
+  },
+  {
+   "id": "20605-t1e2",
+   "animeId": "20605",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Incubação",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/20605-t1e2.webp",
+   "progressoSeg": 0,
+   "lancamento": "2014-07-11",
+   "sinopse": "Kaneki luta desesperadamente contra a vontade de comer carne humana, a única coisa que pode satisfazer sua fome de carniçal."
+  },
+  {
+   "id": "20605-t1e3",
+   "animeId": "20605",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Pomba",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/20605-t1e3.webp",
+   "progressoSeg": 0,
+   "lancamento": "2014-07-18",
+   "sinopse": "Yoshimura ensina Kaneki mais sobre como se misturar com a humanidade e acolhe mãe e filha que precisam de proteção. Dois investigadores carniçais, Mado e Amon, são designados para o 20º Distrito."
+  },
+  {
+   "id": "20605-t1e4",
+   "animeId": "20605",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "Ceia",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/20605-t1e4.webp",
+   "progressoSeg": 0,
+   "lancamento": "2014-07-25",
+   "sinopse": "Kaneki começa a receber aulas de defesa pessoal de Yomo. Ele conhece Itori, que dirige seu próprio bar e é amiga de Uta e Yomo."
+  },
+  {
+   "id": "20605-t1e5",
+   "animeId": "20605",
+   "temporada": 1,
+   "numero": 5,
+   "titulo": "Cicatrizes",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/20605-t1e5.webp",
+   "progressoSeg": 0,
+   "lancamento": "2014-08-01",
+   "sinopse": "Quando Touka adoece, Kaneki faz-lhe uma visita que tem consequências inesperadas."
+  },
+  {
+   "id": "11757-t1e1",
+   "animeId": "11757",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "O mundo das espadas",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/11757-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2012-07-07",
+   "sinopse": "Em 6 de novembro de 2022, o VRMMORPG, Sword Art Online (SAO), é lançado oficialmente, com 10 mil cópias lançadas e vendidas imediatamente."
+  },
+  {
+   "id": "11757-t1e2",
+   "animeId": "11757",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Beater",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/11757-t1e2.webp",
+   "progressoSeg": 0,
+   "lancamento": "2012-07-14",
+   "sinopse": "No dia 2 de dezembro de 2022, Kirito participa de uma reunião organizada por um idealista Diabel que revela aos presentes que seu grupo encontrou o chefe da torre do 1º andar."
+  },
+  {
+   "id": "11757-t1e3",
+   "animeId": "11757",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Rena de Nariz Vermelho",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/11757-t1e3.webp",
+   "progressoSeg": 0,
+   "lancamento": "2012-07-21",
+   "sinopse": "Quatro meses se passaram com jogadores e guildas mais poderosos limpando o jogo."
+  },
+  {
+   "id": "11757-t1e4",
+   "animeId": "11757",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "O espadachim negro",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/11757-t1e4.webp",
+   "progressoSeg": 0,
+   "lancamento": "2012-07-28",
+   "sinopse": "Em 23 de fevereiro de 2024, uma domadora de feras chamada Silica abandona uma festa após discutir com sua líder, Rosália."
+  },
+  {
+   "id": "11757-t1e5",
+   "animeId": "11757",
+   "temporada": 1,
+   "numero": 5,
+   "titulo": "Um crime dentro das muralhas",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/11757-t1e5.webp",
+   "progressoSeg": 0,
+   "lancamento": "2012-08-04",
+   "sinopse": "Kirito e Asuna investigam a morte de um jogador em zona segura. A pista leva a uma arma feita sob medida e à antiga guilda Golden Apple. Yoruko, amiga da vítima, é morta antes de revelar tudo."
+  },
+  {
+   "id": "21355-t1e66",
+   "animeId": "21355",
+   "temporada": 1,
+   "numero": 66,
+   "titulo": "O resultado da batalha por Priestella",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/21355-t1e66.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "21355-t1e65",
+   "animeId": "21355",
+   "temporada": 1,
+   "numero": 65,
+   "titulo": "Um jantar horroroso",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/21355-t1e65.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "21355-t1e64",
+   "animeId": "21355",
+   "temporada": 1,
+   "numero": 64,
+   "titulo": "Theresia van Astrea",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/21355-t1e64.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "21355-t1e63",
+   "animeId": "21355",
+   "temporada": 1,
+   "numero": 63,
+   "titulo": "A condecoração do guerreiro",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/21355-t1e63.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "21355-t1e62",
+   "animeId": "21355",
+   "temporada": 1,
+   "numero": 62,
+   "titulo": "Regulus Corneas",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/21355-t1e62.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "21202-t1e1",
+   "animeId": "21202",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Cuidado com os impostores!",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/21202-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2016-01-14",
+   "sinopse": "O jogador Kazuma morre em um acidente estranho e é encontrado na vida após a morte por uma deusa grosseira, Aqua."
+  },
+  {
+   "id": "21202-t1e2",
+   "animeId": "21202",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Explosão do fluxo vermelho",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/21202-t1e2.webp",
+   "progressoSeg": 0,
+   "lancamento": "2016-01-21",
+   "sinopse": "É ótimo para Kazuma ter trazido Aqua com ele, mas ao contrário de um mundo de jogo, falta muito em seu estilo de vida de aventureiro."
+  },
+  {
+   "id": "21202-t1e11",
+   "animeId": "21202",
+   "temporada": 1,
+   "numero": 11,
+   "titulo": "Bênçãos divinas para estes dias imutáveis!",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/21202-t1e11.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "21202-t1e10",
+   "animeId": "21202",
+   "temporada": 1,
+   "numero": 10,
+   "titulo": "Bênçãos para esta noiva egoísta!",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/21202-t1e10.webp",
+   "progressoSeg": 0,
+   "lancamento": "2016-03-17",
+   "sinopse": "A arma antiga e violenta: a fortaleza móvel, Destruidor, está indo direto para Kazuma e para a cidade do grupo!"
+  },
+  {
+   "id": "21202-t1e9",
+   "animeId": "21202",
+   "temporada": 1,
+   "numero": 9,
+   "titulo": "Uma bronca para esse fugitivo!",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/21202-t1e9.webp",
+   "progressoSeg": 0,
+   "lancamento": "2016-03-10",
+   "sinopse": "Kazuma encontra alguns aventureiros que ele conhece durante uma caminhada e decide ir com eles a uma loja administrada por súcubos que dizem mostrar aos seus clientes sonhos atraentes."
+  },
+  {
+   "id": "20832-t1e1",
+   "animeId": "20832",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Fim e começo",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/20832-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2015-07-07",
+   "sinopse": "Momonga é um assalariado regular que lidera uma guilda em um DMMO-RPG conhecido como Yggdrasil. Depois de doze anos jogando, os servidores estão finalmente fechando."
+  },
+  {
+   "id": "20832-t1e2",
+   "animeId": "20832",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Guardiões dos andares",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/20832-t1e2.webp",
+   "progressoSeg": 0,
+   "lancamento": "2015-07-14",
+   "sinopse": "Gratos por não terem sido deixados de lado, os guardiões do chão experimentam pela primeira vez o governo de seu verdadeiro mestre."
+  },
+  {
+   "id": "20832-t1e3",
+   "animeId": "20832",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Batalha na vila Carne",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/20832-t1e3.webp",
+   "progressoSeg": 0,
+   "lancamento": "2015-07-21",
+   "sinopse": "Momonga continua seus esforços para proteger Nazarick das forças desconhecidas que ele pode enfrentar neste mundo."
+  },
+  {
+   "id": "20832-t1e4",
+   "animeId": "20832",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "O governante da morte",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/20832-t1e4.webp",
+   "progressoSeg": 0,
+   "lancamento": "2015-07-28",
+   "sinopse": "Momonga descobre que os atacantes da Vila Carne eram soldados da Teocracia Slane vestidos como pessoas do Império Baharuth."
+  },
+  {
+   "id": "20832-t1e5",
+   "animeId": "20832",
+   "temporada": 1,
+   "numero": 5,
+   "titulo": "Dois aventureiros",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/20832-t1e5.webp",
+   "progressoSeg": 0,
+   "lancamento": "2015-08-04",
+   "sinopse": "Momonga parte com Narberal disfarçado de humano sob os nomes de Momon e Nabe para a cidade de E-Rantel."
+  },
+  {
+   "id": "21827-t1e1",
+   "animeId": "21827",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Violet Evergarden",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21827-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2018-01-11",
+   "sinopse": "Hodgins resgata Violet do hospital, enquanto o Major Gilbert pede que ele cuide dela. Depois de conhecerem os parentes de Gilbert, ele lhe oferece um emprego."
+  },
+  {
+   "id": "21827-t1e2",
+   "animeId": "21827",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Episódio 2",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21827-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2018-01-18",
+   "sinopse": "Violet tenta se ajustar ao novo emprego: ela precisa aprender a digitar e seus colegas de trabalho questionam se ela tem o comportamento correto para escrever cartas."
+  },
+  {
+   "id": "21827-t1e3",
+   "animeId": "21827",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Episódio 3",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21827-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2018-01-25",
+   "sinopse": "Violet se matricula em um curso de formação de bonecas. Sua colega Luculia faz amizade com ela, embora ela tenha seus próprios problemas com seu irmão veterano de guerra."
+  },
+  {
+   "id": "21827-t1e4",
+   "animeId": "21827",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "Episódio 4",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21827-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2018-02-01",
+   "sinopse": "Quando Iris vai para sua aldeia natal em uma missão, Violet a acompanha. A festa de aniversário de Iris provoca desentendimentos com sua família."
+  },
+  {
+   "id": "20665-t1e1",
+   "animeId": "20665",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Monótono/Colorido",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/20665-t1e1.webp",
+   "progressoSeg": 965,
+   "lancamento": "2014-10-10",
+   "sinopse": "A vida de Kousei tem sido monótona e cinzenta. Seus amigos Tsubaki e Watari fazem o possível para animá-lo, mas não há mais cor em sua vida; Seus olhos não brilham."
+  },
+  {
+   "id": "20665-t1e2",
+   "animeId": "20665",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Amigo A",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/20665-t1e2.webp",
+   "progressoSeg": 0,
+   "lancamento": "2014-10-17",
+   "sinopse": "Kousei, Tsubaki e Watari sentam-se para assistir à performance de Kaori, que acaba sendo completamente diferente de tudo que já viram."
+  },
+  {
+   "id": "20665-t1e3",
+   "animeId": "20665",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Dentro da primavera",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/20665-t1e3.webp",
+   "progressoSeg": 0,
+   "lancamento": "2014-10-24",
+   "sinopse": "Kousei e Kaori passam algum tempo juntos e conversam sobre o passado de Kousei. Será que algum dia ele conseguirá tocar piano novamente?"
+  },
+  {
+   "id": "20665-t1e4",
+   "animeId": "20665",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "Partida",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/20665-t1e4.webp",
+   "progressoSeg": 0,
+   "lancamento": "2014-10-31",
+   "sinopse": "Kousei e Kaori chegam bem a tempo para a competição, porém sem chance de praticar a peça, como Kousei conseguirá se apresentar?"
+  },
+  {
+   "id": "20665-t1e5",
+   "animeId": "20665",
+   "temporada": 1,
+   "numero": 5,
+   "titulo": "Céus cinzentos",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/20665-t1e5.webp",
+   "progressoSeg": 0,
+   "lancamento": "2014-11-07",
+   "sinopse": "Kaori está se recuperando do acidente após a apresentação, e Kousei, Watari e Tsubaki estão começando a perceber os novos sentimentos que estão surgindo em seu grupo."
+  },
+  {
+   "id": "20464-t1e1",
+   "animeId": "20464",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Haikyu!!: A Batalha do Lixão",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/20464-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2014-04-06",
+   "sinopse": "O jovem atacante Shoyou Hinata participa de sua primeira partida de vôlei no ensino fundamental, mas sua primeira partida é contra Tobio Kageyama, um homem conhecido como o rei da quadra."
+  },
+  {
+   "id": "20464-t1e2",
+   "animeId": "20464",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Episódio 2",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/20464-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2014-04-13",
+   "sinopse": "Hinata chega ao Karasuno High School determinada a ingressar no clube de vôlei e derrotar Kageyama."
+  },
+  {
+   "id": "20464-t1e3",
+   "animeId": "20464",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Episódio 3",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/20464-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2014-04-20",
+   "sinopse": "Sawamura aceita a proposta de casamento de Hinata e Kageyama, mas a altera. Em vez de ser uma partida contra os 3º anos, será uma partida 3 contra 3 dos primeiros anos."
+  },
+  {
+   "id": "20464-t1e4",
+   "animeId": "20464",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "Episódio 4",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/20464-t1e1.webp",
+   "progressoSeg": 792,
+   "lancamento": "2014-04-27",
+   "sinopse": "O treino 3 contra 3 decide o futuro de Kageyama e Hinata. Kageyama volta aos velhos hábitos e Tsukishima bloqueia tudo, mas o ataque rápido dos dois pode virar o primeiro set."
+  },
+  {
+   "id": "137822-t1e1",
+   "animeId": "137822",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Blue Lock",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/137822-t1e1.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "137822-t1e2",
+   "animeId": "137822",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Episódio 2",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/137822-t1e1.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "137822-t1e3",
+   "animeId": "137822",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Episódio 3",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/137822-t1e1.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "137822-t1e4",
+   "animeId": "137822",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "Episódio 4",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/137822-t1e1.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "151801-t1e1",
+   "animeId": "151801",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Mash Burnedead e o corpo dos deuses",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/151801-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2023-04-07",
+   "sinopse": "Este é o Reino Mágico. Naturalmente, todos os que residem neste mundo podem usar magia. A magia é uma parte normal da vida cotidiana."
+  },
+  {
+   "id": "151801-t1e2",
+   "animeId": "151801",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Mash Burnedead e o labirinto misterioso",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/151801-t1e2.webp",
+   "progressoSeg": 0,
+   "lancamento": "2023-04-14",
+   "sinopse": "Para viver em paz com Regro, Mash decidiu fazer o exame de admissão para a prestigiosa Easton Magic Academy para ser selecionado como o aluno mais excelente e valorizado – o Divino Visionário."
+  },
+  {
+   "id": "151801-t1e3",
+   "animeId": "151801",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Mash Burnedead e o valentão cruel",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/151801-t1e3.webp",
+   "progressoSeg": 0,
+   "lancamento": "2023-04-21",
+   "sinopse": "Mash continua a vida na academia de magia com a ajuda de Finn, com quem divide o mesmo dormitório."
+  },
+  {
+   "id": "151801-t1e4",
+   "animeId": "151801",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "Mash Burnedead e o mago desafiador",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/151801-t1e4.webp",
+   "progressoSeg": 0,
+   "lancamento": "2023-04-28",
+   "sinopse": "Fica decidido que Mash participará do \"Duelo\", um esporte popular no Reino Mágico que usa vassouras, para representar o Dormitório Adler."
+  },
+  {
+   "id": "151801-t1e5",
+   "animeId": "151801",
+   "temporada": 1,
+   "numero": 5,
+   "titulo": "Mash Burnedead e o colega impopular",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/151801-t1e5.webp",
+   "progressoSeg": 0,
+   "lancamento": "2023-05-05",
+   "sinopse": "É uma partida contra Lance com suas moedas de prata em jogo. Vitorioso, Mash consegue resgatar Finn, Lemon e Tom da garrafa."
+  },
+  {
+   "id": "105310-t1e12",
+   "animeId": "105310",
+   "temporada": 1,
+   "numero": 12,
+   "titulo": "A loucura do passado distante",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/105310-t1e12.webp",
+   "progressoSeg": 0,
+   "lancamento": "2019-10-12",
+   "sinopse": "A Empresa 8 ajuda a reconstruir Asakusa após o último incidente Infernal, ajudando a ganhar a confiança de seu povo."
+  },
+  {
+   "id": "105310-t1e11",
+   "animeId": "105310",
+   "temporada": 1,
+   "numero": 11,
+   "titulo": "A grande frente de batalha contra kaijus",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/105310-t1e11.webp",
+   "progressoSeg": 0,
+   "lancamento": "2019-09-21",
+   "sinopse": "Enquanto a Companhia 8 procura pistas sobre o Evangelista, Hinawa conta a história de como a empresa surgiu originalmente."
+  },
+  {
+   "id": "105310-t1e10",
+   "animeId": "105310",
+   "temporada": 1,
+   "numero": 10,
+   "titulo": "Advento",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/105310-t1e10.webp",
+   "progressoSeg": 0,
+   "lancamento": "2019-09-14",
+   "sinopse": "Uma conferência de capitães é convocada para permitir que o Corpo Especial de Bombeiros discuta a situação com o Evangelista e o White-Clad."
+  },
+  {
+   "id": "105310-t1e9",
+   "animeId": "105310",
+   "temporada": 1,
+   "numero": 9,
+   "titulo": "A espada sagrada, ressuscitada",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/105310-t1e9.webp",
+   "progressoSeg": 0,
+   "lancamento": "2019-09-07",
+   "sinopse": "Tamaki observa enquanto Shinra confronta Rekka sobre suas ações e relembra como ela uma vez admirou o tenente."
+  },
+  {
+   "id": "105310-t1e8",
+   "animeId": "105310",
+   "temporada": 1,
+   "numero": 8,
+   "titulo": "A Santa Mãe das Trevas / A grande aventura do Rei Cavaleiro",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/105310-t1e8.webp",
+   "progressoSeg": 0,
+   "lancamento": "2019-08-31",
+   "sinopse": "Obi repassa a pesquisa de Hibana e descobre que todos os Infernais criados artificialmente que ela dissecou continham vestígios de DNA de inseto."
+  },
+  {
+   "id": "666-t1e1",
+   "animeId": "666",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "JoJo's Bizarre Adventure",
+   "duracaoSeg": 2100,
+   "miniatura": "file:///android_asset/img/episodio/666-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "1993-11-19",
+   "sinopse": "Jotaro e seus companheiros finalmente chegam ao Egito."
+  },
+  {
+   "id": "666-t1e2",
+   "animeId": "666",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Episódio 2",
+   "duracaoSeg": 2100,
+   "miniatura": "file:///android_asset/img/episodio/666-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "1993-12-17",
+   "sinopse": "Jotaro e os outros ficam presos e à mercê do incrivelmente forte e inconstante Stand Geb de N'Doul."
+  },
+  {
+   "id": "666-t1e3",
+   "animeId": "666",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Episódio 3",
+   "duracaoSeg": 2100,
+   "miniatura": "file:///android_asset/img/episodio/666-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "1994-07-21",
+   "sinopse": "Os companheiros vasculham a enorme capital egípcia do Cairo, mostrando a todos que encontram a foto de um prédio misterioso onde acham que DIO reside."
+  },
+  {
+   "id": "666-t1e4",
+   "animeId": "666",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "Episódio 4",
+   "duracaoSeg": 2100,
+   "miniatura": "file:///android_asset/img/episodio/666-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "1994-08-19",
+   "sinopse": "Jotaro e seus companheiros finalmente chegam ao covil de DIO e encontram o caminho para a sala onde fica seu caixão."
+  },
+  {
+   "id": "1-t1e1",
+   "animeId": "1",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Blues do Asteroide",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/1-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "1998-10-23",
+   "sinopse": "Spike e Jet vão para Tijuana para rastrear um fora-da-lei que contrabandeia uma droga perigosa conhecida como olho de sangue."
+  },
+  {
+   "id": "1-t1e2",
+   "animeId": "1",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Desfile de vira-lata",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/1-t1e2.webp",
+   "progressoSeg": 0,
+   "lancamento": "1998-10-30",
+   "sinopse": "O próximo caso de Spike e Jet os leva a Marte, onde tentarão prender um ladrão de animais de estimação profissional e um cão de dados de valor inestimável."
+  },
+  {
+   "id": "1-t1e3",
+   "animeId": "1",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Mulheres de Honky Tonk",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/1-t1e3.webp",
+   "progressoSeg": 0,
+   "lancamento": "1998-11-06",
+   "sinopse": "Uma noite no cassino deixa Spike e Jet em apuros quando eles se cruzam com Faye Valentine, uma vigarista deslumbrante procurada pela lei - e pelos bandidos."
+  },
+  {
+   "id": "1-t1e4",
+   "animeId": "1",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "Embaralhando no portal",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/1-t1e4.webp",
+   "progressoSeg": 0,
+   "lancamento": "1998-11-13",
+   "sinopse": "Faye se une a Spike e Jet para rastrear uma gangue de ativistas espaciais que planeja transformar a população humana em macacos!"
+  },
+  {
+   "id": "1-t1e5",
+   "animeId": "1",
+   "temporada": 1,
+   "numero": 5,
+   "titulo": "Balada dos Anjos Caídos",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/1-t1e5.webp",
+   "progressoSeg": 0,
+   "lancamento": "1998-11-20",
+   "sinopse": "Spike pretende coletar a recompensa por um membro do Red Dragon Syndicate, mas sua missão o leva a um confronto mortal com um rosto de seu passado!"
+  },
+  {
+   "id": "21175-t1e1",
+   "animeId": "21175",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "A recompensa da paz - Quem leva os 100 milhões de zenis?",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21175-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2015-07-05"
+  },
+  {
+   "id": "21175-t1e2",
+   "animeId": "21175",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Para o resort prometido! Vegeta em viagem de família?!",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21175-t1e2.webp",
+   "progressoSeg": 0,
+   "lancamento": "2015-07-12"
+  },
+  {
+   "id": "21175-t1e3",
+   "animeId": "21175",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Cadê o resto do sonho?! Em busca do Super Saiyan Deus!",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21175-t1e3.webp",
+   "progressoSeg": 0,
+   "lancamento": "2015-07-19"
+  },
+  {
+   "id": "21175-t1e4",
+   "animeId": "21175",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "Mirando as Esferas do Dragão! A gangue de Pilaf em ação!",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21175-t1e4.webp",
+   "progressoSeg": 0,
+   "lancamento": "2015-08-02"
+  },
+  {
+   "id": "21175-t1e5",
+   "animeId": "21175",
+   "temporada": 1,
+   "numero": 5,
+   "titulo": "A luta definitiva no planeta do Rei Kai! Goku contra o Deus da Destruição, Beerus",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/21175-t1e5.webp",
+   "progressoSeg": 0,
+   "lancamento": "2015-08-09"
+  },
+  {
+   "id": "918-t1e1",
+   "animeId": "918",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Vocês aí!! Vocês têm sequer um Gintama? (Parte 1)",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/918-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2006-04-04",
+   "sinopse": "Há muito tempo, esta nação era conhecida como a terra dos samurais."
+  },
+  {
+   "id": "918-t1e2",
+   "animeId": "918",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Vocês aí!! Vocês têm sequer um Gintama? (Parte 2)",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/918-t1e2.webp",
+   "progressoSeg": 0,
+   "lancamento": "2006-04-04",
+   "sinopse": "Gintoki consegue escapar do ataque repentino de Shishimura. Reagrupando-se com Kagura e os outros, ele descobre que seu cliente Katoken não conseguiu continuar o treinamento e foi embora."
+  },
+  {
+   "id": "918-t1e3",
+   "animeId": "918",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Ninguém com cabelo naturalmente ondulado pode ser tão ruim assim",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/918-t1e3.webp",
+   "progressoSeg": 0,
+   "lancamento": "2006-04-11",
+   "sinopse": "A chegada do Amanto forçou os samurais a jogar fora suas espadas. Mas o pai de Shinpachi viveu pelo caminho da espada, nunca perdendo sua honra de samurai."
+  },
+  {
+   "id": "918-t1e4",
+   "animeId": "918",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "Cuidado! A Weekly Shonen Jump às vezes sai aos sábados!",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/918-t1e4.webp",
+   "progressoSeg": 0,
+   "lancamento": "2006-04-25",
+   "sinopse": "Meio mês se passou desde que Shinpachi começou a trabalhar para Odd Jobs Gin. Incapaz de ver em Gintoki o espírito samurai brilhante que ele sentia, Shinpachi já está arrependido de sua decisão."
+  },
+  {
+   "id": "918-t1e5",
+   "animeId": "918",
+   "temporada": 1,
+   "numero": 5,
+   "titulo": "Faça amigos que você chame pelo apelido, mesmo sendo um velho gagá",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/918-t1e5.webp",
+   "progressoSeg": 0,
+   "lancamento": "2006-05-02",
+   "sinopse": "A equipe do Odd Jobs Gin está em suas brigas diárias habituais quando uma scooter de entrega bate na Otose Snack House, no andar de baixo."
+  },
+  {
+   "id": "151970-t1e50",
+   "animeId": "151970",
+   "temporada": 1,
+   "numero": 50,
+   "titulo": "O time A anônimo (e bobo) e uma crise",
+   "duracaoSeg": 1560,
+   "miniatura": "file:///android_asset/img/episodio/151970-t1e50.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "151970-t1e49",
+   "animeId": "151970",
+   "temporada": 1,
+   "numero": 49,
+   "titulo": "Grande Rei das Profundezas, peço humildemente para esmagá-lo",
+   "duracaoSeg": 1560,
+   "miniatura": "file:///android_asset/img/episodio/151970-t1e49.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "151970-t1e48",
+   "animeId": "151970",
+   "temporada": 1,
+   "numero": 48,
+   "titulo": "Malícia a 100 metros por segundo",
+   "duracaoSeg": 1560,
+   "miniatura": "file:///android_asset/img/episodio/151970-t1e48.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "151970-t1e47",
+   "animeId": "151970",
+   "temporada": 1,
+   "numero": 47,
+   "titulo": "A luz brilha forte, mas por só um instante",
+   "duracaoSeg": 1560,
+   "miniatura": "file:///android_asset/img/episodio/151970-t1e47.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "151970-t1e46",
+   "animeId": "151970",
+   "temporada": 1,
+   "numero": 46,
+   "titulo": "Lobos aventureiros: dos mares aos arranha-céus",
+   "duracaoSeg": 1560,
+   "miniatura": "file:///android_asset/img/episodio/151970-t1e46.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "163270-t1e25",
+   "animeId": "163270",
+   "temporada": 1,
+   "numero": 25,
+   "titulo": "Força para a próxima",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/163270-t1e25.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "163270-t1e24",
+   "animeId": "163270",
+   "temporada": 1,
+   "numero": 24,
+   "titulo": "Depois da tempestade",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/163270-t1e24.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "163270-t1e23",
+   "animeId": "163270",
+   "temporada": 1,
+   "numero": 23,
+   "titulo": "Salvação",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/163270-t1e23.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "163270-t1e22",
+   "animeId": "163270",
+   "temporada": 1,
+   "numero": 22,
+   "titulo": "Vamos dançar?",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/163270-t1e22.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "163270-t1e21",
+   "animeId": "163270",
+   "temporada": 1,
+   "numero": 21,
+   "titulo": "Frentes compartilhadas",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/163270-t1e21.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "153288-t1e15",
+   "animeId": "153288",
+   "temporada": 1,
+   "numero": 15,
+   "titulo": "A divisão mais forte",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/153288-t1e15.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "153288-t1e14",
+   "animeId": "153288",
+   "temporada": 1,
+   "numero": 14,
+   "titulo": "A prova da próxima geração",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/153288-t1e14.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "153288-t1e13",
+   "animeId": "153288",
+   "temporada": 1,
+   "numero": 13,
+   "titulo": "Arma kaiju",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/153288-t1e13.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "153288-t1e4",
+   "animeId": "153288",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "O dia de folga de Hoshina",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/153288-t1e4.webp",
+   "progressoSeg": 0,
+   "lancamento": "2024-05-04",
+   "sinopse": "Um incidente inesperado durante o exame obriga Kafka a usar seus poderes sob o risco de revelar seu segredo."
+  },
+  {
+   "id": "171018-t1e17",
+   "animeId": "171018",
+   "temporada": 1,
+   "numero": 17,
+   "titulo": "Podemos todos ficar lá juntos!",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/171018-t1e17.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "171018-t1e16",
+   "animeId": "171018",
+   "temporada": 1,
+   "numero": 16,
+   "titulo": "Isso é, tipo, muito letal",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/171018-t1e16.webp",
+   "progressoSeg": 432
+  },
+  {
+   "id": "171018-t1e15",
+   "animeId": "171018",
+   "temporada": 1,
+   "numero": 15,
+   "titulo": "Você não vai escapar dessa!",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/171018-t1e15.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "171018-t1e14",
+   "animeId": "171018",
+   "temporada": 1,
+   "numero": 14,
+   "titulo": "O olho maligno",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/171018-t1e14.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "171018-t1e13",
+   "animeId": "171018",
+   "temporada": 1,
+   "numero": 13,
+   "titulo": "Tipo, esta é a lenda da serpente gigante",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/171018-t1e13.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "153518-t1e1",
+   "animeId": "153518",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Delicious in Dungeon",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/153518-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2024-01-04",
+   "sinopse": "Depois de uma derrota esmagadora, Laios, Marcille e Chilchuck rapidamente entram novamente na masmorra para salvar Falin, mas desta vez, eles têm um plano de sobrevivência infalível."
+  },
+  {
+   "id": "153518-t1e2",
+   "animeId": "153518",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Episódio 2",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/153518-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2024-01-11",
+   "sinopse": "Depois de acordar com um cheiro tentador, Marcille recebe uma palestra de Senshi sobre dieta balanceada. A tripulação ajuda um aventureiro envenenado por um basilisco."
+  },
+  {
+   "id": "153518-t1e3",
+   "animeId": "153518",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Episódio 3",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/153518-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2024-01-18",
+   "sinopse": "Laios e sua tripulação acessam uma área escondida guardada pela misteriosa Living Armor, que parece estar protegendo algo potencialmente delicioso."
+  },
+  {
+   "id": "153518-t1e4",
+   "animeId": "153518",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "Episódio 4",
+   "duracaoSeg": 1500,
+   "miniatura": "file:///android_asset/img/episodio/153518-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2024-01-25",
+   "sinopse": "Chegando ao terceiro nível da masmorra, Senshi conduz a tripulação até sua horta secreta. Mais tarde, eles são abordados por um bando de orcs furiosos e desesperados."
+  },
+  {
+   "id": "161645-t1e48",
+   "animeId": "161645",
+   "temporada": 1,
+   "numero": 48,
+   "titulo": "O começo",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/161645-t1e48.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "161645-t1e47",
+   "animeId": "161645",
+   "temporada": 1,
+   "numero": 47,
+   "titulo": "O clã Shi",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/161645-t1e47.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "161645-t1e46",
+   "animeId": "161645",
+   "temporada": 1,
+   "numero": 46,
+   "titulo": "Guarda real",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/161645-t1e46.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "161645-t1e45",
+   "animeId": "161645",
+   "temporada": 1,
+   "numero": 45,
+   "titulo": "Taibon",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/161645-t1e45.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "161645-t1e44",
+   "animeId": "161645",
+   "temporada": 1,
+   "numero": 44,
+   "titulo": "O reduto",
+   "duracaoSeg": 1380,
+   "miniatura": "file:///android_asset/img/episodio/161645-t1e44.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "150672-t1e1",
+   "animeId": "150672",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Oshi no Ko",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/150672-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2023-04-12",
+   "sinopse": "As histórias são mentiras destinadas a entreter, e os ídolos mentem para os fãs ansiosos por acreditar. Esta é a história de Ai. É mentira, mas também é verdade."
+  },
+  {
+   "id": "150672-t1e2",
+   "animeId": "150672",
+   "temporada": 1,
+   "numero": 2,
+   "titulo": "Episódio 2",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/150672-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2023-04-19",
+   "sinopse": "Ruby quer ser um ídolo para si mesma e para a menina que morreu de câncer. O mundo real, porém, não se importa com grandes sonhos: algo que Aqua conhece muito bem."
+  },
+  {
+   "id": "150672-t1e3",
+   "animeId": "150672",
+   "temporada": 1,
+   "numero": 3,
+   "titulo": "Episódio 3",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/150672-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2023-04-26",
+   "sinopse": "Aqua concorda com o pedido de Kana, mas não pelo motivo que ela deseja. Há uma conexão entre Masaya Kaburagi e Ai, o que leva Aqua ao set de um drama de TV em busca de respostas."
+  },
+  {
+   "id": "150672-t1e4",
+   "animeId": "150672",
+   "temporada": 1,
+   "numero": 4,
+   "titulo": "Episódio 4",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/150672-t1e1.webp",
+   "progressoSeg": 0,
+   "lancamento": "2023-04-02",
+   "sinopse": "A determinação de Kana permanece forte apesar de sua reputação destruída. Aqua prepara o cenário para ela com um movimento ousado que inverte o roteiro, o que traz oportunidades para ambos."
+  },
+  {
+   "id": "142770-t1e1",
+   "animeId": "142770",
+   "temporada": 1,
+   "numero": 1,
+   "titulo": "Suzume",
+   "duracaoSeg": 7260,
+   "miniatura": "file:///android_asset/img/episodio/142770-t1e1.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "156415-t1e16",
+   "animeId": "156415",
+   "temporada": 1,
+   "numero": 16,
+   "titulo": "Guerra civil",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/156415-t1e16.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "156415-t1e15",
+   "animeId": "156415",
+   "temporada": 1,
+   "numero": 15,
+   "titulo": "Caça aos ghouls",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/156415-t1e15.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "156415-t1e14",
+   "animeId": "156415",
+   "temporada": 1,
+   "numero": 14,
+   "titulo": "Os milagres de Jihriel",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/156415-t1e14.webp",
+   "progressoSeg": 0
+  },
+  {
+   "id": "156415-t1e13",
+   "animeId": "156415",
+   "temporada": 1,
+   "numero": 13,
+   "titulo": "Vou entrar para a Igreja!",
+   "duracaoSeg": 1440,
+   "miniatura": "file:///android_asset/img/episodio/156415-t1e13.webp",
+   "progressoSeg": 0
+  }
+ ],
+ "continuar": [
+  {
+   "animeId": "113415",
+   "episodioId": "113415-t2e4"
+  },
+  {
+   "animeId": "21",
+   "episodioId": "21-t1e128"
+  },
+  {
+   "animeId": "154587",
+   "episodioId": "154587-t1e1"
+  },
+  {
+   "animeId": "151807",
+   "episodioId": "151807-t1e23"
+  },
+  {
+   "animeId": "140960",
+   "episodioId": "140960-t1e2"
+  },
+  {
+   "animeId": "20464",
+   "episodioId": "20464-t1e4"
+  },
+  {
+   "animeId": "20665",
+   "episodioId": "20665-t1e1"
+  },
+  {
+   "animeId": "171018",
+   "episodioId": "171018-t1e16"
+  }
+ ],
+ "fileiras": [
+  {
+   "id": "em-alta",
+   "titulo": "Em alta na Crunchyroll",
+   "animes": [
+    "21",
+    "113415",
+    "101922",
+    "16498",
+    "21459",
+    "127230",
+    "140960",
+    "151807",
+    "154587",
+    "136",
+    "20",
+    "269",
+    "97940",
+    "105333"
+   ]
+  },
+  {
+   "id": "novos-episodios",
+   "titulo": "Novos episódios",
+   "animes": [
+    "151807",
+    "154587",
+    "137822",
+    "151801",
+    "151970",
+    "163270",
+    "153288",
+    "171018",
+    "161645",
+    "150672",
+    "21",
+    "113415",
+    "101922",
+    "16498"
+   ]
+  },
+  {
+   "id": "dublados",
+   "titulo": "Dublados em português",
+   "animes": [
+    "21",
+    "113415",
+    "101922",
+    "16498",
+    "21459",
+    "127230",
+    "140960",
+    "151807",
+    "154587",
+    "136",
+    "20",
+    "269",
+    "97940",
+    "105333"
+   ]
+  },
+  {
+   "id": "acao",
+   "titulo": "Ação sem fôlego",
+   "animes": [
+    "21",
+    "113415",
+    "101922",
+    "16498",
+    "21459",
+    "127230",
+    "140960",
+    "151807",
+    "136",
+    "20",
+    "269",
+    "97940",
+    "105333",
+    "21507"
+   ]
+  },
+  {
+   "id": "maratonar",
+   "titulo": "Para maratonar no fim de semana",
+   "animes": [
+    "918",
+    "21",
+    "20",
+    "269",
+    "136",
+    "21175",
+    "666",
+    "97940",
+    "20464",
+    "11757",
+    "105310",
+    "20832"
+   ]
+  }
+ ],
+ "generos": [
+  {
+   "id": "acao",
+   "nome": "Ação",
+   "imagem": "file:///android_asset/img/paisagem/113415.webp"
+  },
+  {
+   "id": "aventura",
+   "nome": "Aventura",
+   "imagem": "file:///android_asset/img/paisagem/21.webp"
+  },
+  {
+   "id": "comedia",
+   "nome": "Comédia",
+   "imagem": "file:///android_asset/img/paisagem/21202.webp"
+  },
+  {
+   "id": "drama",
+   "nome": "Drama",
+   "imagem": "file:///android_asset/img/paisagem/21827.webp"
+  },
+  {
+   "id": "fantasia",
+   "nome": "Fantasia",
+   "imagem": "file:///android_asset/img/paisagem/154587.webp"
+  },
+  {
+   "id": "terror",
+   "nome": "Terror",
+   "imagem": "file:///android_asset/img/paisagem/20605.webp"
+  },
+  {
+   "id": "ficcao",
+   "nome": "Ficção científica",
+   "imagem": "file:///android_asset/img/paisagem/1.webp"
+  },
+  {
+   "id": "misterio",
+   "nome": "Mistério",
+   "imagem": "file:///android_asset/img/paisagem/161645.webp"
+  },
+  {
+   "id": "romance",
+   "nome": "Romance",
+   "imagem": "file:///android_asset/img/paisagem/20665.webp"
+  },
+  {
+   "id": "slice",
+   "nome": "Slice of life",
+   "imagem": "file:///android_asset/img/paisagem/21507.webp"
+  },
+  {
+   "id": "esporte",
+   "nome": "Esporte",
+   "imagem": "file:///android_asset/img/paisagem/20464.webp"
+  },
+  {
+   "id": "sobrenatural",
+   "nome": "Sobrenatural",
+   "imagem": "file:///android_asset/img/paisagem/171018.webp"
+  }
+ ],
+ "minhaLista": [
+  "113415",
+  "154587",
+  "151807",
+  "150672",
+  "161645",
+  "171018",
+  "153288",
+  "137822",
+  "21202",
+  "20665"
+ ],
+ "crunchylistas": [
+  {
+   "id": "shounen-para-maratonar",
+   "titulo": "Shounen para maratonar",
+   "animes": [
+    "21",
+    "20",
+    "269",
+    "113415",
+    "101922",
+    "21459",
+    "97940",
+    "136",
+    "20464",
+    "137822"
+   ]
+  },
+  {
+   "id": "noites-de-fantasia",
+   "titulo": "Noites de fantasia",
+   "animes": [
+    "154587",
+    "21202",
+    "20832",
+    "153518",
+    "11757",
+    "21355",
+    "142770",
+    "21827",
+    "151801",
+    "140960"
+   ]
+  }
+ ]
+}

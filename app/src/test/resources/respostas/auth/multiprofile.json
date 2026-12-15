@@ -1,0 +1,20 @@
+{
+  "data": [
+    {
+      "profile_id": "perfil-1",
+      "profile_name": "Perfil um",
+      "avatar": "https://static.crunchyroll.com/assets/avatar/ficticio-1.png",
+      "background": "https://static.crunchyroll.com/assets/background/ficticio-1.jpg",
+      "is_primary": true,
+      "is_selected": true
+    },
+    {
+      "profile_id": "perfil-2",
+      "profile_name": "Perfil dois",
+      "avatar": { "url": "https://static.crunchyroll.com/assets/avatar/ficticio-2.png" },
+      "background_image": "https://static.crunchyroll.com/assets/background/ficticio-2.jpg",
+      "is_primary": false,
+      "is_selected": false
+    }
+  ]
+}

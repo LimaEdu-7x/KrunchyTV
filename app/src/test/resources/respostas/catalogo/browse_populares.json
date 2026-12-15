@@ -1,0 +1,10 @@
+{
+  "data": [
+    { "id": "serie-1", "title": "One Piece", "images": { "poster_tall": [[{ "source": "https://static.crunchyroll.com/assets/poster/1.jpg" }]] } },
+    { "id": "serie-2", "title": "Naruto", "images": { "poster_tall": [[{ "source": "https://static.crunchyroll.com/assets/poster/2.jpg" }]] } },
+    { "id": "serie-3", "title": "Bleach", "images": { "poster_tall": [[{ "source": "https://static.crunchyroll.com/assets/poster/3.jpg" }]] } },
+    { "id": "serie-4", "title": "Frieren", "images": { "poster_tall": [[{ "source": "https://static.crunchyroll.com/assets/poster/4.jpg" }]] } },
+    { "id": "serie-5", "title": "Jujutsu Kaisen", "images": { "poster_tall": [[{ "source": "https://static.crunchyroll.com/assets/poster/5.jpg" }]] } },
+    { "id": "serie-6", "title": "Solo Leveling", "images": { "poster_tall": [[{ "source": "https://static.crunchyroll.com/assets/poster/6.jpg" }]] } }
+  ]
+}

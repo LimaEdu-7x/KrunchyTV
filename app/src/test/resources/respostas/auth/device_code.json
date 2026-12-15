@@ -1,0 +1,7 @@
+{
+  "device_code": "dispositivo-ficticio",
+  "user_code": "AB12CD",
+  "verification_uri": "https://www.crunchyroll.com/activate",
+  "expires_in": 300,
+  "interval": 5
+}

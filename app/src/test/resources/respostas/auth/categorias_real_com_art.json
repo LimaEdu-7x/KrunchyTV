@@ -1,0 +1,29 @@
+{
+  "_fonte": "Formato do CategoryInformation do crunchyroll-rs (categories.rs: images.background como lista de Image{source,type,width,height}) e da amostra da Crawlora (2026-12-09).",
+  "data": [
+    {
+      "id": "action",
+      "slug": "action",
+      "images": {
+        "background": [
+          { "source": "https://static.crunchyroll.com/assets/cat/acao-240.jpg", "type": "background", "width": 240, "height": 135 },
+          { "source": "https://static.crunchyroll.com/assets/cat/acao-640.jpg", "type": "background", "width": 640, "height": 360 }
+        ],
+        "low": [
+          { "source": "https://static.crunchyroll.com/assets/cat/acao-low.jpg", "type": "low", "width": 200, "height": 113 }
+        ]
+      },
+      "localization": { "title": "Ação", "description": "Porrada", "locale": "pt-BR" }
+    },
+    {
+      "id": "drama",
+      "slug": "drama",
+      "images": {
+        "background": [
+          { "source": "https://static.crunchyroll.com/assets/cat/drama-1280.jpg", "type": "background", "width": 1280, "height": 720 }
+        ]
+      },
+      "localization": { "title": "Drama", "description": "Histórias sérias", "locale": "pt-BR" }
+    }
+  ]
+}

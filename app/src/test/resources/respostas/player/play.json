@@ -1,0 +1,30 @@
+{
+  "url": "https://cr-play-service.prd.crunchyrollsvc.com/v2/abc123/manifest.mpd",
+  "audioLocale": "ja-JP",
+  "audioRole": "main",
+  "hardSubs": {
+    "pt-BR": { "url": "https://cr-play-service.prd.crunchyrollsvc.com/v2/abc123/hardsub.mpd" }
+  },
+  "subtitles": [
+    { "language": "pt-BR", "url": "https://static.crunchyroll.com/subs/pt-BR.ass", "format": "ass" },
+    { "language": "en-US", "url": "https://static.crunchyroll.com/subs/en-US.vtt", "format": "vtt" }
+  ],
+  "captions": [
+    { "language": "pt-BR", "url": "https://static.crunchyroll.com/subs/pt-BR.ass", "format": "ass" },
+    { "language": "pt-BR", "url": "https://static.crunchyroll.com/subs/pt-BR-cc.vtt", "format": "vtt" }
+  ],
+  "token": "token-play-ficticio",
+  "session": {
+    "renewSeconds": 120,
+    "usesStreamLimits": true
+  },
+  "versions": [
+    { "guid": "ep-ja", "audioLocale": "ja-JP" },
+    { "guid": "ep-pt", "audioLocale": "pt-BR" }
+  ],
+  "drm": {
+    "name": "widevine",
+    "drmUrl": "https://cr-play-service.prd.crunchyrollsvc.com/license/v1/widevine"
+  },
+  "bifs": "https://static.crunchyroll.com/bif/ep-1.bif"
+}

@@ -1,0 +1,13 @@
+{
+  "data": {
+    "Media": {
+      "averageScore": 84,
+      "stats": {
+        "scoreDistribution": [
+          { "amount": 100 },
+          { "amount": 200 }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "data": [
+    {
+      "id": "ep-1",
+      "episode_number": 1,
+      "season_number": 1,
+      "title": "Episódio 1",
+      "description": "<p>Sinopse do episódio.</p>",
+      "duration_ms": 1440000,
+      "episode_air_date": "2020-10-03",
+      "images": {
+        "thumbnail": [[{ "source": "https://static.crunchyroll.com/assets/ep/ep-1.jpg" }]]
+      }
+    }
+  ]
+}
