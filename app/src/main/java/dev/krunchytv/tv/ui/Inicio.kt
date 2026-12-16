@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -44,6 +45,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -128,6 +130,47 @@ private fun chaveDe(secao: SecaoFileira): String = when (secao) {
 }
 
 private data class AlvoFoco(val indiceListaVertical: Int, val itemHorizontal: Int, val chaveLista: String)
+
+/** Guarda o último alvo fora da composição: ele sobrevive à recriação da tela. */
+private val SaverAlvoFoco = listSaver<AlvoFoco?, Any>(
+    save = { alvo ->
+        if (alvo == null) emptyList()
+        else listOf(alvo.indiceListaVertical, alvo.itemHorizontal, alvo.chaveLista)
+    },
+    restore = { valores ->
+        if (valores.isEmpty()) null
+        else AlvoFoco(valores[0] as Int, valores[1] as Int, valores[2] as String)
+    },
+)
+
+/** Dois alvos no mesmo lugar da tela; a chave da lista pode mudar quando ela recarrega. */
+private fun mesmoAlvo(a: AlvoFoco?, b: AlvoFoco?): Boolean =
+    a != null && b != null && a.indiceListaVertical == b.indiceListaVertical && a.itemHorizontal == b.itemHorizontal
+
+/**
+ * Marca de restauração de foco: vale enquanto uma restauração pedida ainda não terminou.
+ * Cada efeito que restaura recebe uma geração; só o efeito atual pode desarmar a marca,
+ * então o `finally` de um efeito cancelado não desarma a restauração do novo.
+ */
+@Stable
+internal class MarcaRestauracao {
+    private var geracao = 0
+    var ativa by mutableStateOf(false)
+        private set
+
+    fun armar() { ativa = true }
+    fun desarmar() { ativa = false }
+
+    /** Durante a restauração só o alvo pedido pode atualizar o foco lembrado. */
+    fun aceita(id: String, pedido: String?): Boolean = !ativa || id == pedido
+
+    fun iniciarEfeito(): Int = ++geracao
+
+    fun terminarEfeito(minhaGeracao: Int) {
+        if (geracao == minhaGeracao) ativa = false
+    }
+}
+
 
 @Composable
 fun TelaInicio(
@@ -393,7 +436,11 @@ fun TelaComFileiras(
     var indiceDestaque by rememberSaveable { mutableIntStateOf(0) }
     var focoId by rememberSaveable { mutableStateOf<String?>(null) }
     var focoAntesPilula by rememberSaveable { mutableStateOf<String?>(null) }
-    var restaurandoFoco by remember { mutableStateOf(false) }
+    val marcaRestauracao = remember { MarcaRestauracao() }
+    // Foco real (o último item que de fato recebeu foco), para o log de divergência. Sem ids.
+    var focoReal by remember { mutableStateOf<AlvoFoco?>(null) }
+    val focoAntesDaTecla = remember { arrayOfNulls<AlvoFoco>(1) }
+    val instanteRecarga = remember { LongArray(1) }
     var menuAberto by remember { mutableStateOf(false) }
     var menuAtivoFocado by remember { mutableStateOf(false) }
     var mudouNoMenu by remember { mutableStateOf(false) }
@@ -411,7 +458,7 @@ fun TelaComFileiras(
     var ultimoSinalTopoProcessado by rememberSaveable { mutableIntStateOf(sinalVoltarAoTopo) }
     val escopoVoltarTopo = rememberCoroutineScope()
     val ultimoFocoPorSecao = remember { mutableMapOf<Int, String>() }
-    var ultimoAlvo by remember { mutableStateOf<AlvoFoco?>(null) }
+    var ultimoAlvo by rememberSaveable(stateSaver = SaverAlvoFoco) { mutableStateOf<AlvoFoco?>(null) }
     var jobFocoVertical by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     // Carrossel automático de 8 s: pausa fora do destaque, menu aberto, outra tela ou app fora de cena.
@@ -607,6 +654,22 @@ fun TelaComFileiras(
         return idInicial()
     }
 
+    /** Visibilidade do alvo na janela da fileira; null quando não há fileira registrada. */
+    fun alvoVisivelNaFileira(alvo: AlvoFoco): Boolean? {
+        if (alvo.chaveLista.isEmpty()) return null
+        val lista = listasRegistradas[alvo.chaveLista] ?: return null
+        return lista.layoutInfo.visibleItemsInfo.any { it.index == alvo.itemHorizontal }
+    }
+
+    /** Rola a fileira na horizontal até o alvo, se ele ainda não estiver na janela. */
+    suspend fun rolarFileiraAte(alvo: AlvoFoco?) {
+        if (alvo == null || alvo.chaveLista.isEmpty()) return
+        val lista = listasRegistradas[alvo.chaveLista] ?: return
+        if (lista.layoutInfo.visibleItemsInfo.none { it.index == alvo.itemHorizontal }) {
+            lista.scrollToItem(alvo.itemHorizontal)
+        }
+    }
+
     fun irParaSecaoVertical(indiceSecaoDestino: Int) {
         val secao = secoes.getOrNull(indiceSecaoDestino) ?: return
         val necessario = (indiceSecaoDestino + 2).coerceAtMost(secoes.size)
@@ -619,15 +682,20 @@ fun TelaComFileiras(
         val idAlvo = ultimoFocoPorSecao[indiceSecaoDestino]?.takeIf { descrever(it) != null }
             ?: primeiroIdDaSecao(secao)
             ?: return
+        val alvo = descrever(idAlvo)
         val blocoDestino = indiceSecaoDestino + offsetSecao
         blocoFocado = blocoDestino
-        if (registro.focar(idAlvo)) {
-            jobFocoVertical?.cancel()
-            jobFocoVertical = null
-            return
+        // O cartão lembrado pode estar fora da janela da fileira: nunca foca item invisível.
+        if (alvo == null || alvoVisivelNaFileira(alvo) != false) {
+            if (registro.focar(idAlvo)) {
+                jobFocoVertical?.cancel()
+                jobFocoVertical = null
+                return
+            }
         }
         jobFocoVertical?.cancel()
         jobFocoVertical = escopoVoltarTopo.launch {
+            rolarFileiraAte(alvo)
             val focou = tentarFocarRepetindo(
                 tentativas = 24,
                 intervaloMs = 24L,
@@ -642,11 +710,26 @@ fun TelaComFileiras(
                     else -> if (temDestaque) -margemTopoFileiraPx else 0
                 }
                 listaVertical.scrollToItem(blocoDestino, offset)
-                tentarFocarRepetindo(
+                withFrameNanos { }
+                rolarFileiraAte(alvo)
+                val focouAlvo = tentarFocarRepetindo(
                     tentativas = 6,
                     continuar = { !menuAberto && !pilulaFocada && blocoFocado == blocoDestino },
                 ) {
                     registro.focar(idAlvo)
+                }
+                if (!focouAlvo && !menuAberto && !pilulaFocada && blocoFocado == blocoDestino) {
+                    // Sem o lembrado, o primeiro da seção.
+                    val idPrimeiro = primeiroIdDaSecao(secao)
+                    if (idPrimeiro != null && idPrimeiro != idAlvo) {
+                        rolarFileiraAte(descrever(idPrimeiro))
+                        tentarFocarRepetindo(
+                            tentativas = 6,
+                            continuar = { !menuAberto && !pilulaFocada && blocoFocado == blocoDestino },
+                        ) {
+                            registro.focar(idPrimeiro)
+                        }
+                    }
                 }
             }
         }
@@ -693,41 +776,53 @@ fun TelaComFileiras(
     }
 
     // Sempre que a tela está ativa com conteúdo e menu fechado, devolve o foco ao mesmo item.
-    LaunchedEffect(ativa, carregando, secoes, destaques, menuAberto, pedidoFocoConteudo, sinalDeFoco, conteudoFocavel) {
-        if (!ativa || carregando || erro != null || menuAberto || mudouNoMenu || !conteudoFocavel) return@LaunchedEffect
-        if (secoes.isEmpty() && !temDestaque) return@LaunchedEffect
-        val idPedido = focoId
-        var id = idPedido ?: idInicial() ?: return@LaunchedEffect
-        if (idPedido != null && descrever(idPedido) == null) {
-            // O item focado sumiu: vai ao vizinho mais próximo, nunca à pílula.
-            val vizinho = idVizinhoDoAlvo(ultimoAlvo)
-            if (vizinho != null) {
-                id = vizinho
-                focoId = vizinho
-            }
-        }
-        val alvo = descrever(id) ?: descrever(idInicial() ?: return@LaunchedEffect)
-        if (alvo != null) {
-            val secaoAlvo = (alvo.indiceListaVertical - offsetSecao).coerceAtLeast(0)
-            val necessario = (secaoAlvo + 2).coerceAtMost(secoes.size)
-            if (necessario > limiteSecoesVisiveis) {
-                limiteSecoesVisiveis = necessario
-            }
-            blocoFocado = alvo.indiceListaVertical
-            if (temDestaque && alvo.indiceListaVertical == 1) {
-                listaVertical.scrollToItem(1, -margemTopoContinuarPx)
-            } else if (alvo.indiceListaVertical == 0) {
-                listaVertical.scrollToItem(0, 0)
-            } else {
-                listaVertical.scrollToItem(alvo.indiceListaVertical, if (temDestaque) -margemTopoFileiraPx else 0)
-            }
-            withFrameNanos { }
-            if (alvo.chaveLista.isNotEmpty()) {
-                listasRegistradas[alvo.chaveLista]?.scrollToItem(alvo.itemHorizontal)
-            }
-        }
-        val teclaNoInicio = ultimaTeclaEm
+    // A marca é desarmada em QUALQUER saída (inclusive cancelamento): as saídas antecipadas
+    // ficam dentro do try, e a geração impede que o finally de um efeito antigo desarme a
+    // restauração do novo.
+    LaunchedEffect(ativa, carregando, secoes, destaques, menuAberto, pedidoFocoConteudo, sinalDeFoco, conteudoFocavel, pilulaFocada) {
+        val geracao = marcaRestauracao.iniciarEfeito()
         try {
+            if (!ativa || carregando || erro != null || menuAberto || mudouNoMenu || !conteudoFocavel) return@LaunchedEffect
+            // A pílula já tem o foco: restaurar aqui roubaria o foco dela.
+            if (pilulaFocada) return@LaunchedEffect
+            if (secoes.isEmpty() && !temDestaque) return@LaunchedEffect
+            val idPedido = focoId
+            var id = idPedido ?: idInicial() ?: return@LaunchedEffect
+            if (idPedido != null && descrever(idPedido) == null) {
+                // O item focado sumiu: vai ao vizinho mais próximo, nunca à pílula.
+                val vizinho = idVizinhoDoAlvo(ultimoAlvo)
+                if (vizinho != null) {
+                    id = vizinho
+                    focoId = vizinho
+                }
+            }
+            val alvo = descrever(id) ?: descrever(idInicial() ?: return@LaunchedEffect)
+            if (alvo != null) {
+                val secaoAlvo = (alvo.indiceListaVertical - offsetSecao).coerceAtLeast(0)
+                val necessario = (secaoAlvo + 2).coerceAtMost(secoes.size)
+                if (necessario > limiteSecoesVisiveis) {
+                    limiteSecoesVisiveis = necessario
+                }
+                blocoFocado = alvo.indiceListaVertical
+                if (temDestaque && alvo.indiceListaVertical == 1) {
+                    listaVertical.scrollToItem(1, -margemTopoContinuarPx)
+                } else if (alvo.indiceListaVertical == 0) {
+                    listaVertical.scrollToItem(0, 0)
+                } else {
+                    listaVertical.scrollToItem(alvo.indiceListaVertical, if (temDestaque) -margemTopoFileiraPx else 0)
+                }
+                withFrameNanos { }
+                if (alvo.chaveLista.isNotEmpty()) {
+                    // Só rola se o card não estiver visível: scrollToItem o jogaria para a borda esquerda
+                    // e Voltar não cairia exatamente onde estava (a posição da fileira já foi restaurada).
+                    listasRegistradas[alvo.chaveLista]?.let { lista ->
+                        if (lista.layoutInfo.visibleItemsInfo.none { it.index == alvo.itemHorizontal }) {
+                            lista.scrollToItem(alvo.itemHorizontal)
+                        }
+                    }
+                }
+            }
+            val teclaNoInicio = ultimaTeclaEm
             tentarFocarRepetindo(
                 tentativas = 6,
                 continuar = { !menuAberto && !mudouNoMenu && ultimaTeclaEm == teclaNoInicio },
@@ -735,7 +830,7 @@ fun TelaComFileiras(
                 registro.focar(id)
             }
         } finally {
-            restaurandoFoco = false
+            marcaRestauracao.terminarEfeito(geracao)
         }
     }
 
@@ -791,7 +886,7 @@ fun TelaComFileiras(
             if (destino != null) {
                 focoId = destino
                 descrever(destino)?.let { blocoFocado = it.indiceListaVertical }
-                restaurandoFoco = true
+                marcaRestauracao.armar()
             }
             menuAberto = false
             pedidoFocoConteudo++
@@ -805,9 +900,9 @@ fun TelaComFileiras(
         if (alvo != null) {
             focoId = alvo
             descrever(alvo)?.let { blocoFocado = it.indiceListaVertical }
-            restaurandoFoco = true
+            marcaRestauracao.armar()
             if (registro.focar(alvo)) {
-                restaurandoFoco = false
+                marcaRestauracao.desarmar()
             } else {
                 pedidoFocoConteudo++
             }
@@ -840,6 +935,8 @@ fun TelaComFileiras(
         menuAtivoFocado = false
         mudouNoMenu = false
         blocoFocado = 0
+        // Zera a rolagem E a memória de foco por seção: ao descer de novo, começa do primeiro.
+        ultimoFocoPorSecao.clear()
         val idTopo = idInicial()
         focoId = idTopo
         escopoVoltarTopo.launch {
@@ -867,6 +964,72 @@ fun TelaComFileiras(
         }
     }
 
+    // Log de foco (tag KrunchyTVFoco), barato: só nos casos raros pedidos. Sem título, id, perfil ou conta.
+    LaunchedEffect(secoes, destaques) { instanteRecarga[0] = SystemClock.uptimeMillis() }
+
+    fun descricaoCurta(alvo: AlvoFoco?): String {
+        if (alvo == null) return "nenhum"
+        if (temDestaque && alvo.indiceListaVertical == 0) return "fileira=destaque tipo=destaque item=0/0"
+        val indiceSecao = (alvo.indiceListaVertical - offsetSecao).coerceAtLeast(0)
+        val secao = secoes.getOrNull(indiceSecao)
+        val tipo = when (secao) {
+            is SecaoFileira.Continuar -> "continuar"
+            is SecaoFileira.Animes -> "animes"
+            is SecaoFileira.Generos -> "generos"
+            is SecaoFileira.Acoes -> "acoes"
+            is SecaoFileira.Vazia -> "vazia"
+            null -> "vazia"
+        }
+        val total = secao?.let { tamanhoDaSecao(it) } ?: 0
+        return "fileira=$indiceSecao tipo=$tipo item=${alvo.itemHorizontal}/$total"
+    }
+
+    fun temChaveRepetida(alvo: AlvoFoco): Boolean {
+        val indiceSecao = (alvo.indiceListaVertical - offsetSecao).coerceAtLeast(0)
+        val chaves: List<String> = when (val secao = secoes.getOrNull(indiceSecao)) {
+            is SecaoFileira.Continuar -> secao.itens.map { it.anime.id }
+            is SecaoFileira.Animes -> secao.fileira.animes.map { it.id }
+            is SecaoFileira.Generos -> secao.generos.map { it.id }
+            is SecaoFileira.Acoes -> secao.acoes.map { it.id }
+            else -> emptyList()
+        }
+        return chaves.size != chaves.distinct().size
+    }
+
+    fun logFocoInicio(motivo: String, pedido: AlvoFoco?, real: AlvoFoco?) {
+        runCatching {
+            val recargaHa = if (instanteRecarga[0] == 0L) -1L else SystemClock.uptimeMillis() - instanteRecarga[0]
+            android.util.Log.i(
+                "KrunchyTVFoco",
+                "inicio $motivo pedido=[${descricaoCurta(pedido)}] real=[${descricaoCurta(real)}] " +
+                    "restaurando=${marcaRestauracao.ativa} recargaHaMs=$recargaHa " +
+                    "chaveRepetida=${real?.let { temChaveRepetida(it) } ?: false}",
+            )
+        }
+    }
+
+    // Alvo pedido e foco real divergindo por mais de 500 ms.
+    LaunchedEffect(focoId, focoReal, marcaRestauracao.ativa) {
+        val pedido = focoId?.let { descrever(it) }
+        val real = focoReal
+        if (pedido == null || real == null || mesmoAlvo(pedido, real)) return@LaunchedEffect
+        delay(500L)
+        if (focoReal == real && focoId?.let { descrever(it) } == pedido) {
+            logFocoInicio("divergencia", pedido, real)
+        }
+    }
+
+    // Uma seta no Início que não muda o foco real.
+    LaunchedEffect(ultimaTeclaEm) {
+        val tecla = ultimaTeclaEm
+        if (tecla == 0L) return@LaunchedEffect
+        val antes = focoAntesDaTecla[0] ?: return@LaunchedEffect
+        delay(500L)
+        if (ultimaTeclaEm == tecla && focoReal == antes) {
+            logFocoInicio("seta sem efeito", focoId?.let { descrever(it) }, antes)
+        }
+    }
+
     // Pré-carrega as imagens da próxima fileira, no tamanho exato dos cards.
     val imagensProximaFileira = remember(secoes, blocoFocado, offsetSecao) {
         when (val proxima = secoes.getOrNull(blocoFocado - offsetSecao + 1)) {
@@ -874,7 +1037,8 @@ fun TelaComFileiras(
                 ImagemPrecarga(it.poster, 130.dp, 195.dp)
             }
             is SecaoFileira.Continuar -> proxima.itens.take(4).map {
-                ImagemPrecarga(it.episodio.miniatura, 205.dp, 115.dp)
+                val escala = if (abaAtiva == Aba.MinhaArea) ESCALA_CONTINUAR_MINHA_AREA else ESCALA_CONTINUAR_INICIO
+                ImagemPrecarga(it.episodio.miniatura, LARGURA_CONTINUAR * escala, ALTURA_CONTINUAR * escala)
             }
             is SecaoFileira.Generos -> proxima.generos.take(4).map {
                 ImagemPrecarga(it.imagem, 205.dp, 115.dp)
@@ -961,6 +1125,7 @@ fun TelaComFileiras(
                                         Key.DirectionRight,
                                     )
                                 ) {
+                                    focoAntesDaTecla[0] = focoReal
                                     ultimaTeclaEm = System.currentTimeMillis()
                                 }
                                 if (evento.type == KeyEventType.KeyDown && evento.key == Key.DirectionUp) {
@@ -1040,20 +1205,19 @@ fun TelaComFileiras(
                                             navegouPorTecla = { System.currentTimeMillis() - ultimaTeclaEm < 500 },
                                             estadoLista = lista,
                                             aoFocar = { id, itemFoco ->
-                                                if (!restaurandoFoco || id == focoId) {
+                                                val indiceItem = secao.itens.indexOfFirst { it.anime.id == itemFoco.anime.id }
+                                                    .coerceAtLeast(0)
+                                                focoReal = AlvoFoco(indiceVertical, indiceItem, "continuar")
+                                                if (marcaRestauracao.aceita(id, focoId)) {
+                                                    val alvoMudou = id != focoId
                                                     focoId = id
                                                     ultimoFocoPorSecao[indiceSecao] = id
-                                                    ultimoAlvo = AlvoFoco(
-                                                        indiceVertical,
-                                                        secao.itens.indexOfFirst { it.anime.id == itemFoco.anime.id }
-                                                            .coerceAtLeast(0),
-                                                        "continuar",
-                                                    )
-                                                    restaurandoFoco = false
+                                                    if (alvoMudou) ultimoAlvo = focoReal
+                                                    marcaRestauracao.desarmar()
                                                 }
                                             },
                                             aoFocarNaFileira = {
-                                                if (!restaurandoFoco && !menuAberto) {
+                                                if (!marcaRestauracao.ativa && !menuAberto) {
                                                     pilulaFocada = false
                                                     menuAtivoFocado = false
                                                     mudouNoMenu = false
@@ -1065,6 +1229,11 @@ fun TelaComFileiras(
                                             aoMarcarAssistido = aoMarcarAssistidoContinuar,
                                             aoIrParaAnime = { aoAbrirAnime(it.anime.id) },
                                             aoMenuMudou = { menuContinuarAberto = it },
+                                            escala = if (abaAtiva == Aba.MinhaArea) {
+                                                ESCALA_CONTINUAR_MINHA_AREA
+                                            } else {
+                                                ESCALA_CONTINUAR_INICIO
+                                            },
                                         )
                                     }
 
@@ -1084,24 +1253,21 @@ fun TelaComFileiras(
                                             navegouPorTecla = { System.currentTimeMillis() - ultimaTeclaEm < 500 },
                                             estadoLista = lista,
                                             aoFocar = { id, itemFoco ->
-                                                if (!restaurandoFoco || id == focoId) {
+                                                val indiceItem = fileira.animes.indexOfFirst { it.id == itemFoco.anime.id }
+                                                focoReal = AlvoFoco(indiceVertical, indiceItem.coerceAtLeast(0), fileira.id)
+                                                if (marcaRestauracao.aceita(id, focoId)) {
+                                                    val alvoMudou = id != focoId
                                                     focoId = id
                                                     ultimoFocoPorSecao[indiceSecao] = id
-                                                    ultimoAlvo = AlvoFoco(
-                                                        indiceVertical,
-                                                        fileira.animes.indexOfFirst { it.id == itemFoco.anime.id }
-                                                            .coerceAtLeast(0),
-                                                        fileira.id,
-                                                    )
-                                                    restaurandoFoco = false
+                                                    if (alvoMudou) ultimoAlvo = focoReal
+                                                    marcaRestauracao.desarmar()
                                                 }
-                                                val idxItem = fileira.animes.indexOfFirst { it.id == itemFoco.anime.id }
-                                                if (idxItem >= 0 && idxItem >= fileira.animes.size - 3) {
+                                                if (indiceItem >= 0 && indiceItem >= fileira.animes.size - 3) {
                                                     aoAproximarDoFimHorizontal(fileira.id)
                                                 }
                                             },
                                             aoFocarNaFileira = {
-                                                if (!restaurandoFoco && !menuAberto) {
+                                                if (!marcaRestauracao.ativa && !menuAberto) {
                                                     pilulaFocada = false
                                                     menuAtivoFocado = false
                                                     mudouNoMenu = false
@@ -1126,20 +1292,19 @@ fun TelaComFileiras(
                                             estadoLista = lista,
                                             aoFocar = {
                                                 val id = "g:${it.id}"
-                                                if (!restaurandoFoco || id == focoId) {
+                                                val indiceItem = secao.generos.indexOfFirst { g -> g.id == it.id }
+                                                    .coerceAtLeast(0)
+                                                focoReal = AlvoFoco(indiceVertical, indiceItem, "generos")
+                                                if (marcaRestauracao.aceita(id, focoId)) {
+                                                    val alvoMudou = id != focoId
                                                     focoId = id
                                                     ultimoFocoPorSecao[indiceSecao] = id
-                                                    ultimoAlvo = AlvoFoco(
-                                                        indiceVertical,
-                                                        secao.generos.indexOfFirst { g -> g.id == it.id }
-                                                            .coerceAtLeast(0),
-                                                        "generos",
-                                                    )
-                                                    restaurandoFoco = false
+                                                    if (alvoMudou) ultimoAlvo = focoReal
+                                                    marcaRestauracao.desarmar()
                                                 }
                                             },
                                             aoFocarNaFileira = {
-                                                if (!restaurandoFoco && !menuAberto) {
+                                                if (!marcaRestauracao.ativa && !menuAberto) {
                                                     pilulaFocada = false
                                                     menuAtivoFocado = false
                                                     mudouNoMenu = false
@@ -1172,20 +1337,19 @@ fun TelaComFileiras(
                                             acoes = secao.acoes,
                                             registro = registro,
                                             aoFocar = { id ->
-                                                if (!restaurandoFoco || id == focoId) {
+                                                val indiceItem = secao.acoes.indexOfFirst { "acao:${secao.id}:${it.id}" == id }
+                                                    .coerceAtLeast(0)
+                                                focoReal = AlvoFoco(indiceVertical, indiceItem, secao.id)
+                                                if (marcaRestauracao.aceita(id, focoId)) {
+                                                    val alvoMudou = id != focoId
                                                     focoId = id
                                                     ultimoFocoPorSecao[indiceSecao] = id
-                                                    ultimoAlvo = AlvoFoco(
-                                                        indiceVertical,
-                                                        secao.acoes.indexOfFirst { "acao:${secao.id}:${it.id}" == id }
-                                                            .coerceAtLeast(0),
-                                                        secao.id,
-                                                    )
-                                                    restaurandoFoco = false
+                                                    if (alvoMudou) ultimoAlvo = focoReal
+                                                    marcaRestauracao.desarmar()
                                                 }
                                             },
                                             aoFocarNaFileira = {
-                                                if (!restaurandoFoco && !menuAberto) {
+                                                if (!marcaRestauracao.ativa && !menuAberto) {
                                                     pilulaFocada = false
                                                     menuAtivoFocado = false
                                                     mudouNoMenu = false
@@ -1228,19 +1392,21 @@ fun TelaComFileiras(
                                 (1f - listaVertical.firstVisibleItemScrollOffset / limite).coerceIn(0f, 1f)
                             }
                         },
-                        podeFocar = { conteudoFocavel && (blocoFocado == 0 || (!restaurandoFoco && blocoFocado <= 1)) },
+                        podeFocar = { conteudoFocavel && (blocoFocado == 0 || (!marcaRestauracao.ativa && blocoFocado <= 1)) },
                         nomesGeneros = nomesGeneros,
                         naMinhaLista = destaqueAtual.anime.id in idsMinhaLista,
                         registro = registro,
                         aoFocarBotao = { idBotao ->
-                            if (!restaurandoFoco || idBotao == focoId) {
+                            focoReal = AlvoFoco(0, 0, "")
+                            if (marcaRestauracao.aceita(idBotao, focoId)) {
+                                val alvoMudou = idBotao != focoId
                                 focoId = idBotao
                                 blocoFocado = 0
-                                ultimoAlvo = AlvoFoco(0, 0, "")
+                                if (alvoMudou) ultimoAlvo = AlvoFoco(0, 0, "")
                                 pilulaFocada = false
                                 menuAtivoFocado = false
                                 mudouNoMenu = false
-                                restaurandoFoco = false
+                                marcaRestauracao.desarmar()
                             }
                         },
                         aoTeclaNoDestaque = { reiniciarCarrossel(aguardarPilula = false) },
@@ -1689,9 +1855,9 @@ fun CarregandoInicio(
                     .focusable(),
             )
             FileiraEsqueleto(
-                larguraCartao = 205.dp,
-                alturaCartao = 115.dp,
-                cartoes = 5,
+                larguraCartao = LARGURA_CONTINUAR * ESCALA_CONTINUAR_INICIO,
+                alturaCartao = ALTURA_CONTINUAR * ESCALA_CONTINUAR_INICIO,
+                cartoes = 4,
                 tag = "esqueleto:fileira:continuar",
             )
             Spacer(Modifier.height(Formas.espacoFileiras))

@@ -2,12 +2,12 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.en.svg">
-  <img alt="KrunchyTV v0.9.8. A Crunchyroll client for Google TV and Android TV." src="assets/banner-light.en.svg" width="100%">
+  <img alt="KrunchyTV v0.9.9. A Crunchyroll client for Google TV and Android TV." src="assets/banner-light.en.svg" width="100%">
 </picture>
 
 # <img src="assets/logo.svg" width="36" height="36" alt=""> KrunchyTV
 
-![Version 0.9.8](assets/badge-version.svg) ![License Apache-2.0](assets/badge-license.svg) ![Projeto Brasileiro Open-Source](assets/badge-brasil.svg)
+![Version 0.9.9](assets/badge-version.svg) ![License Apache-2.0](assets/badge-license.svg) ![Projeto Brasileiro Open-Source](assets/badge-brasil.svg)
 
 A Crunchyroll client for Google TV and Android TV: browse the catalog, manage profiles, and watch episodes in the built-in player. Your session is stored on the device, encrypted. The interface is in Brazilian Portuguese for now.
 
@@ -89,7 +89,7 @@ In the player:
 
 ## Privacy
 
-Your Crunchyroll session is stored on the device, encrypted with a key held by the Android Keystore. The password is never stored. The app connects to Crunchyroll servers, and to AniList only if you choose AniList as the rating source. There is no analytics, advertising or crash reporting, and the app asks only for the Internet permission. Read [PRIVACY.md](PRIVACY.md).
+Your Crunchyroll session is stored on the device, encrypted with a key held by the Android Keystore. The password is never stored. The app connects to Crunchyroll servers, and to AniList only if you choose AniList as the rating source. There is no analytics, advertising or crash reporting, and the app uses only basic permissions: Internet, network state and wake lock. Read [PRIVACY.md](PRIVACY.md).
 
 ## Known limits
 
@@ -98,7 +98,7 @@ Your Crunchyroll session is stored on the device, encrypted with a key held by t
 - Playback uses the device's standard Widevine DRM. There is no workaround.
 - The AniList rating is per series, taken from the first season. It is not per episode.
 - It is built for a remote. There is no touch support.
-- Version 0.9.8 is still before 1.0.
+- Version 0.9.9 is still before 1.0.
 
 ## Code layout
 

@@ -48,18 +48,20 @@ fun TelaMinhaArea(
     aoAbrirPlayer: (String, String) -> Unit,
     sinalVoltarAoTopo: Int = 0,
 ) {
-    var carregando by remember { mutableStateOf(true) }
+    // Ao voltar de um anime, o último conteúdo (inclusive histórico e listas) aparece na hora.
+    val cacheInicial = remember { CacheTelas.minhaAreaPara(repositorio) }
+    var carregando by remember { mutableStateOf(cacheInicial == null) }
     var erro by remember { mutableStateOf<String?>(null) }
-    var continuar by remember { mutableStateOf<List<Continuar>>(emptyList()) }
-    var minhaLista by remember { mutableStateOf<List<Anime>>(emptyList()) }
-    var historico by remember { mutableStateOf<List<Anime>>(emptyList()) }
-    var paginaHistorico by remember { mutableIntStateOf(0) }
-    var historicoEsgotado by remember { mutableStateOf(false) }
+    var continuar by remember { mutableStateOf(cacheInicial?.continuar ?: emptyList()) }
+    var minhaLista by remember { mutableStateOf(cacheInicial?.minhaLista ?: emptyList()) }
+    var historico by remember { mutableStateOf(cacheInicial?.historico ?: emptyList()) }
+    var paginaHistorico by remember { mutableIntStateOf(cacheInicial?.paginaHistorico ?: 0) }
+    var historicoEsgotado by remember { mutableStateOf(cacheInicial?.historicoEsgotado ?: false) }
     var carregandoMaisHistorico by remember { mutableStateOf(false) }
-    var crunchylistas by remember { mutableStateOf<List<Fileira>>(emptyList()) }
-    var extrasCarregados by remember { mutableStateOf(false) }
+    var crunchylistas by remember { mutableStateOf(cacheInicial?.crunchylistas ?: emptyList()) }
+    var extrasCarregados by remember { mutableStateOf(cacheInicial?.extrasCarregados ?: false) }
     var carregandoExtras by remember { mutableStateOf(false) }
-    var nomesGeneros by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var nomesGeneros by remember { mutableStateOf(cacheInicial?.nomesGeneros ?: emptyMap()) }
     var tentativa by remember { mutableIntStateOf(0) }
     var avisoToast by remember { mutableStateOf<String?>(null) }
     var avisoSeq by remember { mutableIntStateOf(0) }
@@ -90,16 +92,24 @@ fun TelaMinhaArea(
     }
 
     LaunchedEffect(tentativa) {
-        carregando = true
+        // Com cache (e sem "tentar de novo"), só atualiza o topo; histórico e listas ficam como estavam.
+        val reaproveita = cacheInicial != null && tentativa == 0
+        if (!reaproveita) {
+            carregando = true
+            extrasCarregados = false
+            paginaHistorico = 0
+            historicoEsgotado = false
+        }
         erro = null
-        extrasCarregados = false
-        paginaHistorico = 0
-        historicoEsgotado = false
         carregandoMaisHistorico = false
         try {
             nomesGeneros = repositorio.generos().associate { it.id to it.nome }
             continuar = repositorio.continuar().toList()
             minhaLista = repositorio.minhaLista()
+            if (reaproveita) {
+                carregando = false
+                return@LaunchedEffect
+            }
             historico = emptyList()
             // Se o topo estiver vazio ou sem Minha lista, já carrega página 1 do Histórico e Crunchylistas
             // para compor o conteúdo inicial. Caso contrário, carrega sob demanda ao rolar na vertical.
@@ -122,6 +132,18 @@ fun TelaMinhaArea(
             erro = "Não foi possível carregar sua área."
         }
         carregando = false
+    }
+
+    LaunchedEffect(carregando, continuar, minhaLista, historico, crunchylistas, extrasCarregados, paginaHistorico, historicoEsgotado) {
+        if (!carregando && erro == null) {
+            CacheTelas.salvarMinhaArea(
+                repositorio,
+                CacheTelas.MinhaArea(
+                    continuar, minhaLista, historico, paginaHistorico, historicoEsgotado,
+                    crunchylistas, extrasCarregados, nomesGeneros,
+                ),
+            )
+        }
     }
 
     fun carregarExtrasSobDemanda() {

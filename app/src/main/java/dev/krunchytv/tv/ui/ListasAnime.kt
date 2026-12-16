@@ -77,11 +77,12 @@ fun PainelMinhasListas(
 
     LaunchedEffect(pedidoFoco) {
         val alvo = pedidoFoco ?: return@LaunchedEffect
-        pedidoFoco = null
         val focou = tentarFocarRepetindo(tentativas = 10) { registroFoco.focar(alvo) }
         if (!focou) {
             tentarFocarRepetindo(tentativas = 10) { registroFoco.focar("listas:criar") }
         }
+        // A marca só é gasta depois das tentativas: zerá-la antes cancelaria este efeito na recomposição.
+        if (pedidoFoco == alvo) pedidoFoco = null
     }
 
     LaunchedEffect(recarregar) {
@@ -232,6 +233,7 @@ fun PainelMinhasListas(
                     listas = listas,
                     registro = registroFoco,
                     animeId = animeId,
+                    focoAutomatico = pedidoFoco == null,
                     aoEscolherLista = {
                         if (animeId == null) {
                             focoAoVoltar = "listas:abrir:${it.id}"
@@ -262,6 +264,7 @@ private fun ColumnScope.ListaDeListas(
     listas: List<Fileira>,
     registro: RegistroFoco,
     animeId: String?,
+    focoAutomatico: Boolean = true,
     aoEscolherLista: (Fileira) -> Unit,
     aoAlternarAnime: (Fileira, Boolean) -> Unit,
     aoCriar: () -> Unit,
@@ -270,7 +273,10 @@ private fun ColumnScope.ListaDeListas(
     val focoCriar = remember { FocusRequester() }
     val focosListas = remember(listas.size) { listas.map { FocusRequester() } }
     val focoFechar = remember { FocusRequester() }
-    LaunchedEffect(Unit) { tentarFocarRepetindo(tentativas = 6) { focoCriar.tentarFocar() } }
+    LaunchedEffect(Unit) {
+        // Ao voltar de uma sub-tela, o foco é do pedido pendente (efeito de cima), não do 1º botão.
+        if (focoAutomatico) tentarFocarRepetindo(tentativas = 6) { focoCriar.tentarFocar() }
+    }
     DisposableEffect(listas, focosListas) {
         registro.registrar("listas:criar", focoCriar)
         registro.registrar("listas:fechar", focoFechar)

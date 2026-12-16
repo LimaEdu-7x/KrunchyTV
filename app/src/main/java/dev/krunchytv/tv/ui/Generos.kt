@@ -111,6 +111,18 @@ fun TelaGeneros(
     val registro = remember { RegistroFoco() }
     val listaAbas = rememberLazyListState()
     val grade = rememberLazyGridState()
+    // Ajustes 10 (7): os dados recarregam do zero e a grade vazia zera a rolagem restaurada; guarda e reaplica.
+    var rolagemIndice by rememberSaveable { mutableIntStateOf(0) }
+    var rolagemOffset by rememberSaveable { mutableIntStateOf(0) }
+    var rolagemPronta by remember { mutableStateOf(false) }
+    LaunchedEffect(grade) {
+        snapshotFlow { grade.firstVisibleItemIndex to grade.firstVisibleItemScrollOffset }.collect { (i, o) ->
+            if (rolagemPronta) {
+                rolagemIndice = i
+                rolagemOffset = o
+            }
+        }
+    }
     val focosMenu = remember { Aba.entries.associateWith { FocusRequester() } }
     val focoErro = remember { FocusRequester() }
     val focoPilula = remember { FocusRequester() }
@@ -213,17 +225,26 @@ fun TelaGeneros(
         if (carregando || erroCatalogo != null || generos.isEmpty() || menuAberto || mudouNoMenu) return@LaunchedEffect
         // Ao entrar, o foco cai na aba do gênero ativo: Esquerda/Direita já troca de gênero.
         val desejado = focoId ?: "g:$generoAtivoId"
+        if (!rolagemPronta && (rolagemIndice > 0 || rolagemOffset > 0)) {
+            val necessarioRolagem = (rolagemIndice + COLUNAS_POSTERES * 2).coerceAtMost(animes.size)
+            if (necessarioRolagem > limiteAnimesVisiveis) limiteAnimesVisiveis = necessarioRolagem
+            withFrameNanos { }
+            grade.scrollToItem(rolagemIndice, rolagemOffset)
+            withFrameNanos { }
+        }
         if (desejado.startsWith("gp:")) {
             val indice = animes.indexOfFirst { "gp:${it.id}" == desejado }.coerceAtLeast(0)
             val necessario = (indice + COLUNAS_POSTERES * 2).coerceAtMost(animes.size)
             if (necessario > limiteAnimesVisiveis) {
                 limiteAnimesVisiveis = necessario
             }
-            grade.scrollToItem(indice)
+            // Só rola se o card não estiver visível: scrollToItem o levaria ao topo da grade.
+            if (grade.layoutInfo.visibleItemsInfo.none { it.index == indice }) grade.scrollToItem(indice)
         } else if (desejado.startsWith("g:")) {
             val indice = generos.indexOfFirst { "g:${it.id}" == desejado }.coerceAtLeast(0)
             listaAbas.scrollToItem(indice)
         }
+        rolagemPronta = true
         val teclaNoInicio = teclaEm
         if (voltouDaPilha) {
             repeat(4) {
@@ -564,7 +585,7 @@ private fun AbaGeneroPilula(
     var focado by remember { mutableStateOf(false) }
     DisposableEffect(tag) {
         registro.registrar(tag, foco)
-        onDispose { registro.remover(tag) }
+        onDispose { registro.remover(tag, foco) }
     }
     val corFundo by animateColorAsState(
         targetValue = when {
@@ -682,8 +703,13 @@ fun TelaGenero(
         if (!ativa || carregando || erro != null || animes.isEmpty()) return@LaunchedEffect
         val id = focoId ?: "gp:${animes.first().id}"
         val indice = animes.indexOfFirst { "gp:${it.id}" == id }.coerceAtLeast(0)
-        grade.scrollToItem(indice)
-        tentarFocarRepetindo(tentativas = 6) { registro.focar(id) }
+        // A rolagem salva volta sozinha: só rola se o cartão focado não estiver composto,
+        // para Voltar cair exatamente onde estava.
+        val focou = tentarFocarRepetindo(tentativas = 3) { registro.focar(id) }
+        if (!focou) {
+            grade.scrollToItem(indice)
+            tentarFocarRepetindo(tentativas = 6) { registro.focar(id) }
+        }
     }
 
     BackHandler(enabled = ativa) { aoVoltar() }

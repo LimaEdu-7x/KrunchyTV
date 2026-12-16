@@ -19,8 +19,8 @@ android {
         applicationId = "dev.krunchytv.tv"
         minSdk = 28
         targetSdk = 34
-        versionCode = 17
-        versionName = "0.9.8"
+        versionCode = 20
+        versionName = "0.9.9"
         buildConfigField("String", "CLIENT_AUTH", "\"${propriedadesLocais.getProperty("CLIENT_AUTH") ?: ""}\"")
         // Trava de teste: com o id aqui (local.properties), só esse perfil aceita gravação.
         buildConfigField("String", "PERFIL_TESTE", "\"${propriedadesLocais.getProperty("PERFIL_TESTE") ?: ""}\"")

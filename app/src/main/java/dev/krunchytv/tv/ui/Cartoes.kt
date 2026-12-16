@@ -102,6 +102,12 @@ import dev.krunchytv.tv.dados.Genero
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
 
+/** Card do Continuar assistindo: base 205x115 dp; Início +25%, Minha área +45% (Ajustes 10, item 1). */
+val LARGURA_CONTINUAR = 205.dp
+val ALTURA_CONTINUAR = 115.dp
+const val ESCALA_CONTINUAR_INICIO = 1.25f
+const val ESCALA_CONTINUAR_MINHA_AREA = 1.45f
+
 data class ItemFoco(val anime: Anime, val episodio: Episodio? = null)
 
 /**
@@ -517,6 +523,8 @@ fun CartaoAnime(
 fun CartaoContinuar(
     continuar: Continuar,
     foco: FocusRequester,
+    largura: Dp = LARGURA_CONTINUAR,
+    altura: Dp = ALTURA_CONTINUAR,
     registro: RegistroFoco,
     aoFocar: () -> Unit,
     aoClicar: () -> Unit,
@@ -562,8 +570,8 @@ fun CartaoContinuar(
     val faltam = ceil((episodio.duracaoSeg - episodio.progressoSeg).coerceAtLeast(0) / 60.0).toInt()
     Box(
         Modifier
-            .width(205.dp)
-            .height(115.dp)
+            .width(largura)
+            .height(altura)
             // Com o menu aberto, o card não pode transbordar (escala de foco 1,1x) por cima/atrás do menu.
             .then(if (menuAberto) Modifier.clipToBounds() else Modifier),
     ) {
@@ -1005,7 +1013,10 @@ fun FileiraContinuar(
     aoMarcarAssistido: suspend (Continuar) -> Unit = {},
     aoIrParaAnime: (Continuar) -> Unit = {},
     aoMenuMudou: (Boolean) -> Unit = {},
+    escala: Float = ESCALA_CONTINUAR_INICIO,
 ) {
+    val largura = LARGURA_CONTINUAR * escala
+    val altura = ALTURA_CONTINUAR * escala
     var indiceLembrado by rememberSaveable { mutableIntStateOf(0) }
     val memoria = remember { MemoriaFocoDoGrupo() }
     var menuAbertoNaFileira by remember { mutableStateOf(false) }
@@ -1029,7 +1040,7 @@ fun FileiraContinuar(
         TituloFileiraAnimado(
             texto = "Continuar assistindo",
             ativo = { memoria.dentro },
-            alturaCartaoDp = 115f,
+            alturaCartaoDp = altura.value,
             escalaFoco = 1.1f,
             tag = "titulo:continuar",
         )
@@ -1053,8 +1064,9 @@ fun FileiraContinuar(
                 contentPadding = PaddingValues(
                     start = Formas.margemHorizontal,
                     end = Formas.margemHorizontal,
-                    top = 16.dp,
-                    bottom = 12.dp,
+                    // Folga para a escala de foco (1,1x) e o contorno: o card maior não pode ser cortado.
+                    top = 16.dp + altura * 0.05f,
+                    bottom = 12.dp + altura * 0.05f,
                 ),
                 horizontalArrangement = Arrangement.spacedBy(Formas.espacoCartoes),
             ) {
@@ -1063,6 +1075,8 @@ fun FileiraContinuar(
                     CartaoContinuar(
                         continuar = item,
                         foco = foco,
+                        largura = largura,
+                        altura = altura,
                         registro = registro,
                         aoFocar = {
                             memoria.aoFocarItem(indice)
@@ -1157,7 +1171,7 @@ fun FileiraGeneros(
                     var focado by remember { mutableStateOf(false) }
                     DisposableEffect(id) {
                         registro.registrar(id, foco)
-                        onDispose { registro.remover(id) }
+                        onDispose { registro.remover(id, foco) }
                     }
                     Box(
                         Modifier

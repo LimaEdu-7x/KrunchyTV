@@ -742,7 +742,7 @@ private fun PlayerConteudo(
         else -> focosAbas.getValue(abaAberta ?: AbaPlayer.Info)
     }
 
-    // E5l / Revisor: foco automático ao aparecer "Pular abertura/créditos" roda UMA única vez por trecho
+    // Foco automático ao aparecer "Pular abertura/créditos" roda UMA única vez por trecho
     // (não re-dispara quando controles/raizFocada mudam, nem rouba o foco se os extras chegarem atrasados no topo).
     LaunchedEffect(mostrarBotaoPularTrecho, trechoAtivo, mostrarCardProximo, controles) {
         if (!mostrarBotaoPularTrecho) {
@@ -789,7 +789,7 @@ private fun PlayerConteudo(
         }
     }
 
-    // E5l / Revisor: foco automático ao mostrar controles (abertura do player ou tecla com controles ocultos).
+    // Foco automático ao mostrar controles (abertura do player ou tecla com controles ocultos).
     // Nunca sobrescreve destinoAoMostrarControles (ex.: Up com controles ocultos -> Info).
     LaunchedEffect(controles) {
         if (controles && abaAberta == null) {
@@ -2282,7 +2282,7 @@ private fun ListaOpcoesFocaveisPlayer(
     }
 }
 
-private val AlturaItemOpcao = 36.dp
+internal val AlturaItemOpcao = 36.dp
 
 /** Rola só o necessário para o item focado aparecer (a animação é a padrão do Compose). */
 @OptIn(ExperimentalFoundationApi::class)
@@ -2295,7 +2295,7 @@ private object RolagemMinima : BringIntoViewSpec {
 }
 
 @Composable
-private fun ItemOpcaoPlayer(
+internal fun ItemOpcaoPlayer(
     rotulo: String,
     marcada: Boolean,
     foco: FocusRequester,

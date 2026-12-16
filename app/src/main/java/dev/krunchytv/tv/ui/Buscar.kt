@@ -57,6 +57,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -234,6 +235,8 @@ fun TelaBuscar(
     var historicoBusca by remember { mutableStateOf(PreferenciasApp.lerHistoricoBusca(contexto)) }
     var tentativa by remember { mutableIntStateOf(0) }
     var focarPrimeiroResultadoAposBusca by remember { mutableStateOf(false) }
+    // Termo cuja busca já terminou: o foco só vai ao 1º resultado quando os resultados são do termo atual.
+    var termoConcluido by remember { mutableStateOf("") }
 
     var focoId by rememberSaveable { mutableStateOf<String?>(null) }
     var focoAntesPilula by rememberSaveable { mutableStateOf<String?>(null) }
@@ -241,6 +244,9 @@ fun TelaBuscar(
     var focadoAgora by remember { mutableStateOf<String?>(null) }
     var ultimaLinhaTeclado by remember { mutableIntStateOf(0) }
     var teclaEm by remember { mutableLongStateOf(0L) }
+    // Instante da tecla que escolheu a sugestão: se o usuário apertar outra depois, a busca
+    // lenta não pode arrastar o foco de volta.
+    var teclaAoEscolherSugestao by remember { mutableLongStateOf(0L) }
     var menuAberto by remember { mutableStateOf(false) }
     var menuAtivoFocado by remember { mutableStateOf(false) }
     var mudouNoMenu by remember { mutableStateOf(false) }
@@ -352,12 +358,14 @@ fun TelaBuscar(
             delay(250L)
             val encontrados = repositorio.buscar(termo)
             resultados = encontrados
+            termoConcluido = termo
             buscando = false
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             android.util.Log.e("KrunchyTV", "Falha ao buscar (${e.javaClass.simpleName})")
             erroBusca = "Não foi possível buscar."
+            termoConcluido = termo
             buscando = false
         }
     }
@@ -373,17 +381,34 @@ fun TelaBuscar(
 
     // R21 E3: ao escolher uma sugestão pré-preenchida, move o foco para o 1º resultado
     // assim que a busca concluir (em vez de perder o foco para a pílula do topo).
-    LaunchedEffect(buscando, resultadosFiltrados, focarPrimeiroResultadoAposBusca) {
-        if (focarPrimeiroResultadoAposBusca && !buscando && consulta.trim().isNotEmpty()) {
-            focarPrimeiroResultadoAposBusca = false
-            val primeiro = resultadosFiltrados.firstOrNull()
-            if (primeiro != null) {
-                listaResultados.scrollToItem(0, 0)
-                tentarFocarRepetindo(tentativas = 8, continuar = { !menuAberto }) {
-                    registro.focar(primeiro.tagId)
-                }
-            }
+    // A marca NÃO é chave do efeito: zerá-la antes de focar cancelaria o próprio efeito na
+    // recomposição. Ela só é gasta no fim (focou, desistiu no limite ou o usuário apertou tecla),
+    // e os resultados são lidos pelo valor atual para uma recarga não interromper as tentativas.
+    val resultadosAtuais by rememberUpdatedState(resultadosFiltrados)
+    val teclaEmAtual by rememberUpdatedState(teclaEm)
+    LaunchedEffect(buscando, termoConcluido) {
+        if (!focarPrimeiroResultadoAposBusca || buscando || consulta.trim().isEmpty() ||
+            termoConcluido != consulta.trim()
+        ) {
+            return@LaunchedEffect
         }
+        val termo = consulta.trim()
+        // A tecla que pediu a busca: qualquer tecla nova depois dela cancela o foco automático.
+        val teclaNoInicio = teclaAoEscolherSugestao
+        listaResultados.scrollToItem(0, 0)
+        tentarFocarRepetindo(
+            tentativas = 30,
+            intervaloMs = 32L,
+            continuar = {
+                !menuAberto && focarPrimeiroResultadoAposBusca &&
+                    consulta.trim() == termo && teclaEmAtual == teclaNoInicio &&
+                    resultadosAtuais.isNotEmpty()
+            },
+        ) {
+            // A lista de resultados compõe depois (imagens): tenta por ~1 s, não 8 quadros.
+            registro.focar(resultadosAtuais.first().tagId)
+        }
+        focarPrimeiroResultadoAposBusca = false
     }
 
     fun abrirMenuLateral() {
@@ -712,6 +737,7 @@ fun TelaBuscar(
                                     aoDireita = { irParaColunaDireita(indice.coerceAtMost(3)) },
                                     aoClicar = {
                                         focarPrimeiroResultadoAposBusca = true
+                                        teclaAoEscolherSugestao = teclaEm
                                         categoriaAtiva = CategoriaBusca.Animes
                                         registrarTermo(textoSugestao)
                                         consulta = textoSugestao
@@ -1189,7 +1215,7 @@ private fun ItemSugestao(
     var focado by remember { mutableStateOf(false) }
     DisposableEffect(tag) {
         registro.registrar(tag, foco)
-        onDispose { registro.remover(tag) }
+        onDispose { registro.remover(tag, foco) }
     }
     Box(
         Modifier
@@ -1333,7 +1359,7 @@ private fun CartaoResultadoHorizontal(
     var focado by remember { mutableStateOf(false) }
     DisposableEffect(tag) {
         registro.registrar(tag, foco)
-        onDispose { registro.remover(tag) }
+        onDispose { registro.remover(tag, foco) }
     }
     val escalaState = animateFloatAsState(
         targetValue = if (focado) 1.05f else 1f,
@@ -1457,7 +1483,7 @@ private fun CartaoResultadoEntidade(
     var focado by remember { mutableStateOf(false) }
     DisposableEffect(tag) {
         registro.registrar(tag, foco)
-        onDispose { registro.remover(tag) }
+        onDispose { registro.remover(tag, foco) }
     }
     val escalaState = animateFloatAsState(
         targetValue = if (focado) 1.05f else 1f,
@@ -1583,7 +1609,7 @@ private fun CartaoGeneroExplorar(
     var focado by remember { mutableStateOf(false) }
     DisposableEffect(id) {
         registro.registrar(id, foco)
-        onDispose { registro.remover(id) }
+        onDispose { registro.remover(id, foco) }
     }
     val escalaState = animateFloatAsState(
         targetValue = if (focado) 1.10f else 1f,

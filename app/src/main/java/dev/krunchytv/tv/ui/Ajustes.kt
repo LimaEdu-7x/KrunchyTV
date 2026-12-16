@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.draw.rotate
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -921,6 +922,8 @@ private fun LinhaOpcaoAjustes(
     aoDireita: (() -> Unit)? = null,
     /** Seta muda o valor (-1/+1); false = não há mais para esse lado. */
     aoPasso: ((Int) -> Boolean)? = null,
+    /** Falso com a lista de idiomas aberta: as linhas ficam sem foco por baixo dela. */
+    habilitada: Boolean = true,
     conteudoDireita: @Composable (focado: Boolean) -> Unit,
 ) {
     var focado by remember { mutableStateOf(false) }
@@ -930,6 +933,7 @@ private fun LinhaOpcaoAjustes(
             .pilulaAjustes(focado)
             .heightIn(min = 42.dp)
             .testTag(tag)
+            .focusProperties { canFocus = habilitada }
             .focusRequester(foco)
             .onFocusChanged {
                 focado = it.isFocused
@@ -1251,15 +1255,37 @@ private fun SubtelaAudioELegendas(
 ) {
     val contexto = LocalContext.current
     val focos = remember { List(4) { FocusRequester() } }
+    // Ajustes 10 (7): idioma padrão numa lista que abre com OK (0 = áudio, 1 = legenda); null = fechada.
+    var listaAberta by remember { mutableStateOf<Int?>(null) }
+    var ultimaLista by remember { mutableIntStateOf(0) }
+    val escopo = rememberCoroutineScope()
+    val duracaoFade = if (LocalReduzirMovimento.current) 0 else 180
+    val alfaLinhas by animateFloatAsState(
+        targetValue = if (listaAberta == null) 1f else 0f,
+        animationSpec = tween(duracaoFade, easing = CurvaMovimento),
+        label = "alfaLinhasIdioma",
+    )
 
     LaunchedEffect(Unit) {
         tentarFocarRepetindo(6) { focos[if (focarPersonalizar) 2 else 0].tentarFocar() }
     }
 
-    fun proximo(atual: String, lista: List<String>): String = lista[(lista.indexOf(atual) + 1) % lista.size]
+    fun abrirLista(indice: Int) {
+        ultimaLista = indice
+        listaAberta = indice
+    }
 
+    fun fecharLista() {
+        val linha = listaAberta ?: return
+        listaAberta = null
+        escopo.launch { tentarFocarRepetindo(tentativas = 12, intervaloMs = 16L) { focos[linha].tentarFocar() } }
+    }
+
+    BackHandler(enabled = listaAberta != null) { fecharLista() }
+
+    Box(Modifier.fillMaxWidth()) {
     Column(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().graphicsLayer { alpha = alfaLinhas },
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         LinhaOpcaoAjustes(
@@ -1270,10 +1296,10 @@ private fun SubtelaAudioELegendas(
             aoSubir = aoSubirParaPilula,
             aoDescer = { focos[1].tentarFocar() },
             aoEsquerda = aoVoltar,
-            aoPasso = passo(PreferenciasApp.idiomasAudioDisponiveis, idiomaAudio, aoMudarAudio),
-            aoConfirmar = { aoMudarAudio(proximo(idiomaAudio, PreferenciasApp.idiomasAudioDisponiveis)) },
+            aoConfirmar = { abrirLista(0) },
+            habilitada = listaAberta == null,
         ) { focado ->
-            ValorComSetas(idiomaAudio, focado, "ajustes:audio:idioma:valor")
+            ValorComChevron(idiomaAudio, focado, "ajustes:audio:idioma:valor")
         }
 
         LinhaOpcaoAjustes(
@@ -1284,10 +1310,10 @@ private fun SubtelaAudioELegendas(
             aoSubir = { focos[0].tentarFocar() },
             aoDescer = { focos[2].tentarFocar() },
             aoEsquerda = aoVoltar,
-            aoPasso = passo(PreferenciasApp.idiomasLegendaDisponiveis, idiomaLegenda, aoMudarLegenda),
-            aoConfirmar = { aoMudarLegenda(proximo(idiomaLegenda, PreferenciasApp.idiomasLegendaDisponiveis)) },
+            aoConfirmar = { abrirLista(1) },
+            habilitada = listaAberta == null,
         ) { focado ->
-            ValorComSetas(idiomaLegenda, focado, "ajustes:legenda:idioma:valor")
+            ValorComChevron(idiomaLegenda, focado, "ajustes:legenda:idioma:valor")
         }
 
         LinhaOpcaoAjustes(
@@ -1301,6 +1327,7 @@ private fun SubtelaAudioELegendas(
             aoEsquerda = aoVoltar,
             aoDireita = aoPersonalizar,
             aoConfirmar = aoPersonalizar,
+            habilitada = listaAberta == null,
         ) { focado ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Texto(
@@ -1326,9 +1353,81 @@ private fun SubtelaAudioELegendas(
                     aoMostrarAviso("Esta TV não tem editor de legendas. Use Personalizar legenda.")
                 }
             },
+            habilitada = listaAberta == null,
         ) { focado ->
             IconeSetaDireita(if (focado) Cores.focoTexto else Cores.texto72, Modifier.size(14.dp))
         }
+    }
+
+    AnimatedVisibility(
+        visible = listaAberta != null,
+        enter = fadeIn(tween(duracaoFade, easing = CurvaMovimento)),
+        exit = fadeOut(tween(duracaoFade, easing = CurvaMovimento)),
+    ) {
+        if (ultimaLista == 0) {
+            ListaIdiomasAjustes(
+                titulo = "Idioma de áudio preferido",
+                opcoes = PreferenciasApp.idiomasAudioDisponiveis,
+                selecionada = idiomaAudio,
+                aoEscolher = aoMudarAudio,
+                aoFechar = ::fecharLista,
+            )
+        } else {
+            ListaIdiomasAjustes(
+                titulo = "Idioma de legenda preferido",
+                opcoes = PreferenciasApp.idiomasLegendaDisponiveis,
+                selecionada = idiomaLegenda,
+                aoEscolher = aoMudarLegenda,
+                aoFechar = ::fecharLista,
+            )
+        }
+    }
+    }
+}
+
+/**
+ * Lista do idioma padrão (mesmo item do menu do player): check no atual, foco nele ao abrir,
+ * Esquerda e Direita não fazem nada (nunca saem da tela), OK escolhe e Voltar fecha.
+ */
+@Composable
+private fun ListaIdiomasAjustes(
+    titulo: String,
+    opcoes: List<String>,
+    selecionada: String,
+    aoEscolher: (String) -> Unit,
+    aoFechar: () -> Unit,
+) {
+    val focos = remember(opcoes) { opcoes.map { FocusRequester() } }
+    val inicial = opcoes.indexOf(selecionada).coerceAtLeast(0)
+    LaunchedEffect(opcoes) {
+        tentarFocarRepetindo(tentativas = 12, intervaloMs = 16L) { focos[inicial].tentarFocar() }
+    }
+    Column(
+        Modifier.fillMaxWidth().testTag("ajustes:idioma:lista"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Texto(titulo, Textos.botao.copy(fontSize = 12.sp), Cores.texto72)
+        opcoes.forEachIndexed { i, opcao ->
+            ItemOpcaoPlayer(
+                rotulo = opcao,
+                marcada = opcao == selecionada,
+                foco = focos[i],
+                tag = "ajustes:idioma:opcao:$i",
+                aoSubir = { if (i > 0) focos[i - 1].tentarFocar() },
+                aoDescer = { if (i < focos.lastIndex) focos[i + 1].tentarFocar() },
+                aoFechar = aoFechar,
+                aoClicar = { aoEscolher(opcao) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ValorComChevron(valor: String, focado: Boolean, tag: String) {
+    val cor = if (focado) Cores.focoTexto else Cores.texto72
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Texto(valor, Textos.botao.copy(fontSize = 14.sp), cor, modifier = Modifier.testTag(tag))
+        IconeSetaDireita(cor, Modifier.size(14.dp))
     }
 }
 

@@ -154,12 +154,13 @@ class Aj9bTest {
         assertEquals(1, regra.onAllNodesWithText("7,3", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size)
         capturar("episodio_focado_curtidas")
         focar("temporada:Temporada 1")
-        tecla(Key.DirectionRight, 8)
-        regra.onNodeWithTag("temporada:Temporada 9").assertIsFocused()
+        // Ajustes 10: a temporada focada fica no centro da barra; no meio há setas dos dois lados.
+        tecla(Key.DirectionRight, 5)
+        regra.onNodeWithTag("temporada:Temporada 6").assertIsFocused()
         regra.onNodeWithTag("temporadas:menos").assertExists()
         regra.onNodeWithTag("temporadas:mais").assertExists()
         capturar("temporadas_dois_lados")
-        tecla(Key.DirectionRight, 3)
+        tecla(Key.DirectionRight, 6)
         regra.onNodeWithTag("temporadas:mais").assertDoesNotExist()
         capturar("temporadas_fim")
     }

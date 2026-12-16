@@ -133,6 +133,10 @@ fun App(
     fun escolherAba(novaAba: Aba) {
         if (novaAba == aba) {
             sinalTopoPorAba[novaAba] = (sinalTopoPorAba[novaAba] ?: 0) + 1
+        } else if (aba == Aba.Buscar || aba == Aba.Ajustes) {
+            // Ajustes 10 (5, 6): sair da aba Buscar ou Ajustes e voltar começa do zero (texto, resultados,
+            // rolagem). Abrir um anime pela busca não passa por aqui, então Voltar mantém a busca.
+            estadoTelas.removeState("aba:${aba.name}")
         }
         aba = novaAba
         limparPilha()

@@ -16,7 +16,7 @@ You can sign in with your Crunchyroll account or with a TV activation code. Cred
 
 Android backup is disabled, so the system does not copy this data.
 
-The app requests only the Internet permission. It does not ask for location, contacts, camera, or microphone access.
+The app uses three Android permissions, none of which shows a prompt: Internet, reading the network state, and keeping the device awake during playback. The last two come from the player library. It does not ask for location, contacts, camera, or microphone access.
 
 ## Servers contacted
 

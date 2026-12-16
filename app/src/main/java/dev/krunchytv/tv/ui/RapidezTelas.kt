@@ -42,7 +42,31 @@ internal object CacheTelas {
         val nomesGeneros: Map<String, String>,
         val naMinhaLista: Boolean,
         val notaSerie: NotaSerie? = null,
+        /** Ajustes 10 (7): sem isto, Voltar de um relacionado não tem o card para devolver o foco. */
+        val relacionados: List<Anime> = emptyList(),
     )
+
+    /** Minha área: histórico e listas carregam sob demanda; sem isto Voltar perde o item focado nelas. */
+    data class MinhaArea(
+        val continuar: List<Continuar>,
+        val minhaLista: List<Anime>,
+        val historico: List<Anime>,
+        val paginaHistorico: Int,
+        val historicoEsgotado: Boolean,
+        val crunchylistas: List<Fileira>,
+        val extrasCarregados: Boolean,
+        val nomesGeneros: Map<String, String>,
+    )
+
+    private var donoMinhaArea: Repositorio? = null
+    private var minhaArea: MinhaArea? = null
+
+    fun minhaAreaPara(repo: Repositorio): MinhaArea? = minhaArea.takeIf { donoMinhaArea === repo }
+
+    fun salvarMinhaArea(repo: Repositorio, dados: MinhaArea) {
+        donoMinhaArea = repo
+        minhaArea = dados
+    }
 
     private var donoInicio: Repositorio? = null
     private var inicio: Inicio? = null
@@ -76,6 +100,8 @@ internal object CacheTelas {
         curtidas.clear()
         donoInicio = null
         inicio = null
+        donoMinhaArea = null
+        minhaArea = null
         donoAnime = null
         animes.clear()
     }

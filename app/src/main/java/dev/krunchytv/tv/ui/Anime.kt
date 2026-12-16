@@ -54,6 +54,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +75,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -152,7 +154,7 @@ fun TelaAnime(
     var erro by remember { mutableStateOf<String?>(null) }
     var anime by remember { mutableStateOf(cacheInicial?.anime) }
     var episodios by remember { mutableStateOf(cacheInicial?.episodios ?: emptyList()) }
-    var relacionados by remember { mutableStateOf<List<Anime>>(emptyList()) }
+    var relacionados by remember { mutableStateOf(cacheInicial?.relacionados ?: emptyList()) }
     var nomesGeneros by remember { mutableStateOf(cacheInicial?.nomesGeneros ?: emptyMap()) }
     var naMinhaLista by remember { mutableStateOf(cacheInicial?.naMinhaLista ?: false) }
     val medicaoNs = remember { System.nanoTime() }
@@ -213,6 +215,8 @@ fun TelaAnime(
     val registroElenco = remember(animeId) { RegistroFoco() }
     // Regra 1 do mapa de foco: ao voltar para a página, o foco retorna ao último item focado.
     var focoSalvo by rememberSaveable(animeId) { mutableStateOf<String?>(null) }
+    // Enquanto o foco salvo é devolvido, a fileira de relacionados não "ajusta" o foco para o índice dela.
+    var restaurandoFoco by remember { mutableStateOf(false) }
     fun salvarFoco(id: String) {
         focoSalvo = id
     }
@@ -243,13 +247,17 @@ fun TelaAnime(
     var imagemDesfocada by remember(animeId) { mutableStateOf<ImageBitmap?>(null) }
     var urlArteCarregada by remember(animeId) { mutableStateOf("") }
 
-    var relacionadosCarregadosParaId by remember { mutableStateOf<String?>(null) }
+    var relacionadosCarregadosParaId by remember {
+        mutableStateOf(cacheInicial?.takeIf { it.relacionados.isNotEmpty() }?.anime?.id)
+    }
 
     LaunchedEffect(animeId, tentativa) {
         if (anime == null) carregando = true
         erro = null
-        relacionados = emptyList()
-        relacionadosCarregadosParaId = null
+        if (cacheInicial?.relacionados.isNullOrEmpty()) {
+            relacionados = emptyList()
+            relacionadosCarregadosParaId = null
+        }
         try {
             // As chamadas independentes vão juntas: o primeiro conteúdo espera a mais lenta, não a soma.
             // runCatching dentro do async: falha vira valor, não cancela a tela (sem crash).
@@ -280,7 +288,7 @@ fun TelaAnime(
             CacheTelas.salvarAnime(
                 repositorio,
                 animeId,
-                CacheTelas.PaginaAnime(a, eps, nomesGeneros, naMinhaLista, notaSerie),
+                CacheTelas.PaginaAnime(a, eps, nomesGeneros, naMinhaLista, notaSerie, relacionados),
             )
         } catch (e: CancellationException) {
             throw e
@@ -301,6 +309,9 @@ fun TelaAnime(
             relacionados = runCatching {
                 repositorio.animesDoGenero(generoId).filter { it.id != atual.id }.take(12)
             }.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyList())
+            CacheTelas.animePara(repositorio, atual.id)?.let {
+                CacheTelas.salvarAnime(repositorio, atual.id, it.copy(relacionados = relacionados))
+            }
         }
     }
 
@@ -465,18 +476,35 @@ fun TelaAnime(
     LaunchedEffect(carregando) {
         if (!carregando && erro == null) {
             val id = focoSalvo
+            restaurandoFoco = id != null
             if (id != null && id.startsWith("ep:")) {
                 val indice = todosEpisodios.indexOfFirst { it.id == id.removePrefix("ep:") }
-                if (indice >= 0) listaEpisodios.scrollToItem(indice)
+                // Só rola se o card não está visível: scrollToItem o levaria à borda e Voltar não cairia no mesmo lugar.
+                if (indice >= 0 && listaEpisodios.layoutInfo.visibleItemsInfo.none { it.index == indice }) {
+                    listaEpisodios.scrollToItem(indice)
+                }
+            }
+            if (id != null && id.startsWith("rel:")) {
+                val indice = relacionados.indexOfFirst { it.id == id.removePrefix("rel:a:relacionados:") }
+                if (indice >= 0 && listaRelacionados.layoutInfo.visibleItemsInfo.none { it.index == indice }) {
+                    listaRelacionados.scrollToItem(indice)
+                }
             }
             val restaurado = if (id != null) {
-                tentarFocarRepetindo(tentativas = 6) { focarPorId(id) }
+                // Episódio e relacionado ficam em itens lazy que compõem depois da rolagem restaurada:
+                // 6 quadros não bastam e o foco caía no botão principal (Ajustes 10, item 7).
+                val paciente = id.startsWith("ep:") || id.startsWith("rel:")
+                tentarFocarRepetindo(tentativas = if (paciente) 30 else 6, intervaloMs = if (paciente) 32L else 0L) {
+                    focarPorId(id)
+                }
             } else {
                 false
             }
             if (!restaurado) {
                 tentarFocarRepetindo(tentativas = 4) { focoPrincipal.tentarFocar() }
             }
+            withFrameNanos { }
+            restaurandoFoco = false
         }
     }
 
@@ -1093,7 +1121,7 @@ fun TelaAnime(
                                         animes = relacionados,
                                         nomesGeneros = nomesGeneros,
                                         registro = registroRelacionados,
-                                        navegouPorTecla = { true },
+                                        navegouPorTecla = { !restaurandoFoco },
                                         estadoLista = listaRelacionados,
                                         aoFocar = { id, itemFoco ->
                                             salvarFoco("rel:$id")
@@ -1771,15 +1799,6 @@ private fun SeletorTemporadasDeslizante(
     val posicoesAbas = remember(temporadas) { mutableStateMapOf<Int, Float>() }
     val largurasAbas = remember(temporadas) { mutableStateMapOf<Int, Float>() }
     var larguraViewport by remember { mutableIntStateOf(0) }
-    val margemAbaPx = with(densidade) { 6.dp.toPx() }
-    // Só aparece a aba que cabe inteira: nenhum texto de temporada cortado.
-    fun cabe(temporada: Int): Boolean {
-        val x = posicoesAbas[temporada] ?: return true
-        val w = largurasAbas[temporada] ?: return true
-        if (larguraViewport <= 0) return true
-        val inicio = x + margemAbaPx - scrollAbas.value
-        return inicio >= -1f && inicio + w <= larguraViewport + 1f
-    }
     var posicionouInicial by remember(temporadas) { mutableStateOf(false) }
     val posicoesX = posicoesAbas
     val larguras = largurasAbas
@@ -1792,20 +1811,9 @@ private fun SeletorTemporadasDeslizante(
         val x = xScrollAlvo ?: return@LaunchedEffect
         val w = wScrollAlvo ?: return@LaunchedEffect
         if (larguraViewport <= 0 || w <= 0f) return@LaunchedEffect
-        val folgaPx = with(densidade) { 24.dp.toPx() }
-        val inicioTab = (x - folgaPx).coerceAtLeast(0f)
-        val fimTab = x + w + folgaPx
-        val destino = when {
-            !posicionouInicial -> ((x + w / 2f) - larguraViewport / 2f).roundToInt().coerceIn(0, scrollAbas.maxValue)
-            inicioTab < scrollAbas.value -> inicioTab.roundToInt().coerceIn(0, scrollAbas.maxValue)
-            // Para a direita, encaixa no começo de uma aba (sem pedaço de texto à esquerda).
-            fimTab > scrollAbas.value + larguraViewport -> {
-                val bruto = fimTab - larguraViewport
-                (posicoesX.values.filter { it >= bruto }.minOrNull() ?: bruto)
-                    .roundToInt().coerceIn(0, scrollAbas.maxValue)
-            }
-            else -> scrollAbas.value
-        }
+        // Ajustes 10 (3): a temporada alvo fica no centro da barra; nas pontas o coerceIn a encosta na borda.
+        val margemAbaPx = with(densidade) { 6.dp.toPx() } // padding do contêiner das abas
+        val destino = ((x + margemAbaPx + w / 2f) - larguraViewport / 2f).roundToInt().coerceIn(0, scrollAbas.maxValue)
         val primeiraVez = !posicionouInicial
         posicionouInicial = true
         if (destino != scrollAbas.value) {
@@ -1855,6 +1863,31 @@ private fun SeletorTemporadasDeslizante(
                 .fillMaxWidth()
                 .padding(horizontal = 32.dp)
                 .onSizeChanged { larguraViewport = it.width }
+                .testTag("temporadas:janela")
+                // Temporada cortada na borda some num degradê curto (sem buraco antes do chevron).
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    val fade = 40.dp.toPx().coerceAtMost(size.width / 2f)
+                    if (scrollAbas.value > 0) {
+                        drawRect(
+                            brush = Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, endX = fade),
+                            size = Size(fade, size.height),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                        )
+                    }
+                    if (scrollAbas.value < scrollAbas.maxValue) {
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                0f to Color.Black, 1f to Color.Transparent,
+                                startX = size.width - fade, endX = size.width,
+                            ),
+                            topLeft = Offset(size.width - fade, 0f),
+                            size = Size(fade, size.height),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                        )
+                    }
+                }
                 .horizontalScroll(scrollAbas),
         ) {
         Box(
@@ -1864,7 +1897,7 @@ private fun SeletorTemporadasDeslizante(
                 .drawBehind {
                     val h = size.height
                     // Fundo claro deslizante da aba ativa (selecionada).
-                    if (wAtiva > 0f && (cabe(temporadaAtiva) || temporadaFocada == temporadaAtiva)) {
+                    if (wAtiva > 0f) {
                         drawRoundRect(
                             color = Color.White.copy(alpha = 0.85f),
                             topLeft = Offset(xAtiva, 0f),
@@ -1907,8 +1940,6 @@ private fun SeletorTemporadasDeslizante(
                                 posicoesX[temporada] = coords.positionInParent().x
                                 larguras[temporada] = coords.size.width.toFloat()
                             }
-                            // A focada aparece mesmo enquanto a fileira ainda rola até ela.
-                            .graphicsLayer { alpha = if (temporadaFocada == temporada || cabe(temporada)) 1f else 0f }
                             .testTag("temporada:$rotulo")
                             .semantics { selected = estaAtiva }
                             .focusRequester(focosAbas.getValue(temporada))
@@ -1956,12 +1987,8 @@ private fun SeletorTemporadasDeslizante(
         }
         }
         // Setas nas margens quando há temporada fora da janela, sem contagem.
-        val haAntes by remember(temporadas) {
-            derivedStateOf { temporadas.firstOrNull()?.let { !cabe(it) } ?: false }
-        }
-        val haDepois by remember(temporadas) {
-            derivedStateOf { temporadas.lastOrNull()?.let { !cabe(it) } ?: false }
-        }
+        val haAntes by remember { derivedStateOf { scrollAbas.value > 0 } }
+        val haDepois by remember { derivedStateOf { scrollAbas.value < scrollAbas.maxValue } }
         val corSeta = Color.White.copy(alpha = 0.85f)
         if (haAntes) {
             IconeChevronDireita(
@@ -2027,7 +2054,7 @@ private fun CartaoEpisodioAppleTV(
 
     DisposableEffect(episodio.id) {
         registro.registrar(episodio.id, foco)
-        onDispose { registro.remover(episodio.id) }
+        onDispose { registro.remover(episodio.id, foco) }
     }
 
     val escalaState = animateFloatAsState(
@@ -2391,7 +2418,7 @@ private fun FileiraElenco(
                     var focado by remember { mutableStateOf(false) }
                     DisposableEffect(id) {
                         registro.registrar(id, foco)
-                        onDispose { registro.remover(id) }
+                        onDispose { registro.remover(id, foco) }
                     }
                     val escala by animateFloatAsState(
                         targetValue = if (focado) 1.08f else 1f,
