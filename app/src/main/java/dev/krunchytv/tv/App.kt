@@ -30,6 +30,7 @@ import dev.krunchytv.tv.ui.AutenticacaoRepositorio
 import dev.krunchytv.tv.ui.CacheTelas
 import dev.krunchytv.tv.ui.CurvaMovimento
 import dev.krunchytv.tv.ui.LocalAbrirEscolherPerfil
+import dev.krunchytv.tv.ui.LocalConsultaVisto
 import dev.krunchytv.tv.ui.LocalAoMudarReduzirMovimento
 import dev.krunchytv.tv.ui.LocalPerfilAtual
 import dev.krunchytv.tv.ui.LocalReduzirMovimento
@@ -134,7 +135,7 @@ fun App(
         if (novaAba == aba) {
             sinalTopoPorAba[novaAba] = (sinalTopoPorAba[novaAba] ?: 0) + 1
         } else if (aba == Aba.Buscar || aba == Aba.Ajustes) {
-            // Ajustes 10 (5, 6): sair da aba Buscar ou Ajustes e voltar começa do zero (texto, resultados,
+            // Sair da aba Buscar ou Ajustes e voltar começa do zero (texto, resultados,
             // rolagem). Abrir um anime pela busca não passa por aqui, então Voltar mantém a busca.
             estadoTelas.removeState("aba:${aba.name}")
         }
@@ -171,6 +172,7 @@ fun App(
     }
 
     CompositionLocalProvider(
+        LocalConsultaVisto provides remember(repositorio) { { id: String -> repositorio.visto(id) } },
         LocalPerfilAtual provides perfilAtual,
         LocalAbrirEscolherPerfil provides abrirEscolhaPerfil,
         LocalSairDaConta provides sairDaConta,
@@ -352,6 +354,7 @@ private fun TelaDaAba(
         )
 
         Aba.Ajustes -> TelaAjustes(
+            repositorio = repositorio,
             abaAtiva = aba,
             ativa = ativa,
             sinalVoltarAoTopo = sinalVoltarAoTopo,

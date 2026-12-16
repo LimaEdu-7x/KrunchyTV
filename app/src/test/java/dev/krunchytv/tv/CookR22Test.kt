@@ -260,7 +260,7 @@ class CookR22Test {
         regra.onNodeWithTag("ajustes:secao:Sobre").assertIsFocused()
         pressionarAuto(Key.DirectionCenter)
         regra.onNodeWithTag("ajustes:sobre:github").assertIsFocused()
-        regra.onNodeWithText("Mantido por LimaEdu-7x").assertIsDisplayed()
+        regra.onNodeWithText("LimaEdu-7x").assertIsDisplayed()
         regra.onNodeWithTag("ajustes:sobre:aviso").assertTextContains("Projeto independente", substring = true)
         regra.onNodeWithTag("ajustes:sobre:licencas").assertIsDisplayed()
         capturarR22("ajustes_sobre")

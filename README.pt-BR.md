@@ -2,12 +2,12 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.pt-BR.svg">
-  <img alt="KrunchyTV v0.9.9. Um cliente da Crunchyroll para Google TV e Android TV." src="assets/banner-light.pt-BR.svg" width="100%">
+  <img alt="KrunchyTV v0.9.10. Um cliente da Crunchyroll para Google TV e Android TV." src="assets/banner-light.pt-BR.svg" width="100%">
 </picture>
 
 # <img src="assets/logo.svg" width="36" height="36" alt=""> KrunchyTV
 
-![Versão 0.9.9](assets/badge-version.svg) ![Licença Apache-2.0](assets/badge-license.svg) ![Projeto Brasileiro Open-Source](assets/badge-brasil.svg)
+![Versão 0.9.10](assets/badge-version.svg) ![Licença Apache-2.0](assets/badge-license.svg) ![Projeto Brasileiro Open-Source](assets/badge-brasil.svg)
 
 Um cliente da Crunchyroll para Google TV e Android TV: navegue pelo catálogo, gerencie perfis e assista aos episódios no player integrado. Sua sessão fica guardada no aparelho, cifrada. A interface está em português do Brasil por enquanto.
 
@@ -22,7 +22,7 @@ Um cliente da Crunchyroll para Google TV e Android TV: navegue pelo catálogo, g
 
 - **Início:** fileiras de recomendações e Continuar assistindo, além de gêneros e busca por animes, personagens e estúdios.
 - **Páginas de anime:** temporadas, episódios, rótulos de dublado ou legendado, elenco e títulos relacionados. Marque episódios ou temporadas como assistidos.
-- **Sua área:** Minha lista, Histórico e suas próprias listas.
+- **Sua área:** Minha lista, Histórico e suas próprias listas: crie, renomeie, ordene e apague, ou adicione um anime pela página dele.
 - **Perfis:** escolha, adicione e edite perfis da Crunchyroll (nome, avatar, fundo).
 - **Entrada:** e-mail e senha, ou QR code e código de ativação pelo celular.
 - **Player:** abas de legendas, áudio e qualidade, pular abertura e créditos (botão ou automático), próximo episódio com reprodução automática opcional e passo de avanço configurável.
@@ -89,7 +89,7 @@ No player:
 
 ## Privacidade
 
-Sua sessão da Crunchyroll fica no aparelho, cifrada com uma chave do Android Keystore. A senha nunca é guardada. O app fala com servidores da Crunchyroll e, só se você escolher o AniList como fonte de notas, com o AniList. Não há coleta de estatísticas de uso, anúncios nem relatório de falhas, e o app usa só permissões básicas: Internet, estado da rede e manter o aparelho ativo. Leia [PRIVACY.md](PRIVACY.md) (em inglês).
+Sua sessão da Crunchyroll fica no aparelho, cifrada com uma chave do Android Keystore. A senha nunca é guardada. O app fala com servidores da Crunchyroll. Ele só fala com o AniList se você escolher essa fonte de notas ou apertar o botão do AniList no Buscar. Não há coleta de estatísticas de uso, anúncios nem relatório de falhas, e o app usa só permissões básicas: Internet, estado da rede e manter o aparelho ativo. Leia [PRIVACY.md](PRIVACY.md) (em inglês).
 
 ## Limites conhecidos
 
@@ -98,7 +98,7 @@ Sua sessão da Crunchyroll fica no aparelho, cifrada com uma chave do Android Ke
 - A reprodução usa o Widevine padrão do aparelho. Não há contorno.
 - A nota do AniList é por série, tirada da primeira temporada. Não é por episódio.
 - Feito para controle remoto. Não há suporte a toque.
-- A versão 0.9.9 ainda é anterior à 1.0.
+- A versão 0.9.10 ainda é anterior à 1.0.
 
 ## Estrutura do código
 

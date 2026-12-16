@@ -27,6 +27,10 @@ enum class CodigoErro(val id: String, val mensagem: String) {
     RESPOSTA_INVALIDA("KTV-CR-05", "A Crunchyroll respondeu algo inesperado."),
     LOGIN_INVALIDO("KTV-CR-06", "E-mail ou senha incorretos."),
     CLIENTE("KTV-CR-07", "O app não conseguiu abrir o login por código. Tente e-mail e senha."),
+    ANILIST_LIMITE("KTV-NET-04", "O AniList pediu para esperar um pouco. Tente de novo daqui a pouco."),
+    ANILIST_INDISPONIVEL("KTV-NET-05", "Não deu para falar com o AniList. Verifique a internet e tente de novo."),
+    ANILIST_TEMPO("KTV-NET-06", "O AniList demorou demais para responder. Tente de novo."),
+    ANILIST_RESPOSTA("KTV-NET-07", "O AniList respondeu algo inesperado."),
     CODIGO_EXPIRADO("KTV-AUTH-002", "O código expirou. Gere um novo."),
 
     DADOS_LOCAIS("KTV-APP-01", "Os dados do app estão incompletos."),
@@ -34,6 +38,8 @@ enum class CodigoErro(val id: String, val mensagem: String) {
     ERRO_INTERNO("KTV-APP-03", "Algo deu errado."),
     PERFIL_ATIVO("KTV-APP-04", "Não dá para apagar o perfil em uso. Troque de perfil antes."),
     DISPOSITIVO_ATUAL("KTV-APP-05", "Não dá para desativar o aparelho em uso. Use outro aparelho ou saia dele antes."),
+    LIMITE_LISTAS("KTV-APP-07", "Você já tem ${LimitesListas.MAX_LISTAS} listas, o máximo da Crunchyroll. Apague uma para criar outra."),
+    LIMITE_SERIES_LISTA("KTV-APP-08", "Esta lista já tem ${LimitesListas.MAX_SERIES_POR_LISTA} séries, o máximo da Crunchyroll. Tire uma para adicionar outra."),
     PERFIL_TRAVADO("KTV-APP-06", "Versão de testes: só o perfil Teste pode ser editado."),
 }
 
@@ -57,9 +63,15 @@ inline fun <T> runCatchingSemCancelamento(bloco: () -> T): Result<T> =
         Result.failure(erro)
     }
 
-/** Aviso curto de falha ao mexer na Minha lista, com o código KTV. */
+/**
+ * Aviso curto de falha ao mexer nas listas, com o código KTV. Os limites de listas e de séries
+ * por lista dizem o que fazer, em vez do aviso genérico.
+ */
 fun avisoDeErro(erro: Throwable): String {
     val codigo = if (erro is ErroDados) erro.codigo.id else classificar(erro).id
+    if (erro is ErroDados && (erro.codigo == CodigoErro.LIMITE_LISTAS || erro.codigo == CodigoErro.LIMITE_SERIES_LISTA)) {
+        return "${erro.codigo.mensagem} ($codigo)"
+    }
     return "Não foi possível atualizar a Minha lista ($codigo)"
 }
 

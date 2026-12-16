@@ -402,7 +402,11 @@ class FonteStreamCrunchyroll(
     }
 
     override suspend fun salvarProgresso(episodioId: String, posicaoSeg: Int) {
-        sessao.accessToken()
+        // Troca de identidade de ANTES de esperar o token: se perfil ou conta trocou no meio (a renovação
+        // fica atrás da troca), o ponto deste episódio não pode ir para o perfil novo. A 1ª renovação do
+        // processo (conta nula -> id) não é troca: o progresso legítimo segue.
+        val trocas = sessao.trocasAgora()
+        sessao.accessTokenDaTroca(trocas)
         val conta = sessao.contaId ?: throw ErroDados(CodigoErro.SESSAO)
         val chave = sessao.chaveDoProgresso(episodioId)
         if (chave in sessao.progressoNaoLido) {
@@ -411,6 +415,7 @@ class FonteStreamCrunchyroll(
             if (salvo > posicaoSeg) return
             sessao.progressoNaoLido.remove(chave)
         }
+        if (sessao.trocasAgora() != trocas) throw ErroDados(CodigoErro.SESSAO) // a leitura acima pode ter atravessado a troca
         cliente.post(
             "$baseApi/content/v2/$conta/playheads",
             JSONObject()

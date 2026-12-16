@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,7 +66,7 @@ fun TelaMinhaArea(
     var tentativa by remember { mutableIntStateOf(0) }
     var avisoToast by remember { mutableStateOf<String?>(null) }
     var avisoSeq by remember { mutableIntStateOf(0) }
-    var painelListas by remember { mutableStateOf(false) }
+    var painelListas by rememberSaveable { mutableStateOf(false) }
     var confirmarLimparHistorico by remember { mutableStateOf(false) }
     // Sinal para o TelaComFileiras restaurar o foco ao botão que abriu um painel/diálogo.
     var sinalFoco by remember { mutableIntStateOf(0) }
@@ -115,19 +116,18 @@ fun TelaMinhaArea(
             // para compor o conteúdo inicial. Caso contrário, carrega sob demanda ao rolar na vertical.
             if (continuar.isEmpty() || minhaLista.isEmpty()) {
                 val pagina1 = runCatching { repositorio.historico(1) }
-                    .onFailure { if (it is CancellationException) throw it }
+                    .onFailure { if (it.cancelamentoDeVerdade()) throw it }
                     .getOrDefault(emptyList())
                 aplicarPaginaHistorico(1, pagina1)
                 crunchylistas = runCatching { repositorio.crunchylistas() }
-                    .onFailure { if (it is CancellationException) throw it }
+                    .onFailure { if (it.cancelamentoDeVerdade()) throw it }
                     .getOrDefault(emptyList())
                 extrasCarregados = true
             } else {
                 crunchylistas = emptyList()
             }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            if (e.cancelamentoDeVerdade()) throw e
             android.util.Log.e("KrunchyTV", "Falha ao carregar sua área", e)
             erro = "Não foi possível carregar sua área."
         }
@@ -153,12 +153,12 @@ fun TelaMinhaArea(
             try {
                 if (paginaHistorico == 0 && !historicoEsgotado) {
                     val pagina1 = runCatching { repositorio.historico(1) }
-                        .onFailure { if (it is CancellationException) throw it }
+                        .onFailure { if (it.cancelamentoDeVerdade()) throw it }
                         .getOrDefault(emptyList())
                     aplicarPaginaHistorico(1, pagina1)
                 }
                 crunchylistas = runCatching { repositorio.crunchylistas() }
-                    .onFailure { if (it is CancellationException) throw it }
+                    .onFailure { if (it.cancelamentoDeVerdade()) throw it }
                     .getOrDefault(emptyList())
                 extrasCarregados = true
             } catch (e: CancellationException) {
@@ -176,7 +176,7 @@ fun TelaMinhaArea(
         escopo.launch {
             try {
                 val itens = runCatching { repositorio.historico(proxima) }
-                    .onFailure { if (it is CancellationException) throw it }
+                    .onFailure { if (it.cancelamentoDeVerdade()) throw it }
                     .getOrDefault(emptyList())
                 aplicarPaginaHistorico(proxima, itens)
             } catch (e: CancellationException) {
@@ -253,9 +253,8 @@ fun TelaMinhaArea(
                 continuar = repositorio.continuar().toList()
                 avisoToast = "Marcado como assistido"
                 avisoSeq++
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                if (e.cancelamentoDeVerdade()) throw e
                 avisoToast = avisoDeErro(e)
                 avisoSeq++
             }
@@ -270,15 +269,27 @@ fun TelaMinhaArea(
         conteudoFocavel = !painelListas && !confirmarLimparHistorico,
     )
 
-    if (painelListas) {
-        PainelMinhasListas(
+    val reduzir = LocalReduzirMovimento.current
+    // Painel das listas entra com fade + deslize curtos (interrompível, curva do app).
+    androidx.compose.animation.AnimatedVisibility(
+        visible = painelListas,
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(if (reduzir) 0 else 200, easing = CurvaMovimento)) +
+            androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(if (reduzir) 0 else 200, easing = CurvaMovimento)) { it / 12 },
+        // Sem animação de saída: o foco volta ao botão que abriu o painel no mesmo quadro em que ele some.
+        exit = androidx.compose.animation.ExitTransition.None,
+    ) {
+        TelaMinhasListas(
             repositorio = repositorio,
-            animeId = null,
             aoFechar = {
                 painelListas = false
                 sinalFoco++
             },
             aoAbrirAnime = aoAbrirAnime,
+            aoIrParaInicio = {
+                painelListas = false
+                aoEscolherAba(Aba.Inicio)
+            },
+            aoAlterou = { tentativa++ },
         )
     }
     if (confirmarLimparHistorico) {
@@ -294,9 +305,8 @@ fun TelaMinhaArea(
                     try {
                         repositorio.limparHistorico()
                         tentativa++
-                    } catch (e: CancellationException) {
-                        throw e
                     } catch (e: Exception) {
+                        if (e.cancelamentoDeVerdade()) throw e
                         avisoToast = avisoDeErro(e)
                         avisoSeq++
                     }

@@ -1,5 +1,6 @@
 package dev.krunchytv.tv.ui
 
+import dev.krunchytv.tv.dados.Repositorio
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
@@ -106,7 +107,7 @@ enum class SecaoAjustes(val titulo: String, val descricao: String, val glifo: In
     Avaliacoes(
         titulo = "Avaliações",
         glifo = R.drawable.ic_ajustes_star,
-        descricao = "Defina a fonte principal de notas nos episódios e chaves opcionais de API.",
+        descricao = "Escolha a fonte da nota mostrada nos cartões de episódio.",
     ),
     Aparencia(
         titulo = "Aparência",
@@ -179,14 +180,19 @@ fun TelaAjustes(
     aoEscolherAba: (Aba) -> Unit,
     sinalVoltarAoTopo: Int = 0,
     secaoInicial: SecaoAjustes? = null,
+    repositorio: Repositorio? = null,
 ) {
     val contexto = LocalContext.current
     val perfilAtual = LocalPerfilAtual.current
+    // E-mail da conta já mascarado pela camada de dados; null (sem dado ou sem repositório) não mostra nada.
+    var emailMascarado by remember(repositorio) { mutableStateOf<String?>(null) }
+    LaunchedEffect(repositorio, perfilAtual.id) {
+        emailMascarado = repositorio?.let { runCatching { it.emailMascarado() }.getOrNull() }
+    }
     val aoAbrirPerfil = LocalAbrirEscolherPerfil.current
     val aoSairDaConta = LocalSairDaConta.current
     val reduzirMovimento = LocalReduzirMovimento.current
     val aoMudarReduzirMovimento = LocalAoMudarReduzirMovimento.current
-    val armazenamentoChaves = LocalArmazenamentoChavesAvaliacao.current
 
     // Estado de preferências persistidas.
     var qualidadePadrao by remember { mutableStateOf(PreferenciasApp.lerQualidadePadrao(contexto)) }
@@ -469,6 +475,7 @@ fun TelaAjustes(
                         when (secao) {
                             SecaoAjustes.PerfilEConta -> SubtelaPerfilEConta(
                                 perfilAtual = perfilAtual,
+                                emailMascarado = emailMascarado,
                                 focoBotaoSair = focoBotaoSair,
                                 aoFocarElemento = {
                                     pilulaFocada = false
@@ -563,7 +570,6 @@ fun TelaAjustes(
 
                             SecaoAjustes.Avaliacoes -> SubtelaAvaliacoes(
                                 fontePadrao = fonteAvaliacao,
-                                armazenamentoChaves = armazenamentoChaves,
                                 aoFocarElemento = {
                                     pilulaFocada = false
                                     ultimoFocoConteudo = it
@@ -715,11 +721,14 @@ private fun PaginaAjustes(
                     }
                 }
             }
-            Column(
+            val rolagemAjustes = rememberScrollState()
+            ComMargemDeRolagem(36.dp, 36.dp) { Column(
                 Modifier
                     .width(larguraLista + FolgaFocoAjustes * 2)
                     .fillMaxHeight()
-                    .verticalScroll(rememberScrollState()),
+                    .testTag("ajustes:rolagem")
+                    .esmaecerBordasVerticais({ rolagemAjustes.value > 0 }, { rolagemAjustes.value < rolagemAjustes.maxValue })
+                    .verticalScroll(rolagemAjustes),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 // Folga dentro da rolagem: a escala do foco (1,03) passa da borda da linha e seria cortada.
@@ -732,7 +741,7 @@ private fun PaginaAjustes(
                     conteudo()
                 }
                 Spacer(Modifier.height(FolgaFocoAjustes))
-            }
+            } }
         }
     }
 }
@@ -995,6 +1004,7 @@ private fun <T> passo(lista: List<T>, atual: T, aoMudar: (T) -> Unit): (Int) -> 
 @Composable
 private fun SubtelaPerfilEConta(
     perfilAtual: PerfilUsuario,
+    emailMascarado: String?,
     focoBotaoSair: FocusRequester,
     aoFocarElemento: (FocusRequester) -> Unit,
     aoSubirParaPilula: () -> Unit,
@@ -1099,11 +1109,14 @@ private fun SubtelaPerfilEConta(
             aoEsquerda = aoVoltar,
             aoConfirmar = {},
         ) { focado ->
-            Texto(
-                texto = "e•••@krunchytv.dev",
-                estilo = Textos.metaDestaque.copy(fontSize = 14.sp),
-                cor = if (focado) Cores.focoTexto.copy(alpha = 0.78f) else Cores.texto60,
-            )
+            if (emailMascarado != null) {
+                Texto(
+                    texto = emailMascarado,
+                    estilo = Textos.metaDestaque.copy(fontSize = 14.sp),
+                    cor = if (focado) Cores.focoTexto.copy(alpha = 0.78f) else Cores.texto60,
+                    modifier = Modifier.testTag("ajustes:perfil:conta:email"),
+                )
+            }
         }
 
         Spacer(Modifier.height(6.dp))
@@ -1255,7 +1268,7 @@ private fun SubtelaAudioELegendas(
 ) {
     val contexto = LocalContext.current
     val focos = remember { List(4) { FocusRequester() } }
-    // Ajustes 10 (7): idioma padrão numa lista que abre com OK (0 = áudio, 1 = legenda); null = fechada.
+    // Idioma padrão numa lista que abre com OK (0 = áudio, 1 = legenda); null = fechada.
     var listaAberta by remember { mutableStateOf<Int?>(null) }
     var ultimaLista by remember { mutableIntStateOf(0) }
     val escopo = rememberCoroutineScope()
@@ -1564,36 +1577,22 @@ private fun PreviaLegenda(config: EstiloLegendaConfig, modifier: Modifier) {
     }
 }
 
-// 4. Avaliações (conteúdo preservado do R20/R21 com padrão AniList + chaves AniDB/Trakt)
+// 4. Avaliações: só a fonte exibida nos cartões (os campos de chave AniDB/Trakt não faziam nada e saíram)
 @Composable
 private fun SubtelaAvaliacoes(
     fontePadrao: String,
-    armazenamentoChaves: ArmazenamentoChavesAvaliacao,
     aoFocarElemento: (FocusRequester) -> Unit,
     aoSubirParaPilula: () -> Unit,
     aoVoltar: () -> Unit,
     aoEscolherFonte: (String) -> Unit,
     aoMostrarAviso: (String) -> Unit,
 ) {
-    var rascunhoAnidb by remember { mutableStateOf("") }
-    var rascunhoTrakt by remember { mutableStateOf("") }
-    var versaoChaves by remember { mutableIntStateOf(0) }
-    var ultimoIndiceFonte by remember { mutableIntStateOf(0) }
 
     val focosFontes = remember { PreferenciasAvaliacao.fontesDisponiveis.map { FocusRequester() } }
-    val focoCampoAnidb = remember { FocusRequester() }
-    val focoSalvarAnidb = remember { FocusRequester() }
-    val focoRemoverAnidb = remember { FocusRequester() }
-    val focoCampoTrakt = remember { FocusRequester() }
-    val focoSalvarTrakt = remember { FocusRequester() }
-    val focoRemoverTrakt = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
         tentarFocarRepetindo(6) { focosFontes.first().tentarFocar() }
     }
-
-    val anidbMascarada = remember(versaoChaves) { armazenamentoChaves.chaveMascarada("anidb") }
-    val traktMascarada = remember(versaoChaves) { armazenamentoChaves.chaveMascarada("trakt") }
 
     Column(
         Modifier.fillMaxWidth(),
@@ -1649,10 +1648,7 @@ private fun SubtelaAvaliacoes(
                                             aoVoltar()
                                             true
                                         }
-                                        Key.DirectionRight -> {
-                                            focoCampoAnidb.tentarFocar()
-                                            true
-                                        }
+                                        Key.DirectionRight -> true
                                         else -> false
                                     }
                                 } else false
@@ -1661,7 +1657,6 @@ private fun SubtelaAvaliacoes(
                             .onFocusChanged {
                                 focado = it.isFocused
                                 if (it.isFocused) {
-                                    ultimoIndiceFonte = idx
                                     aoFocarElemento(focosFontes[idx])
                                 }
                             }
@@ -1691,79 +1686,6 @@ private fun SubtelaAvaliacoes(
             }
         }
 
-        Column(
-            Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Texto(
-                texto = "Chaves de API (opcionais)",
-                estilo = Textos.tituloFileira.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                cor = Cores.texto,
-            )
-            Texto(
-                texto = "Usadas apenas para buscar notas extras. As chaves ficam mascaradas e são salvas de forma cifrada.",
-                estilo = Textos.metaDestaque.copy(fontSize = 14.sp),
-                cor = Cores.texto72,
-            )
-
-            CartaoChaveApi(
-                provedor = "AniDB",
-                tagPrefixo = "ajustes:chave:anidb",
-                valorRascunho = rascunhoAnidb,
-                aoMudarRascunho = { rascunhoAnidb = it },
-                mascaradaSalva = anidbMascarada,
-                focoCampo = focoCampoAnidb,
-                focoSalvar = focoSalvarAnidb,
-                focoRemover = focoRemoverAnidb,
-                aoEsquerda = { focosFontes[ultimoIndiceFonte.coerceIn(0, focosFontes.lastIndex)].tentarFocar() },
-                aoSubir = aoSubirParaPilula,
-                aoDescer = { focoCampoTrakt.tentarFocar() },
-                aoFocarElemento = aoFocarElemento,
-                aoSalvar = {
-                    if (rascunhoAnidb.isNotBlank()) {
-                        armazenamentoChaves.salvarChave("anidb", rascunhoAnidb)
-                        rascunhoAnidb = ""
-                        versaoChaves++
-                        aoMostrarAviso("Chave do AniDB salva")
-                    }
-                },
-                aoRemover = {
-                    armazenamentoChaves.removerChave("anidb")
-                    rascunhoAnidb = ""
-                    versaoChaves++
-                    aoMostrarAviso("Chave do AniDB removida")
-                },
-            )
-
-            CartaoChaveApi(
-                provedor = "Trakt",
-                tagPrefixo = "ajustes:chave:trakt",
-                valorRascunho = rascunhoTrakt,
-                aoMudarRascunho = { rascunhoTrakt = it },
-                mascaradaSalva = traktMascarada,
-                focoCampo = focoCampoTrakt,
-                focoSalvar = focoSalvarTrakt,
-                focoRemover = focoRemoverTrakt,
-                aoEsquerda = { focosFontes[ultimoIndiceFonte.coerceIn(0, focosFontes.lastIndex)].tentarFocar() },
-                aoSubir = { focoCampoAnidb.tentarFocar() },
-                aoDescer = {},
-                aoFocarElemento = aoFocarElemento,
-                aoSalvar = {
-                    if (rascunhoTrakt.isNotBlank()) {
-                        armazenamentoChaves.salvarChave("trakt", rascunhoTrakt)
-                        rascunhoTrakt = ""
-                        versaoChaves++
-                        aoMostrarAviso("Chave do Trakt salva")
-                    }
-                },
-                aoRemover = {
-                    armazenamentoChaves.removerChave("trakt")
-                    rascunhoTrakt = ""
-                    versaoChaves++
-                    aoMostrarAviso("Chave do Trakt removida")
-                },
-            )
-        }
     }
 }
 
@@ -1822,9 +1744,10 @@ private fun SubtelaSobre(
     }
 
     val forma = RoundedCornerShape(14.dp)
+    // Três grupos com respiro entre si: o aplicativo, o aviso e as licenças.
     Column(
         Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(26.dp),
     ) {
         Column(
             Modifier
@@ -1853,35 +1776,40 @@ private fun SubtelaSobre(
                     shape = forma,
                 )
                 .focusable()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = 26.dp, vertical = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            Texto(
+                texto = "KrunchyTV",
+                estilo = Textos.tituloFileira.copy(fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
+                cor = Cores.texto,
+            )
+            Texto(
+                texto = "Versão ${BuildConfig.VERSION_NAME}",
+                estilo = Textos.metaDestaque.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                cor = Cores.texto72,
+                modifier = Modifier.testTag("ajustes:sobre:versao"),
+            )
+            Spacer(Modifier.height(16.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Cores.bordaVidro))
+            Spacer(Modifier.height(16.dp))
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Texto(
-                    texto = "KrunchyTV",
-                    estilo = Textos.tituloFileira.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                    cor = Cores.texto,
-                )
-                Texto(
-                    texto = "Versão ${BuildConfig.VERSION_NAME}",
-                    estilo = Textos.metaDestaque.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-                    cor = Cores.texto72,
-                )
-            }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Texto(
-                    texto = "Mantido por LimaEdu-7x",
-                    estilo = Textos.botao.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
-                    cor = Cores.texto,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Texto(
+                        texto = "Mantido por",
+                        estilo = Textos.metaDestaque.copy(fontSize = 13.sp),
+                        cor = Cores.texto60,
+                    )
+                    Texto(
+                        texto = "LimaEdu-7x",
+                        estilo = Textos.botao.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                        cor = Cores.texto,
+                    )
+                }
                 BotaoGitHubMantenedor(
                     foco = focoGithub,
                     tag = "ajustes:sobre:github",
@@ -1892,11 +1820,31 @@ private fun SubtelaSobre(
                     aoClicar = aoAbrirGithub,
                 )
             }
+        }
+
+        // Aviso: só texto, fora da ordem de foco.
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp)
+                .testTag("ajustes:sobre:aviso:grupo"),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Texto(
-                texto = "KrunchyTV v${BuildConfig.VERSION_NAME} · Projeto independente, sem vínculo com a Crunchyroll. Crunchyroll é marca de seus respectivos donos.",
-                estilo = Textos.metaDestaque.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                texto = "Sobre o projeto",
+                estilo = Textos.tituloFileira.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+                cor = Cores.texto,
+            )
+            Texto(
+                texto = "Projeto independente, sem vínculo com a Crunchyroll.",
+                estilo = Textos.metaDestaque.copy(fontSize = 15.sp, lineHeight = 22.sp),
                 cor = Cores.texto72,
                 modifier = Modifier.testTag("ajustes:sobre:aviso"),
+            )
+            Texto(
+                texto = "Crunchyroll é marca de seus respectivos donos.",
+                estilo = Textos.metaDestaque.copy(fontSize = 15.sp, lineHeight = 22.sp),
+                cor = Cores.texto60,
             )
         }
 
@@ -1927,20 +1875,26 @@ private fun SubtelaSobre(
                     shape = forma,
                 )
                 .focusable()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+                .padding(horizontal = 26.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Texto(
                 texto = "Licenças de código aberto",
-                estilo = Textos.tituloFileira.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                estilo = Textos.tituloFileira.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
                 cor = Cores.texto,
             )
+            Texto(
+                texto = "Bibliotecas, fontes e ícones usados no app",
+                estilo = Textos.metaDestaque.copy(fontSize = 13.sp),
+                cor = Cores.texto60,
+            )
+            Spacer(Modifier.height(2.dp))
             val licencas = listOf(
                 "Jetpack Compose & AndroidX TV Material" to "Apache License 2.0",
                 "Coil 3 (carregamento de imagens)" to "Apache License 2.0",
                 "ZXing Core (geração de QR code)" to "Apache License 2.0",
                 "Kotlin & Kotlinx Coroutines" to "Apache License 2.0",
-                "Fonte Inter (Rasmus Andersson)" to "SIL Open Font License 1.1",
+                "Fonte Open Runde (lauridskern, derivada da Inter)" to "SIL Open Font License 1.1",
                 "Ícones Material Symbols (Google)" to "Apache License 2.0",
             )
             licencas.forEach { (nome, licenca) ->
@@ -1960,163 +1914,6 @@ private fun SubtelaSobre(
                         cor = Cores.texto60,
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CartaoChaveApi(
-    provedor: String,
-    tagPrefixo: String,
-    valorRascunho: String,
-    aoMudarRascunho: (String) -> Unit,
-    mascaradaSalva: String?,
-    focoCampo: FocusRequester,
-    focoSalvar: FocusRequester,
-    focoRemover: FocusRequester,
-    aoEsquerda: () -> Unit,
-    aoSubir: () -> Unit,
-    aoDescer: () -> Unit,
-    aoFocarElemento: (FocusRequester) -> Unit = {},
-    aoSalvar: () -> Unit,
-    aoRemover: () -> Unit,
-) {
-    val forma = RoundedCornerShape(14.dp)
-    var campoFocado by remember { mutableStateOf(false) }
-    // O campo do BasicTextField sÃ³ pede o cursor; o cartÃ£o inteiro (campo e botÃµes) Ã© que precisa entrar na tela.
-    val trazerCartao = remember { BringIntoViewRequester() }
-    val escopo = rememberCoroutineScope()
-    val focarElemento: (FocusRequester) -> Unit = { foco ->
-        aoFocarElemento(foco)
-        escopo.launch { trazerCartao.bringIntoView() }
-    }
-
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .bringIntoViewRequester(trazerCartao)
-            .clip(forma)
-            .background(Color(0xFF1A1B20))
-            .border(1.dp, Cores.bordaVidro, forma)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Texto(
-                texto = "Chave do $provedor",
-                estilo = Textos.botao.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-                cor = Cores.texto,
-            )
-            Texto(
-                texto = if (mascaradaSalva != null) "Salva ($mascaradaSalva)" else "Não configurada",
-                estilo = Textos.metaDestaque.copy(fontSize = 14.sp),
-                cor = if (mascaradaSalva != null) Color(0xFF8CE99A) else Cores.texto60,
-                modifier = Modifier.testTag("$tagPrefixo:status"),
-            )
-        }
-
-        val formaCampo = RoundedCornerShape(8.dp)
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(34.dp)
-                .clip(formaCampo)
-                .background(if (campoFocado) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.06f))
-                .border(
-                    width = if (campoFocado) 1.5.dp else 1.dp,
-                    color = if (campoFocado) Cores.focoFundo else Cores.bordaVidro,
-                    shape = formaCampo,
-                )
-                .onPreviewKeyEvent { evento ->
-                    if (evento.type == KeyEventType.KeyDown) {
-                        when (evento.key) {
-                            Key.DirectionUp -> { aoSubir(); true }
-                            Key.DirectionDown -> { focoSalvar.tentarFocar(); true }
-                            Key.DirectionLeft -> { aoEsquerda(); true }
-                            else -> false
-                        }
-                    } else false
-                }
-                .padding(horizontal = 10.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            if (valorRascunho.isEmpty()) {
-                Texto(
-                    texto = mascaradaSalva ?: "Colar chave do $provedor (opcional)",
-                    estilo = Textos.metaDestaque.copy(fontSize = 14.sp),
-                    cor = Cores.texto60,
-                )
-            }
-            BasicTextField(
-                value = valorRascunho,
-                onValueChange = aoMudarRascunho,
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                textStyle = Textos.botao.copy(fontSize = 14.sp, color = Cores.texto),
-                cursorBrush = SolidColor(Cores.focoFundo),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("$tagPrefixo:campo")
-                    .focusRequester(focoCampo)
-                    .onFocusChanged {
-                        campoFocado = it.isFocused
-                        if (it.isFocused) focarElemento(focoCampo)
-                    },
-            )
-        }
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BotaoTV(
-                texto = "Salvar chave",
-                aoClicar = aoSalvar,
-                foco = focoSalvar,
-                testTag = "$tagPrefixo:salvar",
-                larguraMinima = 130.dp,
-                altura = 30.dp,
-                aoFocar = { focarElemento(focoSalvar) },
-                modifier = Modifier.onPreviewKeyEvent { evento ->
-                    if (evento.type == KeyEventType.KeyDown) {
-                        when (evento.key) {
-                            Key.DirectionUp -> { focoCampo.tentarFocar(); true }
-                            Key.DirectionDown -> { aoDescer(); true }
-                            Key.DirectionLeft -> { aoEsquerda(); true }
-                            Key.DirectionRight -> {
-                                if (mascaradaSalva != null) focoRemover.tentarFocar()
-                                true
-                            }
-                            else -> false
-                        }
-                    } else false
-                },
-            )
-            if (mascaradaSalva != null) {
-                BotaoTV(
-                    texto = "Remover chave",
-                    aoClicar = aoRemover,
-                    foco = focoRemover,
-                    testTag = "$tagPrefixo:remover",
-                    larguraMinima = 136.dp,
-                    altura = 30.dp,
-                    aoFocar = { focarElemento(focoRemover) },
-                    modifier = Modifier.onPreviewKeyEvent { evento ->
-                        if (evento.type == KeyEventType.KeyDown) {
-                            when (evento.key) {
-                                Key.DirectionUp -> { focoCampo.tentarFocar(); true }
-                                Key.DirectionDown -> { aoDescer(); true }
-                                Key.DirectionLeft -> { focoSalvar.tentarFocar(); true }
-                                else -> false
-                            }
-                        } else false
-                    },
-                )
             }
         }
     }

@@ -283,9 +283,8 @@ fun TelaLogin(
         fundoDesfocado = try {
             val res = carregador.execute(pedidoArteDesfocada(contexto, urlFundoBlur, larguraTelaPx, alturaTelaPx))
             (res as? SuccessResult)?.image?.toBitmap()?.asImageBitmap()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            if (e.cancelamentoDeVerdade()) throw e
             null
         }
     }
@@ -868,7 +867,7 @@ private fun TelaLoginCodigo(
                                         estilo = Textos.tituloDestaque.copy(
                                             fontSize = 26.sp,
                                             lineHeight = 30.sp,
-                                            fontWeight = FontWeight.ExtraBold,
+                                            fontWeight = FontWeight.Bold,
                                         ),
                                         cor = if (expirado) Cores.texto40 else Cores.texto,
                                     )

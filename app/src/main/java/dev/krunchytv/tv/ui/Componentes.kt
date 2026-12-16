@@ -56,17 +56,26 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -141,7 +150,13 @@ fun Texto(
     maxLinhas: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Clip,
     aoMedir: ((androidx.compose.ui.text.TextLayoutResult) -> Unit)? = null,
+    numerosFixos: Boolean = false,
 ) {
+    // Texto que muda na tela (tempo, contagem): cada dígito numa célula de largura fixa, para não tremer.
+    if (numerosFixos && texto.any { it.isDigit() }) {
+        TextoNumerico(texto, estilo, cor, modifier)
+        return
+    }
     Text(
         text = texto,
         modifier = modifier,
@@ -153,6 +168,49 @@ fun Texto(
     )
 }
 
+/** Cancelamento de verdade (a tela saiu): relança. O tempo esgotado (withTimeout) também é CancellationException, mas é erro. */
+internal fun Throwable.cancelamentoDeVerdade(): Boolean =
+    this is kotlinx.coroutines.CancellationException && this !is kotlinx.coroutines.TimeoutCancellationException
+
+/** Estado do aro do esqueleto: o contêiner (foco) o liga; o primeiro bloco o desenha. */
+class AroCarregando { var visivel by mutableStateOf(false) }
+
+@Composable
+fun rememberAroCarregando() = remember { AroCarregando() }
+
+/**
+ * Alvo de foco do esqueleto de carregamento (quem não tinha botão fica com o foco aqui, não na pílula de trás).
+ * Depois de 500 ms focado e ainda carregando, [aro] liga e o primeiro bloco ([aroNoPrimeiroBloco]) mostra onde
+ * está o foco; em carga rápida não pisca.
+ */
+fun Modifier.alvoDeFocoCarregando(foco: FocusRequester, aro: AroCarregando): Modifier = composed {
+    var focado by remember { mutableStateOf(false) }
+    LaunchedEffect(focado) {
+        aro.visivel = false
+        if (focado) { delay(500); aro.visivel = true }
+    }
+    DisposableEffect(Unit) { onDispose { aro.visivel = false } }
+    this.focusRequester(foco)
+        .onFocusChanged { focado = it.isFocused }
+        .focusable()
+        .semantics { if (aro.visivel) stateDescription = "Carregando, foco em destaque" }
+}
+
+/** Aro discreto sobre o primeiro bloco do esqueleto, com o mesmo [raio] dele (onde o primeiro item vai surgir). */
+fun Modifier.aroNoPrimeiroBloco(aro: AroCarregando, raio: Dp): Modifier = drawWithContent {
+    drawContent()
+    if (aro.visivel) {
+        val tra = 2.dp.toPx()
+        drawRoundRect(
+            Color.White.copy(alpha = 0.40f),
+            topLeft = Offset(tra / 2, tra / 2),
+            size = Size(size.width - tra, size.height - tra),
+            cornerRadius = CornerRadius((raio.toPx() - tra / 2).coerceAtLeast(0f)),
+            style = Stroke(tra),
+        )
+    }
+}
+
 /**
  * R11-2: Esqueleto de carregamento com fundo branco 6% e brilho linear passando da esquerda
  * para a direita em 1,2 s, repetindo. Reaproveitado em todas as telas no lugar dos cartões.
@@ -162,8 +220,10 @@ fun BlocoEsqueleto(
     modifier: Modifier = Modifier,
     raio: Dp = Formas.cartao,
 ) {
+    // Reduzir movimento: o brilho fica fora do bloco (esqueleto parado).
+    val reduzirMovimento = LocalReduzirMovimento.current
     val transicao = rememberInfiniteTransition(label = "shimmerEsqueleto")
-    val fase by transicao.animateFloat(
+    val faseAnimada by transicao.animateFloat(
         initialValue = -0.6f,
         targetValue = 1.6f,
         animationSpec = infiniteRepeatable(
@@ -172,6 +232,7 @@ fun BlocoEsqueleto(
         ),
         label = "faseShimmer",
     )
+    val fase = if (reduzirMovimento) -1f else faseAnimada
     val forma = RoundedCornerShape(raio)
     Box(
         modifier
@@ -350,7 +411,7 @@ fun BotaoCircularTV(
     var focado by remember { mutableStateOf(false) }
     val escala by animateFloatAsState(
         targetValue = if (focado) 1.04f else 1f,
-        animationSpec = tween(180, easing = CurvaMovimento),
+        animationSpec = tweenMov(180),
         label = "escalaCircular",
     )
     Box(
@@ -624,52 +685,6 @@ fun IconeConfirmado(cor: Color, modifier: Modifier = Modifier) {
 }
 
 /**
- * Ajustes 3: ícone de FAVORITO no mesmo estilo do ícone de Minha área.
- * Coração em contorno que preenche quando o anime está na Minha lista.
- */
-@Composable
-fun IconeFavoritoAnimado(
-    naLista: Boolean,
-    cor: Color,
-    modifier: Modifier = Modifier,
-) {
-    val transicao = updateTransition(targetState = naLista, label = "favorito")
-    val progresso by transicao.animateFloat(
-        transitionSpec = { tween(250, easing = CurvaMovimento) },
-        label = "progressoFavorito",
-    ) { confirmado -> if (confirmado) 1f else 0f }
-
-    Canvas(
-        modifier
-            .size(18.dp)
-            .testTag(if (naLista) "icone:favorito:ativo" else "icone:favorito:vazio"),
-    ) {
-        val w = size.width
-        val h = size.height
-        val caminho = Path().apply {
-            moveTo(w * 0.5f, h * 0.88f)
-            cubicTo(w * 0.10f, h * 0.60f, w * 0.03f, h * 0.32f, w * 0.21f, h * 0.18f)
-            cubicTo(w * 0.36f, h * 0.07f, w * 0.50f, h * 0.17f, w * 0.50f, h * 0.30f)
-            cubicTo(w * 0.50f, h * 0.17f, w * 0.64f, h * 0.07f, w * 0.79f, h * 0.18f)
-            cubicTo(w * 0.97f, h * 0.32f, w * 0.90f, h * 0.60f, w * 0.5f, h * 0.88f)
-            close()
-        }
-        val escala = 0.9f + 0.1f * progresso
-        scale(escala, pivot = center) {
-            drawPath(
-                caminho,
-                cor,
-                alpha = 0.92f,
-                style = Stroke(w * 0.085f, join = StrokeJoin.Round),
-            )
-            if (progresso > 0.01f) {
-                drawPath(caminho, cor, alpha = progresso)
-            }
-        }
-    }
-}
-
-/**
  * R21 A6 (pick-ui-library: motion -> updateTransition): morph suave de "+" para "✓"
  * com rotação + crossfade em 250 ms ao adicionar à Minha lista, e o inverso ao remover.
  */
@@ -679,9 +694,10 @@ fun IconeMinhaListaAnimado(
     cor: Color,
     modifier: Modifier = Modifier,
 ) {
+    val reduzirMov = LocalReduzirMovimento.current
     val transicao = updateTransition(targetState = naLista, label = "morphMinhaLista")
     val progresso by transicao.animateFloat(
-        transitionSpec = { tween(250, easing = CurvaMovimento) },
+        transitionSpec = { tweenMov(250, reduzirMov) },
         label = "progressoMorphLista",
     ) { confirmado -> if (confirmado) 1f else 0f }
 
@@ -731,10 +747,10 @@ fun AvisoToastTV(
     val forma = RoundedCornerShape(999.dp)
     AnimatedVisibility(
         visible = !mensagem.isNullOrBlank(),
-        enter = fadeIn(tween(220, easing = CurvaMovimento)) +
-            slideInVertically(tween(220, easing = CurvaMovimento)) { it / 2 },
-        exit = fadeOut(tween(180, easing = CurvaMovimento)) +
-            slideOutVertically(tween(180, easing = CurvaMovimento)) { it / 2 },
+        enter = fadeIn(tweenMov(220)) +
+            slideInVertically(tweenMov(220)) { it / 2 },
+        exit = fadeOut(tweenMov(180)) +
+            slideOutVertically(tweenMov(180)) { it / 2 },
         modifier = modifier,
     ) {
         val textoAtual = mensagem.orEmpty()
@@ -749,11 +765,12 @@ fun AvisoToastTV(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             IconeConfirmado(Cores.texto, Modifier.size(14.dp))
+            val reduzirMov = LocalReduzirMovimento.current
             AnimatedContent(
                 targetState = textoAtual,
                 transitionSpec = {
-                    fadeIn(tween(180, easing = CurvaMovimento)) togetherWith
-                        fadeOut(tween(140, easing = CurvaMovimento))
+                    fadeIn(tweenMov(180, reduzirMov)) togetherWith
+                        fadeOut(tweenMov(140, reduzirMov))
                 },
                 label = "textoAvisoToast",
             ) { txt ->
@@ -828,8 +845,9 @@ fun PopupOpcoesVidro(
     tagPopup: String = "popup:opcoes",
 ) {
     val progresso = remember { Animatable(0f) }
+    val reduzirMov = LocalReduzirMovimento.current
     LaunchedEffect(Unit) {
-        progresso.animateTo(1f, tween(200, easing = CurvaMovimento))
+        progresso.animateTo(1f, tweenMov(200, reduzirMov))
     }
     val focos = remember(opcoes) {
         opcoes.mapIndexed { idx, _ -> if (idx == 0) focoInicial else FocusRequester() }
@@ -881,7 +899,7 @@ fun PopupOpcoesVidro(
                 var viuKeyDownConfirmar by remember { mutableStateOf(false) }
                 val escala by animateFloatAsState(
                     targetValue = if (focado) 1.02f else 1f,
-                    animationSpec = tween(160, easing = CurvaMovimento),
+                    animationSpec = tweenMov(160),
                     label = "escalaOpcaoPopup",
                 )
                 Box(
@@ -1614,7 +1632,7 @@ fun Chassi(
         val veuVisivel = veuTopoVisivel()
         val alfaVeuState = animateFloatAsState(
             targetValue = if (veuVisivel) 1f else 0f,
-            animationSpec = tween(240, easing = CurvaMovimento),
+            animationSpec = tweenMov(240),
             label = "alfaVeuTopo",
         )
         Box(
@@ -1709,6 +1727,11 @@ fun Chassi(
 /** Chave interna de teste para confirmar qual arte foi desenhada, sem expor ao leitor de tela. */
 val ChaveArteDestaque = SemanticsPropertyKey<String>("ArteDestaqueUrl")
 
+/** Folga para o cache responder antes de a arte antiga começar a sair. */
+private const val FOLGA_CACHE_ARTE_MS = 100L
+
+private class ArtePronta(val pedida: String, val usada: String, val imagem: ImageBitmap?)
+
 /**
  * Arte em tela cheia do destaque: um único desenho opaco por quadro, com os degradês
  * de legibilidade (base e canto inferior esquerdo) já misturados no bitmap via Coil
@@ -1719,9 +1742,13 @@ fun ArteDestaque(
     url: String?,
     urlProximo: String?,
     altura: Dp,
+    /** Arte a usar se [url] (sem logo, montada sem conferir) der 404; o título é texto, então só vale sem logo. */
+    urlReserva: String? = null,
+    urlReservaProximo: String? = null,
     modifier: Modifier = Modifier,
     deslocamentoY: () -> Int = { 0 },
     alturaVisivelPx: () -> Int = { Int.MAX_VALUE },
+    aoProximaPronta: (String) -> Unit = {},
 ) {
     val densidade = LocalDensity.current
     val configuracao = LocalConfiguration.current
@@ -1731,48 +1758,102 @@ fun ArteDestaque(
     val contexto = LocalContext.current
     val carregador = remember(contexto) { SingletonImageLoader.get(contexto) }
 
+    // Duas camadas no máximo: A (o que está na tela) e B (a que entra por cima).
     var camadaA by remember { mutableStateOf<ImageBitmap?>(null) }
     var camadaB by remember { mutableStateOf<ImageBitmap?>(null) }
     var urlExibida by remember { mutableStateOf<String?>(null) }
+    // Url pedida (não a reserva) de cada camada.
+    var donaA by remember { mutableStateOf<String?>(null) }
+    var donaB by remember { mutableStateOf<String?>(null) }
+    var usadaB by remember { mutableStateOf<String?>(null) }
+    var jaMostrou by remember { mutableStateOf(false) }
+    val alfaA = remember { Animatable(1f) }
     val alfa = remember { Animatable(0f) }
+    val reduzirMov = LocalReduzirMovimento.current
+    val escopo = rememberCoroutineScope()
+    val saida = remember { arrayOfNulls<Job>(1) }
+    // Arte do vizinho já pronta: texto e arte trocam juntos (1 bitmap de tela cheia, ~8 MB).
+    val proxima = remember { arrayOfNulls<ArtePronta>(1) }
+    // Arte sem logo que não existe: não pede o 404 de novo a cada volta.
+    val semArte = remember { mutableSetOf<String>() }
+    val aoPronta by rememberUpdatedState(aoProximaPronta)
 
-    // Pré-carrega somente a arte do destaque vizinho.
-    LaunchedEffect(urlProximo, larguraPx, alturaPx) {
-        if (urlProximo != null && urlProximo != url) {
-            carregador.enqueue(pedidoArteDestaque(contexto, urlProximo, larguraPx, alturaPx))
+    suspend fun carregar(endereco: String, reserva: String?): ArtePronta {
+        suspend fun tentar(u: String, semLogo: Boolean): ImageBitmap? = try {
+            val res = carregador.execute(pedidoArteDestaque(contexto, u, larguraPx, alturaPx, semLogo))
+            (res as? SuccessResult)?.image?.toBitmap()?.asImageBitmap()
+        } catch (e: Exception) {
+            if (e.cancelamentoDeVerdade()) throw e
+            null
+        }
+        if (endereco !in semArte) {
+            tentar(endereco, semLogo = reserva != null)?.let { return ArtePronta(endereco, endereco, it) }
+        }
+        // 404 na arte sem logo: cai na arte atual na mesma carga.
+        val daReserva = reserva?.let { tentar(it, semLogo = false) }
+        if (daReserva != null) semArte += endereco
+        return ArtePronta(endereco, reserva ?: endereco, daReserva)
+    }
+
+    // A antiga sai para o fundo liso. Uma saída só: toques seguidos não a reiniciam.
+    fun tirarAntiga(espera: Long) {
+        if (camadaA == null || saida[0]?.isActive == true) return
+        saida[0] = escopo.launch {
+            delay(espera)
+            alfaA.animateTo(0f, tweenMov(150, reduzirMov))
+            camadaA = null
+            donaA = null
+            urlExibida = null
         }
     }
 
-    LaunchedEffect(url, larguraPx, alturaPx) {
-        val novo = if (url == null) null else try {
-            val res = carregador.execute(pedidoArteDestaque(contexto, url, larguraPx, alturaPx))
-            (res as? SuccessResult)?.image?.toBitmap()?.asImageBitmap()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
+    // Declarado antes do pré-carregamento: lê a arte pronta antes de ela ser trocada pela do próximo.
+    LaunchedEffect(url, urlReserva, larguraPx, alturaPx) {
+        // Cruzamento interrompido: a que entrava continua do mesmo ponto como camada de baixo.
+        camadaB?.let {
+            camadaA = it
+            donaA = donaB
+            urlExibida = usadaB
+            alfaA.snapTo(alfa.value)
+            camadaB = null
         }
-        val visivel = camadaB ?: camadaA
+        val pronta = proxima[0]?.takeIf { it.pedida == url }
+        val carga = pronta ?: url?.let {
+            if (it != donaA) tirarAntiga(FOLGA_CACHE_ARTE_MS)
+            carregar(it, urlReserva)
+        }
+        saida[0]?.cancel()
+        val novo = carga?.imagem
         when {
-            novo == null -> {
-                camadaA = null
-                camadaB = null
-                urlExibida = null
-            }
-            visivel == null -> {
+            // Sem arte (ou as duas falharam): fundo liso, nunca a arte do destaque anterior.
+            novo == null -> if (donaA != url || url == null) tirarAntiga(0L)
+            !jaMostrou || donaA == url -> {
                 camadaA = novo
-                urlExibida = url
+                alfaA.snapTo(1f)
+                donaA = url
+                urlExibida = carga.usada
+                jaMostrou = true
             }
             else -> {
-                camadaA = visivel
-                camadaB = novo
                 alfa.snapTo(0f)
-                alfa.animateTo(1f, tween(600, easing = CurvaMovimento))
+                camadaB = novo
+                donaB = url
+                usadaB = carga.usada
+                alfa.animateTo(1f, tweenMov(600, reduzirMov))
                 camadaA = novo
+                alfaA.snapTo(1f)
                 camadaB = null
-                urlExibida = url
+                donaA = url
+                urlExibida = carga.usada
             }
         }
+    }
+
+    // Pré-carrega somente a arte do destaque vizinho e avisa quando decidida (pronta ou falhou).
+    LaunchedEffect(urlProximo, larguraPx, alturaPx) {
+        if (urlProximo == null) return@LaunchedEffect
+        if (urlProximo != url) proxima[0] = carregar(urlProximo, urlReservaProximo)
+        aoPronta(urlProximo)
     }
 
     Canvas(
@@ -1800,9 +1881,10 @@ fun ArteDestaque(
         contadorDesenhoArteDestaque++
         val a = camadaA
         val b = camadaB
-        if (a == null && b == null) {
+        if (a == null || alfaA.value < 1f) {
             drawRect(Cores.fundo, topLeft = Offset(0f, scrollY.toFloat()), size = Size(size.width, visivel.toFloat()))
-        } else {
+        }
+        if (a != null || b != null) {
             fun desenharFaixaVisivel(img: ImageBitmap, opacidade: Float) {
                 val srcY = ((scrollY.toFloat() / alturaDstTotal) * img.height).roundToInt()
                     .coerceIn(0, (img.height - 1).coerceAtLeast(0))
@@ -1817,7 +1899,7 @@ fun ArteDestaque(
                     alpha = opacidade,
                 )
             }
-            a?.let { desenharFaixaVisivel(it, 1f) }
+            a?.let { desenharFaixaVisivel(it, alfaA.value) }
             b?.let { desenharFaixaVisivel(it, alfa.value) }
         }
     }
@@ -1828,13 +1910,20 @@ private fun pedidoArteDestaque(
     endereco: String,
     largura: Int,
     altura: Int,
+    semLogo: Boolean = false,
 ): ImageRequest = ImageRequest.Builder(contexto)
     .data(endereco)
     .size(largura, altura)
-    .allowHardware(false)
+    // Sem allowHardware(false): a saída é HARDWARE e o Coil recusaria o próprio cache de memória.
     .bitmapConfig(Bitmap.Config.ARGB_8888)
-    .transformations(ArteDestaqueTransformation(Cores.fundo, largura, altura))
+    .transformations(ArteDestaqueTransformation(Cores.fundo, largura, altura, semLogo))
     .build()
+
+/**
+ * Arte sem logo: os personagens ficam no centro da imagem e o título (texto) vai à esquerda. Amplia
+ * 10% e ancora à esquerda, o que empurra o centro da cena para a direita, longe do texto.
+ */
+internal const val AMPLIACAO_ARTE_SEM_LOGO = 1.10f
 
 /**
  * Mistura pronta da arte do destaque em um bitmap opaco de tela cheia: arte 16:9 em Crop
@@ -1845,8 +1934,9 @@ internal class ArteDestaqueTransformation(
     private val corFundo: Color,
     private val largura: Int,
     private val altura: Int,
+    private val semLogo: Boolean = false,
 ) : Transformation() {
-    override val cacheKey: String = "arteDestaqueV11:${corFundo.value}:$largura:$altura"
+    override val cacheKey: String = "arteDestaqueV11:${corFundo.value}:$largura:$altura:$semLogo"
 
     override suspend fun transform(input: Bitmap, size: TamanhoCoil): Bitmap {
         val saida = Bitmap.createBitmap(largura, altura, Bitmap.Config.ARGB_8888)
@@ -1854,11 +1944,12 @@ internal class ArteDestaqueTransformation(
         val fundoArgb = corFundo.toArgb()
         tela.drawColor(fundoArgb)
 
-        val escala = max(largura / input.width.toFloat(), altura / input.height.toFloat())
+        val escala = max(largura / input.width.toFloat(), altura / input.height.toFloat()) *
+            (if (semLogo) AMPLIACAO_ARTE_SEM_LOGO else 1f)
         val matriz = Matrix()
         matriz.setScale(escala, escala)
         matriz.postTranslate(
-            (largura - input.width * escala) / 2f,
+            if (semLogo) 0f else (largura - input.width * escala) / 2f,
             (altura - input.height * escala) * 0.25f,
         )
         tela.drawBitmap(input, matriz, Paint(Paint.FILTER_BITMAP_FLAG))
@@ -1982,19 +2073,21 @@ internal class ArteTopoAnimeTransformation(
     private val corFundo: Color,
     private val largura: Int,
     private val altura: Int,
+    private val semLogo: Boolean = false,
 ) : Transformation() {
-    override val cacheKey: String = "arteTopoAnimeV4:${corFundo.value}:$largura:$altura"
+    override val cacheKey: String = "arteTopoAnimeV4:${corFundo.value}:$largura:$altura:$semLogo"
 
     override suspend fun transform(input: Bitmap, size: TamanhoCoil): Bitmap {
         val saida = Bitmap.createBitmap(largura, altura, Bitmap.Config.ARGB_8888)
         val tela = CanvasAndroid(saida)
         tela.drawColor(corFundo.toArgb())
 
-        val escala = max(largura / input.width.toFloat(), altura / input.height.toFloat())
+        val escala = max(largura / input.width.toFloat(), altura / input.height.toFloat()) *
+            (if (semLogo) AMPLIACAO_ARTE_SEM_LOGO else 1f)
         val matriz = Matrix()
         matriz.setScale(escala, escala)
         matriz.postTranslate(
-            (largura - input.width * escala) / 2f,
+            if (semLogo) 0f else (largura - input.width * escala) / 2f,
             (altura - input.height * escala) * 0.25f,
         )
         tela.drawBitmap(input, matriz, Paint(Paint.FILTER_BITMAP_FLAG))
@@ -2139,12 +2232,13 @@ internal fun pedidoArteTopoAnime(
     endereco: String,
     largura: Int,
     altura: Int,
+    semLogo: Boolean = false,
 ): ImageRequest = ImageRequest.Builder(contexto)
     .data(endereco)
     .size(largura, altura)
     .allowHardware(false)
     .bitmapConfig(Bitmap.Config.ARGB_8888)
-    .transformations(ArteTopoAnimeTransformation(Cores.fundo, largura, altura))
+    .transformations(ArteTopoAnimeTransformation(Cores.fundo, largura, altura, semLogo))
     .build()
 
 internal fun pedidoArteDesfocada(
@@ -2159,3 +2253,165 @@ internal fun pedidoArteDesfocada(
     .bitmapConfig(Bitmap.Config.ARGB_8888)
     .transformations(ArteDesfocadaTransformation(Cores.fundo, largura, altura))
     .build()
+
+/**
+ * A Open Runde não tem números de largura fixa. Cada dígito fica numa célula com a largura do
+ * maior dígito do estilo; o resto do texto (":", "-", letras) segue com a largura normal.
+ * Só para texto de uma linha.
+ */
+@Composable
+fun TextoNumerico(
+    texto: String,
+    estilo: TextStyle,
+    cor: Color = Cores.texto,
+    modifier: Modifier = Modifier,
+) {
+    val medidor = androidx.compose.ui.text.rememberTextMeasurer()
+    val densidade = androidx.compose.ui.platform.LocalDensity.current
+    val largura = remember(estilo, densidade) {
+        val px = ('0'..'9').maxOf { medidor.measure(androidx.compose.ui.text.AnnotatedString(it.toString()), estilo).size.width }
+        with(densidade) { px.toDp() }
+    }
+    Row(
+        modifier.clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(texto) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        texto.forEach { c ->
+            if (c.isDigit()) {
+                Box(Modifier.width(largura), contentAlignment = Alignment.Center) {
+                    Text(c.toString(), style = estilo, color = cor, maxLines = 1, softWrap = false)
+                }
+            } else {
+                Text(c.toString(), style = estilo, color = cor, maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}
+
+/**
+ * Selo "Completo" / "Em dia". A consulta vem do App ([dev.krunchytv.tv.dados.Repositorio.visto]) e só é
+ * feita quando o cartão entra na tela; o repositório guarda o resultado. Sem consulta, ou com resposta
+ * null, não aparece nada.
+ */
+val LocalConsultaVisto = staticCompositionLocalOf<(suspend (String) -> dev.krunchytv.tv.dados.Visto?)?> { null }
+
+@Composable
+fun lembrarVisto(anime: dev.krunchytv.tv.dados.Anime): dev.krunchytv.tv.dados.Visto? {
+    val consulta = LocalConsultaVisto.current
+    val estado = produceState(anime.visto, anime.id, consulta) {
+        if (value == null && consulta != null) {
+            // Só quem fica na tela: passar rápido por um cartão cancela aqui, antes de gastar uma das
+            // 15 confirmações por hora. Sair da tela cancela a consulta em andamento.
+            kotlinx.coroutines.delay(300)
+            value = try {
+                consulta(anime.id)
+            } catch (e: Exception) {
+                if (e.cancelamentoDeVerdade()) throw e
+                null
+            }
+        }
+    }
+    return estado.value
+}
+
+/** Pílula discreta, legível de longe, que entra em fade. [compacto] para o canto do pôster. */
+@Composable
+fun SeloVisto(visto: dev.krunchytv.tv.dados.Visto?, modifier: Modifier = Modifier, compacto: Boolean = true) {
+    val reduzir = LocalReduzirMovimento.current
+    AnimatedVisibility(
+        visible = visto != null,
+        enter = if (reduzir) EnterTransition.None else fadeIn(tween(220, easing = CurvaMovimento)),
+        exit = ExitTransition.None,
+        modifier = modifier,
+    ) {
+        val completo = visto == dev.krunchytv.tv.dados.Visto.COMPLETO
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(if (compacto) 4.dp else 5.dp))
+                .background(Color.Black.copy(alpha = 0.66f))
+                .padding(horizontal = if (compacto) 6.dp else 8.dp, vertical = if (compacto) 3.dp else 4.dp)
+                .testTag(if (completo) "selo:completo" else "selo:emdia"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (completo) IconeConfirmado(Cores.texto, Modifier.size(if (compacto) 10.dp else 12.dp))
+            Texto(
+                texto = if (completo) "Completo" else "Em dia",
+                estilo = Textos.selo.copy(fontSize = if (compacto) 11.sp else 12.sp, fontWeight = FontWeight.SemiBold),
+                cor = Cores.texto,
+                maxLinhas = 1,
+            )
+        }
+    }
+}
+
+/**
+ * Esmaece o conteúdo que rola para baixo de uma borda (o mesmo degradê curto da barra de temporadas),
+ * em vez de um corte reto no meio do texto. Cada lado só esmaece quando há mais conteúdo além dele.
+ * Sem camada offscreen (cara na rolagem da TV): é um degradê da cor do fundo, [fundo], sobre as bordas;
+ * serve onde o fundo atrás da lista é uma cor lisa.
+ */
+internal fun Modifier.esmaecerBordasVerticais(
+    haAcima: () -> Boolean,
+    haAbaixo: () -> Boolean,
+    topo: androidx.compose.ui.unit.Dp = 28.dp,
+    base: androidx.compose.ui.unit.Dp = 28.dp,
+    fundo: Color = Cores.fundo,
+): Modifier = this.drawWithContent {
+    drawContent()
+    val fT = topo.toPx().coerceAtMost(size.height / 2f)
+    val fB = base.toPx().coerceAtMost(size.height / 2f)
+    if (haAcima()) {
+        drawRect(
+            brush = Brush.verticalGradient(0f to fundo, 1f to Color.Transparent, startY = 0f, endY = fT),
+            size = Size(size.width, fT),
+        )
+    }
+    if (haAbaixo()) {
+        drawRect(
+            brush = Brush.verticalGradient(0f to Color.Transparent, 1f to fundo, startY = size.height - fB, endY = size.height),
+            topLeft = Offset(0f, size.height - fB),
+            size = Size(size.width, fB),
+        )
+    }
+}
+
+/**
+ * Rolagem até o foco com margem nas duas bordas: o item em foco para fora da faixa esmaecida
+ * (e do crescimento do aro), nunca colado na borda nem coberto pelo degradê.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun ComMargemDeRolagem(topo: androidx.compose.ui.unit.Dp, base: androidx.compose.ui.unit.Dp, conteudo: @Composable () -> Unit) {
+    val densidade = androidx.compose.ui.platform.LocalDensity.current
+    val reduzir = LocalReduzirMovimento.current
+    val regra = remember(topo, base, densidade, reduzir) {
+        val ini = with(densidade) { topo.toPx() }
+        val fimMargem = with(densidade) { base.toPx() }
+        object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+            // A curva do projeto (como nas fileiras), não a mola padrão; imediato com Reduzir movimento.
+            override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float> = tweenMov(360, reduzir)
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                val fim = containerSize - fimMargem
+                return when {
+                    size > fim - ini -> offset - ini
+                    offset < ini -> offset - ini
+                    offset + size > fim -> offset + size - fim
+                    else -> 0f
+                }
+            }
+        }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides regra,
+        content = conteudo,
+    )
+}
+
+/** Transição da curva do app; com Reduzir movimento, o valor muda de uma vez (sem animar). */
+@Composable
+internal fun <T> tweenMov(ms: Int): androidx.compose.animation.core.FiniteAnimationSpec<T> =
+    tweenMov(ms, LocalReduzirMovimento.current)
+
+internal fun <T> tweenMov(ms: Int, reduzir: Boolean): androidx.compose.animation.core.FiniteAnimationSpec<T> =
+    if (reduzir) androidx.compose.animation.core.snap() else tween(ms, easing = CurvaMovimento)

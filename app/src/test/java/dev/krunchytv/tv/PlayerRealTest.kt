@@ -23,6 +23,9 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
@@ -62,6 +65,11 @@ import dev.krunchytv.tv.ui.ErroLimiteTelasException
 import dev.krunchytv.tv.ui.InfoReproducaoPlayer
 import dev.krunchytv.tv.ui.MotorPlayer
 import dev.krunchytv.tv.ui.TelaPlayer
+import dev.krunchytv.tv.ui.AudioManualPorSerie
+import dev.krunchytv.tv.ui.LocalPerfilAtual
+import dev.krunchytv.tv.ui.descricaoAudioAtivo
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import dev.krunchytv.tv.ui.criarDashMediaSource
 import dev.krunchytv.tv.ui.criarHttpDataSourceFactory
 import dev.krunchytv.tv.ui.criarMediaItemDash
@@ -108,6 +116,7 @@ class PlayerRealTest {
         private val legendaEmbutida: String? = null,
         private val versoes: List<VersaoAudio> = emptyList(),
         private val audioLocale: String? = null,
+        private val versoesPor: ((String) -> List<VersaoAudio>)? = null,
     ) : FonteStream {
         val abertos = CopyOnWriteArrayList<String>()
         val licencasPedidas = CopyOnWriteArrayList<Pair<String, ByteArray>>()
@@ -130,7 +139,7 @@ class PlayerRealTest {
                 ),
                 audios = listOf("ja-JP", "pt-BR"),
                 legendaEmbutida = legendaEmbutida,
-                versoesAudio = versoes,
+                versoesAudio = versoesPor?.invoke(episodioId) ?: versoes,
                 audioLocale = audioLocale,
             )
         }
@@ -630,6 +639,66 @@ class PlayerRealTest {
         escopoProcesso.runCurrent()
         assertEquals(0, motor.liberacoes)
         assertFalse(motor.tocando)
+    }
+
+    private fun faixaAudio(idioma: String?, selecionada: Boolean): Tracks.Group {
+        val formato = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AAC).setLanguage(idioma).build()
+        return Tracks.Group(TrackGroup(formato), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(selecionada))
+    }
+
+    @Test
+    fun logDoAudioAtivoTrazSoOIdiomaDaFaixaSelecionada() {
+        // O Media3 normaliza o idioma da faixa para minúsculas.
+        assertEquals("audio ativo=ja-jp", descricaoAudioAtivo(Tracks(listOf(faixaAudio("pt-BR", false), faixaAudio("ja-JP", true)))))
+        assertEquals("audio ativo=und", descricaoAudioAtivo(Tracks(listOf(faixaAudio(null, true)))))
+        assertEquals("audio ativo=nenhum faixas=1", descricaoAudioAtivo(Tracks(listOf(faixaAudio("pt-BR", false)))))
+    }
+
+    // Áudio manual da série: sem o idioma no episódio, avisa e segue no padrão; a escolha fica para os seguintes.
+    @Test
+    fun semAudioEscolhidoNoEpisodioAvisaEAEscolhaFicaParaOsSeguintes() {
+        val contexto = ApplicationProvider.getApplicationContext<Context>()
+        val repo = RepositorioFalso { nome -> contexto.assets.open(nome).bufferedReader().use { it.readText() } }
+        val episodios = runBlocking { repo.episodios("113415") }.sortedWith(compareBy({ it.temporada }, { it.numero }))
+        val ep1 = episodios[0]
+        val ep2 = episodios[1]
+        val perfil = dev.krunchytv.tv.ui.PerfisRepositorioFalso.perfisPadrao().first()
+        AudioManualPorSerie.limpar()
+        AudioManualPorSerie.gravar(perfil.id, "113415", "ja-JP")
+        fun versao(idioma: String, emUso: Boolean) = VersaoAudio("guid-$idioma", idioma, idioma, emUso = emUso)
+        val fonte = FonteStreamFalsa(
+            versoesPor = { ep -> if (ep == ep1.id) listOf(versao("pt-BR", true)) else listOf(versao("pt-BR", true), versao("ja-JP", false)) },
+        )
+        var episodioSelecionado by mutableStateOf(ep1.id)
+        // Relógio manual: o aviso some após 3,5 s de tempo virtual e não pode passar batido.
+        regra.mainClock.autoAdvance = false
+        regra.setContent {
+            KrunchyTVTheme {
+                CompositionLocalProvider(LocalPerfilAtual provides perfil) {
+                    TelaPlayer(repositorio = repo, animeId = "113415", episodioId = episodioSelecionado, fonteStream = fonte)
+                }
+            }
+        }
+        // Episódio 1 só tem pt-BR: aviso com o idioma escolhido, sem trocar de stream.
+        val limite = System.currentTimeMillis() + 15_000
+        while (regra.onAllNodesWithTag("player:avisoAudio").fetchSemanticsNodes().isEmpty() && System.currentTimeMillis() < limite) {
+            regra.mainClock.advanceTimeBy(50L)
+            regra.waitForIdle()
+            Thread.sleep(20)
+        }
+        regra.onNodeWithText("Sem áudio em ${dev.krunchytv.tv.dados.nomeIdioma("ja-JP")} neste episódio. Usando o padrão.").assertExists()
+        assertEquals(listOf(ep1.id), fonte.abertos.toList())
+        assertEquals("a escolha continua guardada", "ja-JP", AudioManualPorSerie.ler(perfil.id, "113415"))
+        // Episódio 2 tem ja-JP: a escolha guardada troca para a versão japonesa, sem aviso novo.
+        regra.runOnUiThread { episodioSelecionado = ep2.id }
+        val limite2 = System.currentTimeMillis() + 15_000
+        while (!fonte.abertos.contains("guid-ja-JP") && System.currentTimeMillis() < limite2) {
+            regra.mainClock.advanceTimeBy(50L)
+            regra.waitForIdle()
+            Thread.sleep(20)
+        }
+        assertTrue("trocou para a versão japonesa: ${fonte.abertos}", fonte.abertos.contains("guid-ja-JP"))
+        AudioManualPorSerie.limpar()
     }
 
     @Test

@@ -47,11 +47,11 @@ class CookR20Test {
     @get:Rule
     val regra = createAndroidComposeRule<ComponentActivity>()
 
-    private fun repositorio(): RepositorioFalso {
+    private fun repositorio(): dev.krunchytv.tv.dados.Repositorio {
         val contexto = ApplicationProvider.getApplicationContext<Context>()
         return RepositorioFalso { nome ->
             contexto.assets.open(nome).bufferedReader().use { it.readText() }
-        }
+        }.comRetomadaPeloProgresso()
     }
 
     private fun capturar(nome: String) {
@@ -115,8 +115,11 @@ class CookR20Test {
         val tituloUltimo = tituloAtualDestaque()
         assertNotEquals("Deveria estar no último destaque, diferente do primeiro", tituloPrimeiro, tituloUltimo)
 
-        // Avança 400 ms (crescimento pílula) + 8.000 ms (intervalo) em passos de 100 ms.
-        repeat(86) {
+        // O carrossel só gira com o foco fora dos botões do destaque: vai para a pílula do menu.
+        regra.onNodeWithTag("menu:pilula").requestFocus()
+        regra.waitForIdle()
+        // 400 ms (pílula) + 8 s (intervalo) + 4 s de espera pela arte, que aqui não chega.
+        repeat(126) {
             regra.mainClock.advanceTimeBy(100L)
         }
         regra.waitForIdle()

@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.first
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -111,7 +112,7 @@ fun TelaGeneros(
     val registro = remember { RegistroFoco() }
     val listaAbas = rememberLazyListState()
     val grade = rememberLazyGridState()
-    // Ajustes 10 (7): os dados recarregam do zero e a grade vazia zera a rolagem restaurada; guarda e reaplica.
+    // Os dados recarregam do zero e a grade vazia zera a rolagem restaurada; guarda e reaplica.
     var rolagemIndice by rememberSaveable { mutableIntStateOf(0) }
     var rolagemOffset by rememberSaveable { mutableIntStateOf(0) }
     var rolagemPronta by remember { mutableStateOf(false) }
@@ -129,6 +130,8 @@ fun TelaGeneros(
     var pedidoFocoConteudo by remember { mutableIntStateOf(0) }
     var ultimoSinalTopoProcessado by rememberSaveable { mutableIntStateOf(sinalVoltarAoTopo) }
     val escopo = rememberCoroutineScope()
+    val alfaGrade = remember { androidx.compose.animation.core.Animatable(1f) }
+    val reduzirMovimento = LocalReduzirMovimento.current
 
     LaunchedEffect(tentativa) {
         carregando = true
@@ -151,9 +154,8 @@ fun TelaGeneros(
         } catch (e: TimeoutCancellationException) {
             android.util.Log.e("KrunchyTV", "Tempo limite esgotado ao carregar os gêneros")
             erroCatalogo = CatalogoErros.TempoEsgotado
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            if (e.cancelamentoDeVerdade()) throw e
             android.util.Log.e("KrunchyTV", "Falha ao carregar os gêneros", e)
             erroCatalogo = mapearErroParaCatalogo(e)
         }
@@ -162,26 +164,36 @@ fun TelaGeneros(
 
     LaunchedEffect(generoAtivoId, tentativaGenero) {
         val id = generoAtivoId ?: return@LaunchedEffect
-        if (carregando || (id == generoCarregadoId && erroCatalogo == null && tentativaGenero == 0)) {
+        if (carregando) return@LaunchedEffect
+        if (id == generoCarregadoId && erroCatalogo == null && tentativaGenero == 0) {
+            // Voltou ao gênero que já está na grade no meio de uma troca: a grade reaparece.
+            if (alfaGrade.value < 1f) alfaGrade.animateTo(1f, tween(if (reduzirMovimento) 0 else 120, easing = CurvaMovimento))
             return@LaunchedEffect
         }
         erroCatalogo = null
         try {
+            // A grade antiga sai suave enquanto o gênero novo carrega. Um só Animatable: apertar rápido
+            // reaproveita o valor atual (o efeito anterior é cancelado), sem empilhar animação.
+            val trocando = id != generoCarregadoId
+            val saida = if (trocando) launch { alfaGrade.animateTo(0f, tween(if (reduzirMovimento) 0 else 110, easing = CurvaMovimento)) } else null
             val novos = porGenero[id] ?: withTimeout(timeoutCarregamentoMs) {
                 // Passando pela fileira, só busca o gênero em que o foco parar.
                 delay(250)
                 repositorio.animesDoGenero(id)
             }.also { porGenero[id] = it }
+            saida?.join()
             grade.scrollToItem(0)
             animes = novos
             generoCarregadoId = id
+            alfaGrade.animateTo(1f, tween(if (reduzirMovimento) 0 else 180, easing = CurvaMovimento))
         } catch (e: TimeoutCancellationException) {
             android.util.Log.e("KrunchyTV", "Tempo limite esgotado ao carregar o gênero")
+            alfaGrade.snapTo(1f)
             erroCatalogo = CatalogoErros.TempoEsgotado
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            if (e.cancelamentoDeVerdade()) throw e
             android.util.Log.e("KrunchyTV", "Falha ao carregar animes do gênero", e)
+            alfaGrade.snapTo(1f)
             erroCatalogo = mapearErroParaCatalogo(e)
         }
     }
@@ -486,7 +498,7 @@ fun TelaGeneros(
                                     LazyVerticalGrid(
                                         columns = GridCells.Fixed(COLUNAS_POSTERES),
                                         state = grade,
-                                        modifier = Modifier.fillMaxSize(),
+                                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = alfaGrade.value },
                                         contentPadding = PaddingValues(
                                             start = Formas.margemHorizontal,
                                             end = Formas.margemHorizontal,
@@ -684,9 +696,8 @@ fun TelaGenero(
             nomesGeneros = todosGeneros.associate { it.id to it.nome }
             nomeGenero = todosGeneros.firstOrNull { it.id == generoId }?.nome ?: generoId
             animes = repositorio.animesDoGenero(generoId)
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            if (e.cancelamentoDeVerdade()) throw e
             android.util.Log.e("KrunchyTV", "Falha ao carregar o gênero $generoId", e)
             erro = "Não foi possível carregar o gênero."
         }

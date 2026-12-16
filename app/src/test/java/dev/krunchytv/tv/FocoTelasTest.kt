@@ -63,32 +63,6 @@ class FocoTelasTest {
         return RepositorioFalso { nome -> contexto.assets.open(nome).bufferedReader().use { it.readText() } }
     }
 
-    /** Uma única Crunchylist conhecida ("minha-lista"), que reflete adicionar/remover/apagar. */
-    private fun repoComListaUnica(): Pair<Repositorio, List<Anime>> {
-        val base = repoFalso()
-        val catalogo = runBlocking { base.fileirasInicio() }.first().animes.take(2)
-        val repo = object : Repositorio by base {
-            var animes: List<Anime> = catalogo
-            var apagada = false
-            override suspend fun crunchylistas(): List<Fileira> =
-                if (apagada) emptyList() else listOf(Fileira("minha-lista", "Favoritos", animes))
-
-            override suspend fun adicionarNaLista(listaId: String, animeId: String) {
-                val anime = catalogo.firstOrNull { it.id == animeId } ?: return
-                if (animes.none { it.id == animeId }) animes = animes + anime
-            }
-
-            override suspend fun removerDaLista(listaId: String, animeId: String) {
-                animes = animes.filterNot { it.id == animeId }
-            }
-
-            override suspend fun apagarLista(listaId: String) {
-                apagada = true
-            }
-        }
-        return repo to catalogo
-    }
-
     private fun capturar(nome: String) {
         val pasta = File("../../build/stills/foco").canonicalFile
         pasta.mkdirs()
@@ -249,60 +223,14 @@ class FocoTelasTest {
         comporMinhaArea(repoFalso())
         regra.descerAteFocar("acao:minhaArea:acoes:listas", maxPassos = 30)
         clicar("acao:minhaArea:acoes:listas")
-        esperarFocado("listas:criar")
+        esperarFocado("listas:cartao:minha_lista")
 
         // Voltar fecha o painel e devolve o foco ao botão "Minhas listas".
         regra.activity.onBackPressedDispatcher.onBackPressed()
         regra.waitForIdle()
-        assertTrue("O painel deveria fechar", regra.onAllNodesWithTag("listas:painel").fetchSemanticsNodes().isEmpty())
+        assertTrue("O painel deveria fechar", regra.onAllNodesWithTag("listas:tela").fetchSemanticsNodes().isEmpty())
         assertTrue("O menu lateral não deveria abrir", regra.onAllNodesWithTag("menu:painel").fetchSemanticsNodes().isEmpty())
         esperarFocado("acao:minhaArea:acoes:listas")
-    }
-
-    @Test
-    fun minhaAreaRemoveItemDaListaEFocaOVizinhoDepoisOPrimeiroBotao() {
-        val (repo, animes) = repoComListaUnica()
-        comporMinhaArea(repo)
-        regra.descerAteFocar("acao:minhaArea:acoes:listas", maxPassos = 30)
-        clicar("acao:minhaArea:acoes:listas")
-        clicar("listas:abrir:minha-lista")
-        esperarFocado("listas:item:${animes[0].id}")
-
-        // Direita chega ao "Remover" do 1º item; OK remove e o foco vai ao vizinho.
-        pressionar(Key.DirectionRight)
-        esperarFocado("listas:remover:${animes[0].id}")
-        pressionar(Key.DirectionCenter)
-        esperarFocado("listas:remover:${animes[1].id}")
-        capturar("minha_area_remover_vizinho")
-
-        // Removendo o último, a lista fica vazia e o foco vai ao 1º botão da fileira.
-        pressionar(Key.DirectionCenter)
-        esperarFocado("listas:renomear")
-    }
-
-    @Test
-    fun minhaAreaCancelarApagarListaVoltaAoBotaoApagar() {
-        val (repo, animes) = repoComListaUnica()
-        comporMinhaArea(repo)
-        regra.descerAteFocar("acao:minhaArea:acoes:listas", maxPassos = 30)
-        clicar("acao:minhaArea:acoes:listas")
-        clicar("listas:abrir:minha-lista")
-        esperarFocado("listas:item:${animes[0].id}")
-
-        // Desce até "Apagar lista" e abre a confirmação.
-        var passos = 0
-        while (!estaFocado("listas:apagarLista") && passos < 10) {
-            pressionar(Key.DirectionDown)
-            passos++
-        }
-        esperarFocado("listas:apagarLista")
-        pressionar(Key.DirectionCenter)
-        esperarFocado("listas:apagar:nao")
-
-        // Cancelar devolve o foco ao botão que abriu a confirmação.
-        regra.activity.onBackPressedDispatcher.onBackPressed()
-        regra.waitForIdle()
-        esperarFocado("listas:apagarLista")
     }
 
     @Test

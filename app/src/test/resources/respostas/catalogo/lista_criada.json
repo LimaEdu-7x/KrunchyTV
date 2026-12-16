@@ -1,6 +1,5 @@
 {
-  "data": {
-    "list_id": "lista-nova",
-    "title": "Nova"
-  }
+  "data": [
+    { "list_id": "lista-nova", "title": "Nova", "modified_at": "2026-12-16T11:10:31Z" }
+  ]
 }

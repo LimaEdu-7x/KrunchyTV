@@ -5,7 +5,11 @@ import org.json.JSONObject
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import java.time.Instant
+import java.time.OffsetDateTime
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 
 /** Larguras-alvo em pixels na TV 1920x1080 (960x540 dp, densidade 2) com 1,25x de folga. */
@@ -39,6 +43,22 @@ internal object ArteGenero {
     /** Endereço aceito pelo Coil para a arte do gênero; null quando não há asset. */
     fun asset(id: String): String? = porId[id]
 }
+
+/**
+ * Keyart larga sem logotipo da série, redimensionada pelo CDN da Crunchyroll (largura 1280, JPEG).
+ * Só aceita id de série com letras, números, `_` e `-`: qualquer outra coisa não entra na URL.
+ */
+internal fun arteSemLogoDe(serieId: String): String? =
+    serieId.takeIf { Regex("[A-Za-z0-9_-]{1,40}").matches(it) }?.let {
+        "https://imgsrv.crunchyroll.com/cdn-cgi/image/fit=cover,format=jpeg,quality=85,width=1280/keyart/$it-backdrop_wide"
+    }
+
+/**
+ * Confirmações COMPLETAS do selo "Completo" (leitura de todas as temporadas e do progresso, ~8 pedidos
+ * por série) permitidas por hora e por perfil. Passado o teto, a série fica sem selo até a janela renovar;
+ * o selo já guardado e o que vem do app/da lista não gastam nada.
+ */
+const val MAX_CONFIRMACOES_VISTO = 15
 
 /** Tetos de segurança da paginação das listas da conta (10 páginas de 100 = 1000 itens). */
 private const val MAX_PAGINAS_LISTAS = 10
@@ -82,6 +102,7 @@ class RepositorioCrunchyroll(
     private val aniList: NotaAniList = NotaAniList(),
     /** Fonte escolhida nos Ajustes é o AniList. Desligado por padrão: nenhuma consulta. */
     private val aniListLigado: () -> Boolean = { false },
+    private val buscaAniList: BuscaAniList = BuscaAniList(),
 ) : Repositorio {
 
     private data class EntradaCache(val valor: Any?, val expiraEm: Long)
@@ -97,14 +118,16 @@ class RepositorioCrunchyroll(
      * uma requisição em voo do perfil anterior grava numa chave que o novo não lê.
      */
     @Suppress("UNCHECKED_CAST")
-    private suspend fun <T> comCache(chave: String, buscar: suspend () -> T): T {
+    private suspend fun <T> comCache(chave: String, versao: (() -> Int)? = null, buscar: suspend () -> T): T {
         if (validadeCacheMs <= 0) return buscar()
         val completa = "${identidadeDaSessao()}:$chave"
         val agora = relogio()
         val guardado = cache[completa]
         if (guardado != null && agora < guardado.expiraEm) return guardado.valor as T
+        val antes = versao?.invoke()
         val valor = buscar()
-        cache[completa] = EntradaCache(valor, agora + validadeCacheMs)
+        // Houve escrita (a versão mudou) com a leitura em voo: o valor é do estado velho, só vai para quem pediu.
+        if (versao == null || versao() == antes) cache[completa] = EntradaCache(valor, agora + validadeCacheMs)
         return valor
     }
 
@@ -123,6 +146,27 @@ class RepositorioCrunchyroll(
         cache.keys.removeIf { it == chave || it.endsWith(":$chave") }
     }
 
+    /**
+     * Escrita presa à sessão: a identidade (conta/perfil/geração) é capturada ANTES de esperar trava,
+     * e quem acorda depois de uma troca aborta sem escrever, em vez de gravar no perfil novo.
+     */
+    private fun exigirIdentidade(identidade: String) {
+        if (identidadeDaSessao() != identidade) throw ErroDados(CodigoErro.SESSAO)
+    }
+
+    /** Identidade da escrita: espera o token (que preenche a conta) antes de capturar, para não "mudar" no 1º uso. */
+    private suspend fun identidadeDeEscrita(): String {
+        conta()
+        return identidadeDaSessao()
+    }
+
+    /** A conta para a URL de uma escrita, conferida contra a identidade de quando o pedido começou. */
+    private suspend fun contaDaEscrita(identidade: String): String {
+        val conta = conta()
+        exigirIdentidade(identidade)
+        return conta
+    }
+
     private suspend fun conta(): String {
         sessao.accessToken() // com sessão salva, o refresh preenche o contaId
         return sessao.contaId ?: throw ErroDados(CodigoErro.SESSAO)
@@ -131,6 +175,7 @@ class RepositorioCrunchyroll(
     // ---------------------------------------------------------------- contrato
 
     override suspend fun continuar(): List<Continuar> {
+        val identidade = identidadeDaSessao()
         // Janela maior que a de antes: os itens mais recentes podem estar concluídos
         // e ainda assim render o próximo episódio, como no app oficial.
         val json = jsonSeguro(
@@ -153,6 +198,7 @@ class RepositorioCrunchyroll(
                 if (painel.optString("id").isBlank()) continue
                 val serieId = idDaSerie(item)
                 if (serieId.isBlank() || !vistos.add(serieId)) continue
+                registrarConhecida(serieId, painel.optString("id"), identidade)
                 val duracao = duracaoDoEpisodio(painel.optJSONObject("episode_metadata") ?: JSONObject(), painel)
                 val playhead = item.optLong("playhead", 0).toInt()
                 val terminado = item.optBoolean("fully_watched") || (duracao > 0 && playhead >= duracao)
@@ -186,7 +232,7 @@ class RepositorioCrunchyroll(
                     escolhidos[entrada.serieId] = Episodio(
                         id = entrada.painel.optString("id"),
                         animeId = entrada.serieId,
-                        temporada = meta.optInt("season_number", 1),
+                        temporada = temporadaNormalizada(entrada.serieId, meta, entrada.painel),
                         numero = meta.optInt("episode_number", 1),
                         titulo = entrada.painel.optString("title")
                             .ifBlank { "Episódio ${meta.optInt("episode_number", 1)}" },
@@ -350,20 +396,56 @@ class RepositorioCrunchyroll(
     override suspend fun animesDoGenero(id: String): List<Anime> =
         browse("sort_by=popularity&categories=${id.codificar()}", 24)
 
-    override suspend fun minhaLista(): List<Anime> = comCache("minhaLista") { animesDeItens(itensDaWatchlist()) }
+    override suspend fun minhaLista(): List<Anime> = comCache("minhaLista", { versaoDaMinhaLista.get() }) { animesDeItens(itensDaWatchlist()) }
 
-    override suspend fun alternarMinhaLista(animeId: String) {
-        val naLista = estaNaWatchlist(animeId)
-        if (naLista) {
-            cliente.delete("$base/content/v2/${conta()}/watchlist/${animeId.codificar()}")
-        } else {
-            cliente.post(
-                "$base/content/v2/${conta()}/watchlist",
-                JSONObject().put("content_id", animeId).toString(),
-            )
-        }
+    /** Uma escrita por anime de cada vez: duas marcas rápidas não leem o mesmo estado velho. */
+    private val trancasDaMinhaLista = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+
+    /**
+     * Decide pela INTENÇÃO e confere o servidor na hora (sem cache): já estar como se quer é sucesso
+     * e não envia nada; 404 ao remover e 409 ao adicionar (já estava) também. O cache da Minha lista
+     * é invalidado antes e depois, mesmo com erro.
+     */
+    private val versaoDaMinhaLista = java.util.concurrent.atomic.AtomicInteger()
+
+    private fun invalidarMinhaLista() {
+        versaoDaMinhaLista.incrementAndGet()
         invalidar("minhaLista")
     }
+
+    private suspend fun escreverNaMinhaLista(animeId: String, quero: Boolean?) {
+        val identidade = identidadeDeEscrita()
+        trancasDaMinhaLista.getOrPut(animeId) { Mutex() }.withLock {
+            exigirIdentidade(identidade) // a espera da trava pode ter atravessado uma troca de perfil
+            invalidarMinhaLista()
+            try {
+                val estaNa = estaNaWatchlist(animeId)
+                val adicionar = quero ?: !estaNa
+                if (estaNa == adicionar) return@withLock
+                try {
+                    if (adicionar) {
+                        cliente.post(
+                            "$base/content/v2/${contaDaEscrita(identidade)}/watchlist",
+                            JSONObject().put("content_id", animeId).toString(),
+                        )
+                    } else {
+                        cliente.delete("$base/content/v2/${contaDaEscrita(identidade)}/watchlist/${animeId.codificar()}")
+                    }
+                } catch (erro: ErroDados) {
+                    val jaEstaComoQueria = if (adicionar) erro.status == 409 else erro.status == 404
+                    if (!jaEstaComoQueria) throw erro
+                }
+            } finally {
+                invalidarMinhaLista()
+            }
+        }
+    }
+
+    override suspend fun alternarMinhaLista(animeId: String) = escreverNaMinhaLista(animeId, null)
+
+    override suspend fun adicionarNaMinhaLista(animeId: String) = escreverNaMinhaLista(animeId, true)
+
+    override suspend fun removerDaMinhaLista(animeId: String) = escreverNaMinhaLista(animeId, false)
 
     override suspend fun historico(pagina: Int): List<Anime> = animesDeItens(paginaDoHistorico(pagina))
 
@@ -402,7 +484,7 @@ class RepositorioCrunchyroll(
         return Episodio(
             id = id,
             animeId = serieId,
-            temporada = meta.optInt("season_number", painel.optInt("season_number", 1)),
+            temporada = temporadaNormalizada(serieId, meta, painel),
             numero = numero,
             titulo = painel.optString("title").ifBlank { "Episódio $numero" },
             duracaoSeg = (duracaoMs / 1000).toInt(),
@@ -485,6 +567,7 @@ class RepositorioCrunchyroll(
      * [animesPorId]; sem ela, o painel vira o reserva (com a miniatura no lugar do pôster).
      */
     private suspend fun animesDeItens(itens: List<JSONObject>): List<Anime> {
+        val identidade = identidadeDaSessao()
         // Um item por série, montado uma vez: a busca do reserva não é O(N²).
         val porSerie = LinkedHashMap<String, JSONObject>()
         for (item in itens) {
@@ -497,7 +580,7 @@ class RepositorioCrunchyroll(
             val completo = completos[id]
             val painel = porSerie[id]?.let { it.optJSONObject("panel") ?: it }
             val reserva = painel?.let(::animeDoPainel)
-            when {
+            val anime = when {
                 completo == null -> reserva
                 completo.poster.isNotBlank() || completo.paisagem.isNotBlank() -> completo
                 // Falta imagem: herda só ela, sem perder título, ano e gêneros dos objetos.
@@ -507,7 +590,50 @@ class RepositorioCrunchyroll(
                 )
                 else -> completo
             }
+            // Sem chamada extra: o dado vem do próprio item da lista (ou de leitura anterior).
+            val item = porSerie.getValue(id)
+            val doItem = vistoDoItem(item, anime)
+            if (doItem != null) gravarCache("visto:$id", ResultadoVisto(doItem), identidade = identidade)
+            // Sem rede ao montar a lista: o selo confirmado (que pede conferir o total) fica para visto() do cartão.
+            val visto = doItem ?: lerCache<ResultadoVisto>("visto:$id", identidade)?.takeIf { it.confirmadoCom == null }?.visto
+            if (visto != null) anime?.copy(visto = visto) else anime
+        }.also {
+            // Estas séries estão no histórico ou na Minha lista: só elas podem ter o selo.
+            var deEpisodio = 0
+            var serieCompleta = 0
+            var comSimulcast = 0
+            porSerie.forEach { (id, item) ->
+                val painel = item.optJSONObject("panel") ?: item
+                val episodio = painel.has("episode_metadata")
+                if (episodio) deEpisodio++
+                if (!episodio && item.optBoolean("fully_watched", false)) serieCompleta++
+                if (painel.optJSONObject("series_metadata")?.has("is_simulcast") == true) comSimulcast++
+                registrarConhecida(id, if (episodio) painel.optString("id") else "", identidade)
+            }
+            // Para conferir na TV (sem ids nem corpo): se a lista traz painel de série, fully_watched e is_simulcast.
+            runCatching {
+                android.util.Log.i(
+                    "KrunchyTV",
+                    "selo lista series=${porSerie.size} painelEpisodio=$deEpisodio painelSerieFullyWatched=$serieCompleta " +
+                        "comIsSimulcast=$comSimulcast comSelo=${it.count { anime -> anime.visto != null }}",
+                )
+            }
         }
+    }
+
+    /**
+     * Selo que o próprio item da lista garante. O `fully_watched` vale para o que o painel é:
+     * num painel de episódio (a watchlist costuma trazer o episódio em andamento) é do episódio,
+     * não da série. Painel de série com fully_watched: COMPLETO se a série não está em
+     * lançamento, EM_DIA se está; sem `is_simulcast` na resposta, desconhecido (null).
+     */
+    private fun vistoDoItem(item: JSONObject, anime: Anime?): Visto? {
+        val painel = item.optJSONObject("panel") ?: item
+        if (painel.has("episode_metadata")) return null
+        if (!item.optBoolean("fully_watched", false)) return null
+        val serie = painel.optJSONObject("series_metadata") ?: return null
+        if (!serie.has("is_simulcast")) return null
+        return if (serie.optBoolean("is_simulcast")) Visto.EM_DIA else Visto.COMPLETO
     }
 
     /** Id da série de um item de lista: série direta, episódio em andamento ou `parent_id`. */
@@ -559,18 +685,50 @@ class RepositorioCrunchyroll(
         }.awaitAll().flatten().associateBy { it.id }
     }
 
-    override suspend fun crunchylistas(): List<Fileira> = comCache("crunchylistas") {
-        val baseListas = "$base/content/v2/${conta()}/custom-lists"
+    /** Sobe a cada escrita em lista: uma leitura que começou antes de uma escrita não vai para o cache. */
+    private val versaoDasListas = java.util.concurrent.atomic.AtomicInteger()
+
+    /** No máximo 2 Crunchylistas lidas ao mesmo tempo (cada uma pode ter várias páginas). */
+    private val limiteDeListas = Semaphore(2)
+
+    /** Índice anime -> ids das listas: vale 5x o cache curto, porque a página do anime o consulta a cada abertura. */
+    private class IndiceDeListas(val fileiras: List<Fileira>, val porAnime: Map<String, List<String>>)
+
+    /**
+     * Lê TODAS as páginas de cada lista, 2 listas por vez. Um 429 (ou sessão vencida) cancela as outras
+     * leituras e sobe, sem devolver parcial nem guardar nada. O resultado alimenta o índice de [listasDoAnime].
+     */
+    private suspend fun indiceDeListas(chave: String): IndiceDeListas {
+        val identidade = identidadeDaSessao()
+        lerCache<IndiceDeListas>(chave, identidade)?.let { return it }
+        val versao = versaoDasListas.get()
         val listas = jsonSeguro(cliente.getPrincipal("/content/v2/${conta()}/custom-lists?locale=${locale.codificar()}"))
             .optJSONArray("data") ?: JSONArray()
-        (0 until listas.length()).mapNotNull { indice ->
-            val lista = listas.optJSONObject(indice) ?: return@mapNotNull null
-            val id = lista.optString("list_id")
-            if (id.isBlank()) return@mapNotNull null
-            val itens = jsonSeguro(cliente.get("$baseListas/${id.codificar()}?locale=${locale.codificar()}")).optJSONArray("data") ?: JSONArray()
-            Fileira(id, lista.optString("title"), itens.paraAnimes())
+        val fileiras = coroutineScope {
+            (0 until listas.length()).mapNotNull { indice ->
+                val lista = listas.optJSONObject(indice) ?: return@mapNotNull null
+                val id = lista.optString("list_id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                async {
+                    limiteDeListas.withPermit {
+                        Fileira(id, lista.optString("title"), JSONArray(maisRecentesPrimeiro(lerItensDaLista(id))).paraAnimes())
+                    }
+                }
+            }.awaitAll()
         }.distinctBy { it.id }
+        val porAnime = HashMap<String, MutableList<String>>()
+        fileiras.forEach { f -> f.animes.forEach { porAnime.getOrPut(it.id) { mutableListOf() }.add(f.id) } }
+        val indice = IndiceDeListas(fileiras, porAnime)
+        if (versao == versaoDasListas.get()) {
+            gravarCache("indiceListas", indice, multiplo = 5, identidade = identidade)
+            gravarCache("crunchylistas", indice, multiplo = 1, identidade = identidade)
+        }
+        return indice
     }
+
+    /** A tela de listas vê mudanças de outros aparelhos em 1 min; a página do anime, em 5. */
+    override suspend fun crunchylistas(): List<Fileira> = indiceDeListas("crunchylistas").fileiras
+
+    override suspend fun listasDoAnime(animeId: String): List<String> = indiceDeListas("indiceListas").porAnime[animeId].orEmpty()
 
     override suspend fun anime(id: String): Anime = comCache("anime:$id") {
         val json = jsonSeguro(cliente.getPrincipal("/content/v2/cms/series/${id.codificar()}?locale=${locale.codificar()}"))
@@ -606,53 +764,552 @@ class RepositorioCrunchyroll(
         }
     }
 
-    override suspend fun episodios(animeId: String): List<Episodio> {
-        val temporadas = jsonSeguro(
+    /** Temporada como a API lista: uma por áudio quando a série separa as dublagens. */
+    private data class TemporadaApi(
+        val id: String,
+        /** Número exibido (season_display_number, ou season_number); o mesmo que [Episodio.temporada]. */
+        val numero: Int,
+        val numeroApi: Int,
+        val audio: String,
+        val titulo: String,
+        val total: Int,
+    )
+
+    /** No máximo 3 temporadas baixando episódios ao mesmo tempo, para não tomar 429. */
+    private val limiteDeTemporadas = Semaphore(3)
+
+    /** A estrutura de temporada (sem progresso) vale 10x o cache curto; o progresso nunca é guardado. */
+    private val multiploEstrutura = 10
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> lerCache(chave: String, identidade: String = identidadeDaSessao()): T? {
+        if (validadeCacheMs <= 0) return null
+        val guardado = cache["$identidade:$chave"] ?: return null
+        return if (relogio() < guardado.expiraEm) guardado.valor as T else null
+    }
+
+    /**
+     * [identidade] é a do INÍCIO do fluxo: se perfil ou conta trocou com a requisição em voo,
+     * a resposta do perfil anterior é descartada em vez de ir para a chave do novo.
+     */
+    private fun gravarCache(chave: String, valor: Any, multiplo: Int = multiploEstrutura, identidade: String = identidadeDaSessao()) {
+        if (validadeCacheMs <= 0) return
+        if (identidade != identidadeDaSessao()) return
+        cache["$identidade:$chave"] = EntradaCache(valor, relogio() + validadeCacheMs * multiplo)
+    }
+
+    /** Uma chamada: as temporadas da série, sem episódios. */
+    private suspend fun lerTemporadasApi(animeId: String): List<TemporadaApi> {
+        val dados = jsonSeguro(
             cliente.getPrincipal("/content/v2/cms/series/${animeId.codificar()}/seasons?page_size=100&locale=${locale.codificar()}"),
         ).optJSONArray("data") ?: JSONArray()
-        // Temporadas em paralelo; falha de uma não derruba as outras.
+        return (0 until dados.length()).mapNotNull { dados.optJSONObject(it) }.mapNotNull { t ->
+            val id = t.optString("id")
+            if (id.isBlank()) return@mapNotNull null
+            val numeroApi = t.optInt("season_number", 1)
+            TemporadaApi(
+                id = id,
+                numero = t.optInt("season_display_number", 0).takeIf { it > 0 } ?: numeroApi,
+                numeroApi = numeroApi,
+                audio = t.optString("audio_locale"),
+                titulo = t.optString("title"),
+                total = t.optInt("number_of_episodes", 0),
+            )
+        }
+    }
+
+    private suspend fun temporadasApi(animeId: String): List<TemporadaApi> {
+        val identidade = identidadeDaSessao()
+        lerCache<List<TemporadaApi>>("temporadasApi:$animeId", identidade)?.let { return it }
+        return lerTemporadasApi(animeId).also { if (it.isNotEmpty()) gravarCache("temporadasApi:$animeId", it, identidade = identidade) }
+    }
+
+    /** Todas as páginas de episódios de uma temporada da API. */
+    private suspend fun fontesDaTemporadaApi(animeId: String, temporada: TemporadaApi): List<EpisodioFonte> =
+        limiteDeTemporadas.withPermit {
+            val lista = mutableListOf<EpisodioFonte>()
+            var inicio = 0
+            var total = Int.MAX_VALUE
+            while (inicio < total) {
+                val json = jsonSeguro(
+                    cliente.getPrincipal(
+                        "/content/v2/cms/seasons/${temporada.id.codificar()}/episodes" +
+                            "?page_size=$tamanhoPagina&start=$inicio&locale=${locale.codificar()}",
+                    ),
+                )
+                val itens = json.optJSONArray("data") ?: JSONArray()
+                total = json.optInt("total", inicio + itens.length())
+                for (indiceEp in 0 until itens.length()) {
+                    val item = itens.optJSONObject(indiceEp) ?: continue
+                    // O número da temporada é o da lista (o mesmo de temporadas()), não o do item.
+                    val episodio = episodioDe(item, animeId, temporada.numeroApi).copy(temporada = temporada.numero)
+                    if (episodio.id.isBlank()) continue
+                    lista += EpisodioFonte(
+                        item.optString("audio_locale").ifBlank { temporada.audio },
+                        episodio,
+                        versoesDoEpisodio(item),
+                    )
+                }
+                if (itens.length() == 0) break
+                inicio += itens.length()
+            }
+            lista
+        }
+
+    /**
+     * Episódios (sem progresso) das temporadas da API de um grupo. Falha de uma não derruba as
+     * outras; só falha de todas propaga. Só o resultado completo entra no cache.
+     */
+    private suspend fun fontesDe(animeId: String, grupo: List<TemporadaApi>, chaveCache: String? = null): Leitura {
+        val identidade = identidadeDaSessao()
+        chaveCache?.let { chave -> lerCache<List<EpisodioFonte>>(chave, identidade)?.let { return Leitura(it, true) } }
         val resultados = coroutineScope {
-            (0 until temporadas.length()).mapNotNull { temporadas.optJSONObject(it) }.map { temporada ->
+            grupo.map { t -> async { runCatchingSemCancelamento { fontesDaTemporadaApi(animeId, t) } } }.awaitAll()
+        }
+        val fontes = resultados.flatMap { it.getOrDefault(emptyList()) }
+        val falhas = resultados.mapNotNull { it.exceptionOrNull() }
+        // Sessão vencida e limite (429) valem para a série toda: não escondem atrás de outra temporada que deu certo.
+        falhas.firstOrNull { e ->
+            (e as? ErroDados)?.let { it.codigo == CodigoErro.SESSAO || it.codigo == CodigoErro.LIMITE || it.status == 429 } == true
+        }?.let { throw it }
+        val falha = falhas.firstOrNull()
+        if (falha != null && fontes.isEmpty()) throw falha
+        if (falha == null && chaveCache != null && fontes.isNotEmpty()) gravarCache(chaveCache, fontes, identidade = identidade)
+        return Leitura(fontes, falha == null)
+    }
+
+    /** [completa] = nenhuma temporada da API falhou: só então a lista vale como "tudo". */
+    private data class Leitura(val fontes: List<EpisodioFonte>, val completa: Boolean)
+
+    private suspend fun fontesDaTemporada(animeId: String, numero: Int): Leitura {
+        val grupo = temporadasApi(animeId).filter { it.numero == numero }
+        if (grupo.isEmpty()) return Leitura(emptyList(), true)
+        return fontesDe(animeId, grupo, "fontes:$animeId:$numero")
+    }
+
+    /** Tudo de uma vez (caminho antigo, sem cache). Prefira [temporadas] + [episodiosDaTemporada]. */
+    override suspend fun episodios(animeId: String): List<Episodio> {
+        val identidade = identidadeDaSessao()
+        val temporadas = lerTemporadasApi(animeId)
+        val leitura = fontesDe(animeId, temporadas)
+        val lista = montar(leitura.fontes)
+        if (leitura.completa) registrarProgresso(animeId, temporadas.map { it.numero }.toSet(), lista, identidade = identidade)
+        return lista
+    }
+
+    override suspend fun temporadas(animeId: String): List<Temporada> =
+        temporadasApi(animeId).groupBy { it.numero }.toSortedMap().map { (numero, grupo) ->
+            Temporada(
+                numero = numero,
+                // Dublagem em temporada própria vem com sufixo "(English Dub)": a tela mostra só o nome.
+                titulo = limparTituloTemporada(
+                    grupo.firstNotNullOfOrNull { it.titulo.takeIf(String::isNotBlank) }.orEmpty(),
+                    "Temporada $numero",
+                ),
+                episodios = grupo.maxOf { it.total },
+            )
+        }
+
+    override suspend fun episodiosDaTemporada(animeId: String, temporada: Int): List<Episodio> {
+        val identidade = identidadeDaSessao()
+        val leitura = fontesDaTemporada(animeId, temporada)
+        val lista = montar(leitura.fontes)
+        if (leitura.completa) {
+            registrarProgresso(animeId, temporadasApi(animeId).map { it.numero }.toSet(), lista, temporada, identidade)
+        }
+        return lista
+    }
+
+    /** Temporada que a API informa num painel de episódio (mesma regra de [episodioDe]). */
+    private fun temporadaDoPainel(meta: JSONObject, painel: JSONObject): Int =
+        meta.optInt("season_display_number", 0).takeIf { it > 0 }
+            ?: meta.optInt("season_number", painel.optInt("season_number", 1))
+
+    /**
+     * Mesma fonte das telas: o número da temporada na lista normalizada da série (season_id do painel),
+     * lida só do cache, sem chamada extra. Sem a lista em cache (série ainda não aberta), cai na regra
+     * do painel, que pode diferir quando a série separa dublagens ou renumera temporadas.
+     */
+    private fun temporadaNormalizada(animeId: String, meta: JSONObject, painel: JSONObject): Int {
+        val seasonId = meta.optString("season_id").ifBlank { painel.optString("season_id") }
+        val daLista = seasonId.takeIf { it.isNotBlank() }?.let { id ->
+            lerCache<List<TemporadaApi>>("temporadasApi:$animeId")?.firstOrNull { it.id == id }?.numero
+        }
+        return daLista ?: temporadaDoPainel(meta, painel)
+    }
+
+    /**
+     * Onde o perfil parou, em 1 chamada (a primeira página do histórico) ou 2 (quando o último
+     * episódio acabou e o up_next diz o próximo). Série que não está nessa página: null.
+     */
+    override suspend fun retomada(animeId: String): Retomada? = runCatchingSemCancelamento {
+        val item = paginaDoHistorico(1).firstOrNull { idDaSerie(it) == animeId } ?: return@runCatchingSemCancelamento null
+        val painel = item.optJSONObject("panel") ?: return@runCatchingSemCancelamento null
+        val meta = painel.optJSONObject("episode_metadata") ?: return@runCatchingSemCancelamento null
+        val duracao = duracaoDoEpisodio(meta, painel)
+        val terminado = item.optBoolean("fully_watched") ||
+            (duracao > 0 && item.optLong("playhead", 0) >= duracao)
+        val atual = Retomada(painel.optString("id"), temporadaNormalizada(animeId, meta, painel), meta.optInt("episode_number", 0), terminado)
+        if (!terminado) return@runCatchingSemCancelamento atual
+        val proximo = runCatchingSemCancelamento { proximoDoUpNext(atual.episodioId, animeId) }.getOrNull()
+            ?: return@runCatchingSemCancelamento atual
+        Retomada(proximo.id, proximo.temporada, proximo.numero, false)
+    }.getOrNull() // dica opcional: qualquer falha vira "desconhecido"
+
+    /**
+     * Uma chamada por sessão (o resultado, já mascarado, fica 10 minutos em memória; o corpo
+     * e o endereço inteiro não são guardados). Falha de rede ou resposta estranha = null:
+     * é um enfeite da tela. O JSONException de propósito não vai como causa, porque a mensagem
+     * dele traz o corpo inteiro, com o e-mail, e as causas acabam em log.
+     */
+    override suspend fun emailMascarado(): String? {
+        val identidade = identidadeDaSessao()
+        lerCache<String>("emailMascarado", identidade)?.let { return it }
+        val mascarado = runCatchingSemCancelamento {
+            val texto = cliente.getPrincipal("/accounts/v1/me/profile")
+            val email = try {
+                val raiz = JSONObject(texto)
+                raiz.optString("email").ifBlank { raiz.optJSONObject("data")?.optString("email").orEmpty() }
+            } catch (_: Exception) {
+                ""
+            }
+            mascararEmail(email)
+        }.getOrNull()
+        if (mascarado != null) gravarCache("emailMascarado", mascarado, identidade = identidade)
+        return mascarado
+    }
+
+    /** Pesquisas na Crunchyroll para casar obras do AniList: o teto de uma busca por clique. */
+    private val maxCasamentos = 12
+    private val limiteDeCasamentos = Semaphore(2)
+
+    override suspend fun buscarNoAniList(texto: String, tipo: TipoBuscaAniList): List<ResultadoAniList> {
+        val chave = "anilist:$tipo:${normalizarParaComparar(texto)}"
+        val identidade = identidadeDaSessao()
+        lerCache<List<ResultadoAniList>>(chave, identidade)?.let { return it }
+        val brutos = buscaAniList.buscar(texto, tipo)
+        // Uma busca na Crunchyroll por título (no máximo 12, 2 ao mesmo tempo); 429 ou sessão
+        // vencida param as seguintes, e o que não casou fica sem id (a tela não oferece abrir).
+        val titulos = brutos.flatMap { it.obras }.map { it.titulo }.distinct().take(maxCasamentos)
+        val parar = java.util.concurrent.atomic.AtomicBoolean(false)
+        // null = não procurado (parou antes, ou a consulta falhou): a tela procura no clique, nunca diz "não existe".
+        val candidatos = coroutineScope {
+            titulos.map { titulo ->
                 async {
-                    val temporadaId = temporada.optString("id")
-                    if (temporadaId.isBlank()) return@async Result.success(emptyList<EpisodioFonte>())
-                    runCatchingSemCancelamento {
-                        val audio = temporada.optString("audio_locale")
-                        val numeroTemporada = temporada.optInt("season_number", 1)
-                        val lista = mutableListOf<EpisodioFonte>()
-                        var inicio = 0
-                        var total = Int.MAX_VALUE
-                        while (inicio < total) {
-                            val json = jsonSeguro(
-                                cliente.getPrincipal(
-                                    "/content/v2/cms/seasons/${temporadaId.codificar()}/episodes" +
-                                        "?page_size=$tamanhoPagina&start=$inicio&locale=${locale.codificar()}",
-                                ),
-                            )
-                            val itens = json.optJSONArray("data") ?: JSONArray()
-                            total = json.optInt("total", inicio + itens.length())
-                            for (indiceEp in 0 until itens.length()) {
-                                val item = itens.optJSONObject(indiceEp) ?: continue
-                                val episodio = episodioDe(item, animeId, numeroTemporada)
-                                if (episodio.id.isBlank()) continue
-                                lista += EpisodioFonte(
-                                    item.optString("audio_locale").ifBlank { audio },
-                                    episodio,
-                                    versoesDoEpisodio(item),
-                                )
+                    limiteDeCasamentos.withPermit {
+                        if (parar.get()) return@withPermit titulo to null
+                        titulo to runCatchingSemCancelamento { buscar(titulo) }.getOrElse { erro ->
+                            val dados = erro as? ErroDados
+                            if (dados?.codigo == CodigoErro.LIMITE || dados?.codigo == CodigoErro.SESSAO || dados?.status == 429) {
+                                parar.set(true)
                             }
-                            if (itens.length() == 0) break
-                            inicio += itens.length()
+                            null
                         }
-                        lista
                     }
                 }
-            }.awaitAll()
+            }.awaitAll().toMap()
         }
-        val listadas = resultados.flatMap { it.getOrDefault(emptyList()) }
-        if (listadas.isEmpty()) {
-            resultados.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
+        val resultados = brutos.map { bruto ->
+            ResultadoAniList(
+                nome = bruto.nome,
+                imagem = bruto.imagem,
+                animes = bruto.obras.map { obra ->
+                    val anime = candidatos[obra.titulo]?.let { casarComCatalogo(obra.nomes, obra.ano, obra.formato, it) }
+                    AnimeLigado(obra.titulo, obra.ano, anime?.id, obra.nomes, obra.formato, procurado = candidatos[obra.titulo] != null)
+                },
+            )
         }
+        if (!parar.get()) gravarCache(chave, resultados, identidade = identidade)
+        return resultados
+    }
+
+    /** Uma procura por clique de cada vez; depois de um 429 nada é enviado por alguns segundos. */
+    private val procuraDeObra = Mutex()
+    @Volatile
+    private var procuraEsperaAte = 0L
+
+    override suspend fun procurarObraAniList(obra: AnimeLigado): AnimeLigado = procuraDeObra.withLock {
+        if (relogio() < procuraEsperaAte) throw ErroDados(CodigoErro.LIMITE, null, 429)
+        val achados = try {
+            buscar(obra.titulo)
+        } catch (erro: ErroDados) {
+            if (erro.codigo == CodigoErro.LIMITE || erro.status == 429) procuraEsperaAte = relogio() + 5_000
+            throw erro
+        }
+        val anime = casarComCatalogo(obra.nomes.ifEmpty { listOf(obra.titulo) }, obra.ano, obra.formato, achados)
+        obra.copy(animeId = anime?.id, procurado = true)
+    }
+
+    // ---------------------------------------------------------------- selo "visto"
+
+    /** [confirmadoCom] = total de episódios da série quando o selo foi confirmado pelo progresso de todos eles. */
+    private data class ResultadoVisto(val visto: Visto?, val confirmadoCom: Int? = null)
+
+    /** Por temporada: todos os episódios numerados terminados? [todas] = números de temporada da série. */
+    private data class ProgressoSerie(val todas: Set<Int>, val feitas: Map<Int, Boolean>)
+
+    /** Séries do histórico/Minha lista da sessão atual, com o último episódio do histórico ("" = só a série). */
+    private class Conhecidas(val identidade: String) {
+        val ultimoEpisodio = java.util.concurrent.ConcurrentHashMap<String, String>()
+    }
+
+    @Volatile
+    private var conhecidas = Conhecidas("")
+
+    private fun conhecidasDaSessao(identidade: String = identidadeDaSessao()): Conhecidas {
+        // Fluxo que começou na identidade anterior: escreve num descarte, nunca no conjunto do novo perfil.
+        if (identidade != identidadeDaSessao()) return Conhecidas(identidade)
+        if (conhecidas.identidade != identidade) conhecidas = Conhecidas(identidade)
+        return conhecidas
+    }
+
+    private fun registrarConhecida(serieId: String, episodioId: String, identidade: String = identidadeDaSessao()) {
+        if (serieId.isBlank()) return
+        conhecidasDaSessao(identidade).ultimoEpisodio.merge(serieId, episodioId) { antigo, novo -> antigo.ifBlank { novo } }
+    }
+
+    /**
+     * Aproveita o que o app já baixou: guarda, por temporada, se todos os episódios numerados
+     * estão terminados. Leitura de progresso que falhou conta como não terminado.
+     */
+    private fun registrarProgresso(
+        animeId: String, todas: Set<Int>, lista: List<Episodio>, soTemporada: Int? = null,
+        identidade: String = identidadeDaSessao(),
+    ) {
+        val numerados = lista.filter { it.numero > 0 }
+        val novas = if (soTemporada != null) {
+            mapOf(soTemporada to numerados.all { it.terminado })
+        } else {
+            todas.associateWith { numero -> numerados.filter { it.temporada == numero }.all { it.terminado } }
+        }
+        val chave = "progresso:$animeId"
+        val atual = lerCache<ProgressoSerie>(chave, identidade)
+        gravarCache(chave, ProgressoSerie(todas, atual?.feitas.orEmpty() + novas), identidade = identidade)
+    }
+
+    private val limiteDeVisto = Semaphore(2)
+
+    /** A confirmação pelo progresso lê todas as temporadas: uma série por vez. */
+    private val confirmacaoDeVisto = Semaphore(1)
+
+    /** Selo confirmado pelo progresso vale 6x mais (1 h): só cai se o total de episódios mudar. */
+    private val multiploConfirmado = 60
+
+    private suspend fun totalDeEpisodios(animeId: String): Int = temporadasApi(animeId).sumOf { it.total }
+
+    /**
+     * Selo guardado que ainda vale (null = não há ou precisa refazer). O confirmado pelo progresso
+     * cai quando entra episódio novo (o total da série muda); sem poder conferir, não afirma nada.
+     */
+    private suspend fun seloGuardado(animeId: String, identidade: String): ResultadoVisto? {
+        val guardado = lerCache<ResultadoVisto>("visto:$animeId", identidade) ?: return null
+        val confirmadoCom = guardado.confirmadoCom ?: return guardado
+        // 429 e sessão vencida sobem (quem chamou pausa); outra falha só impede de afirmar.
+        val atual = try {
+            totalDeEpisodios(animeId)
+        } catch (erro: ErroDados) {
+            if (erro.codigo == CodigoErro.LIMITE || erro.codigo == CodigoErro.SESSAO || erro.status == 429) throw erro
+            null
+        } catch (erro: Exception) {
+            if (erro is kotlinx.coroutines.CancellationException) throw erro
+            null
+        }
+        return when (atual) {
+            confirmadoCom -> guardado
+            null -> ResultadoVisto(null)
+            else -> null
+        }
+    }
+
+    /**
+     * Total de episódios da série se TODOS os numerados de TODAS as temporadas estão terminados; null
+     * se algum não está ou se uma leitura falhou. Uma temporada por vez; 429 e sessão vencida sobem.
+     */
+    private suspend fun confirmarPeloProgresso(animeId: String, identidade: String): Int? = confirmacaoDeVisto.withPermit {
+        val temporadas = temporadasApi(animeId)
+        val numeros = temporadas.map { it.numero }.distinct().sorted()
+        if (numeros.isEmpty()) return@withPermit null
+        for (numero in numeros) {
+            val leitura = fontesDaTemporada(animeId, numero)
+            if (!leitura.completa) return@withPermit null
+            val lista = montar(leitura.fontes)
+            registrarProgresso(animeId, numeros.toSet(), lista, numero, identidade)
+            if (lista.any { it.numero > 0 && !it.terminado }) return@withPermit null
+        }
+        temporadas.sumOf { it.total }
+    }
+
+    @Volatile
+    private var vistoPausadoAte = 0L
+
+    /**
+     * Selo da série. O guardado sem total (não confirmado pelo progresso) sai direto; o confirmado precisa
+     * conferir o total de episódios, e essa conferência é uma leitura como as outras: respeita a pausa
+     * de 60 s depois de um 429 e roda sob o limite de 2 leituras. Cancelar a coroutine (o cartão saiu
+     * da tela) solta o lugar e para as leituras.
+     */
+    override suspend fun visto(animeId: String): Visto? {
+        val identidade = identidadeDaSessao()
+        val ultimo = conhecidasDaSessao(identidade).ultimoEpisodio[animeId] ?: return null
+        lerCache<ResultadoVisto>("visto:$animeId", identidade)?.takeIf { it.confirmadoCom == null }?.let { return it.visto }
+        if (relogio() < vistoPausadoAte) return null
+        return limiteDeVisto.withPermit {
+            if (relogio() < vistoPausadoAte) return@withPermit null
+            runCatchingSemCancelamento {
+                seloGuardado(animeId, identidade)?.let { return@runCatchingSemCancelamento it.visto }
+                resolverVisto(animeId, ultimo, identidade)
+            }.getOrElse { erro ->
+                val dados = erro as? ErroDados
+                if (dados?.codigo == CodigoErro.LIMITE || dados?.status == 429) vistoPausadoAte = relogio() + 60_000
+                null
+            }
+        }
+    }
+
+    /** Janela de [MAX_CONFIRMACOES_VISTO]: confirmações completas já feitas nesta hora, por identidade. */
+    private class JanelaDeConfirmacoes(val identidade: String, val inicio: Long) {
+        val feitas = java.util.concurrent.atomic.AtomicInteger()
+    }
+
+    @Volatile
+    private var janelaDeConfirmacoes = JanelaDeConfirmacoes("", 0L)
+
+    private fun podeConfirmar(identidade: String): Boolean {
+        var janela = janelaDeConfirmacoes
+        if (janela.identidade != identidade || relogio() - janela.inicio >= 60 * 60_000L) {
+            janela = JanelaDeConfirmacoes(identidade, relogio()).also { janelaDeConfirmacoes = it }
+        }
+        return janela.feitas.incrementAndGet() <= MAX_CONFIRMACOES_VISTO
+    }
+
+    /**
+     * 1) o que o app já leu (todas as temporadas carregadas e terminadas, ou alguma com episódio
+     * pendente); 2) senão, só para série com último episódio conhecido: o up_next desse episódio
+     * (rota que o app já usa) E o up_next da série (suposição: a rota aceita o id da série e
+     * responde `data` vazio quando não resta nada) têm de vir vazios. Aí confere o
+     * progresso de todos os episódios (quem pulou algum não ganha o selo; ver [confirmarPeloProgresso]).
+     * Só então olha se a série está em lançamento: COMPLETO ou EM_DIA; sem a informação, null.
+     */
+    private suspend fun resolverVisto(animeId: String, ultimo: String, identidade: String): Visto? {
+        val progresso = lerCache<ProgressoSerie>("progresso:$animeId", identidade)
+        var tudo: Boolean? = when {
+            progresso == null -> null
+            progresso.feitas.values.any { !it } -> false
+            progresso.feitas.keys.containsAll(progresso.todas) -> true
+            else -> null
+        }
+        var via = "app"
+        var confirmadoCom: Int? = null
+        var a = "-"
+        var b = "-"
+        if (tudo == null) {
+            via = "up_next"
+            // Sem o que gastar nesta hora: sem selo, sem pedidos (e nada guardado além de uns minutos).
+            if (!podeConfirmar(identidade)) return null
+            if (ultimo.isBlank()) {
+                logVisto("sem_episodio", a, b, null, null)
+                return null
+            }
+            a = consultaUpNext(ultimo)
+            if (a == "vazio") b = consultaUpNext(animeId)
+            tudo = a == "vazio" && b == "vazio"
+            // O up_next não vê episódio pulado: o selo só sai com o progresso de todos os episódios.
+            if (tudo) {
+                confirmadoCom = confirmarPeloProgresso(animeId, identidade)
+                if (confirmadoCom == null) tudo = false
+            }
+        }
+        val emLancamento = if (tudo) anime(animeId).emLancamento else null
+        val visto = emLancamento?.let { if (it) Visto.EM_DIA else Visto.COMPLETO }
+        logVisto(via, a, b, emLancamento, visto)
+        // Quem ainda tem episódio por ver pode mudar logo: guarda menos tempo.
+        // Total 0 (ausente na API) não prova nada: 0 == 0 manteria o selo mesmo com episódio novo. Só
+        // um total maior que 0 vale a hora inteira; sem ele, o selo cai com o cache comum.
+        val totalConfiavel = confirmadoCom?.takeIf { it > 0 && visto != null }
+        gravarCache(
+            "visto:$animeId",
+            ResultadoVisto(visto, totalConfiavel),
+            when {
+                visto == null -> 2
+                totalConfiavel != null -> multiploConfirmado
+                else -> multiploEstrutura
+            },
+            identidade,
+        )
+        return visto
+    }
+
+    /** "vazio", "pendente" ou "erro:<status ou código>". 429 e sessão vencida sobem para quem chamou. */
+    private suspend fun consultaUpNext(id: String): String = try {
+        val json = jsonSeguro(
+            cliente.getPrincipal("/content/v2/discover/up_next/${id.codificar()}?locale=${locale.codificar()}"),
+        )
+        val dados = json.opt("data")
+        if ((dados is JSONArray && dados.length() == 0) || (dados == null && json.optInt("total", -1) == 0)) {
+            "vazio"
+        } else {
+            "pendente"
+        }
+    } catch (erro: ErroDados) {
+        if (erro.codigo == CodigoErro.LIMITE || erro.codigo == CodigoErro.SESSAO || erro.status == 429) throw erro
+        "erro:${erro.status ?: erro.codigo.id}"
+    }
+
+    /** Linha para conferir na TV: o caminho e as respostas, nunca ids, tokens nem corpo. */
+    private fun logVisto(via: String, a: String, b: String, emLancamento: Boolean?, visto: Visto?) {
+        runCatching {
+            android.util.Log.i(
+                "KrunchyTV",
+                "selo via=$via upNextEpisodio=$a upNextSerie=$b emLancamento=${emLancamento ?: "?"} -> ${visto ?: "nenhum"}",
+            )
+        }
+    }
+
+    /** Só as dublagens do episódio dado: o progresso é lido apenas para elas. */
+    private fun fontesDoGrupo(fontes: List<EpisodioFonte>, ids: Set<String>): List<EpisodioFonte> =
+        fontes.filter { fonte -> (fonte.versoes.map { it.id } + fonte.episodio.id).any { it in ids } }
+
+    override suspend fun episodioPorId(animeId: String, episodioId: String): Episodio? {
+        val json = jsonSeguro(
+            cliente.getPrincipal("/content/v2/cms/episodes/${episodioId.codificar()}?locale=${locale.codificar()}"),
+        )
+        val item = json.optJSONArray("data")?.optJSONObject(0) ?: json.optJSONObject("data") ?: return null
+        // A temporada vale pela lista: o season_id do item, senão o número do item se a lista o tem (0 = especiais).
+        val listadas = temporadasApi(animeId)
+        val temporada = listadas.firstOrNull { it.id == item.optString("season_id") }?.numero
+            ?: episodioDe(item, animeId, 0).temporada.takeIf { n -> listadas.any { it.numero == n } }
+            ?: return null
+        val fontes = fontesDoGrupo(fontesDaTemporada(animeId, temporada).fontes, setOf(episodioId))
+        return montar(fontes).firstOrNull { it.id == episodioId || episodioId in it.outrosIds }
+    }
+
+    override suspend fun proximoEpisodio(animeId: String, atual: Episodio): Episodio? {
+        val numeros = temporadasApi(animeId).map { it.numero }.distinct().sorted()
+        var fontes = fontesDaTemporada(animeId, atual.temporada).fontes
+        // Sem ler progresso: só para achar a ordem; o progresso vem só do episódio escolhido.
+        var ordem = montar(fontes, lerProgresso = false)
+        val indice = ordem.indexOfFirst { it.id == atual.id || atual.id in it.outrosIds }
+        if (indice < 0) return null
+        var proximo = ordem.getOrNull(indice + 1)
+        if (proximo == null) {
+            // Virada de temporada: a primeira com episódios depois desta.
+            for (numero in numeros.filter { it > atual.temporada }) {
+                fontes = fontesDaTemporada(animeId, numero).fontes
+                ordem = montar(fontes, lerProgresso = false)
+                proximo = ordem.firstOrNull()
+                if (proximo != null) break
+            }
+        }
+        proximo ?: return null
+        val ids = proximo.outrosIds.toSet() + proximo.id
+        return montar(fontesDoGrupo(fontes, ids)).firstOrNull()
+    }
+
+    /**
+     * Agrupa as dublagens, escolhe o áudio, lê o progresso e protege a gravação quando ele não
+     * foi lido (progressoNaoLido). Com [lerProgresso] falso, só escolhe pelo áudio, sem chamada.
+     */
+    private suspend fun montar(listadas: List<EpisodioFonte>, lerProgresso: Boolean = true): List<Episodio> {
         // A série lista um idioma só; os outros vêm em versions[] de cada episódio.
         val audios = listadas.flatMap { fonte -> fonte.versoes.map { it.audio } + fonte.audio }.distinct()
         // Com um áudio só não há o que escolher: nem consulta a preferência.
@@ -670,7 +1327,7 @@ class RepositorioCrunchyroll(
         }.distinctBy { it.second.episodio.id }
         // Lê o progresso antes de escolher. Série longa não cabe no teto: entram primeiro o
         // que o histórico mostra, a lista, o idioma preferido e a original/pt-BR.
-        var ids = todas.map { it.second.episodio.id }
+        var ids = if (lerProgresso) todas.map { it.second.episodio.id } else emptyList()
         if (ids.size > MAX_IDS_PROGRESSO) {
             val vistos = runCatchingSemCancelamento { idsDoHistorico() }.getOrDefault(emptySet())
             val daLista = listadas.mapTo(HashSet()) { it.episodio.id }
@@ -899,75 +1556,193 @@ class RepositorioCrunchyroll(
         return contagemDe(rating, "up", "up_votes", "likes")
     }
 
-    override suspend fun criarLista(titulo: String): String {
-        val json = jsonSeguro(
-            cliente.post(
-                "$base/content/v2/${conta()}/custom-lists?locale=${locale.codificar()}",
-                JSONObject().put("title", titulo).toString(),
-            ),
-        )
-        val dados = json.optJSONObject("data")
-        val id = dados?.optString("list_id").orEmpty()
-            .ifBlank { json.optString("list_id") }
-            .ifBlank { dados?.optString("id").orEmpty() }
-        if (id.isBlank()) throw ErroDados(CodigoErro.RESPOSTA_INVALIDA)
-        invalidar("crunchylistas")
-        return id
+    /**
+     * Toda escrita em Crunchylista invalida o cache de listas ANTES e DEPOIS (mesmo com erro): uma
+     * leitura que chegue no meio não guarda o estado velho nem o meio-termo.
+     */
+    private suspend fun <T> escreverLista(listaId: String, bloco: suspend (identidade: String) -> T): T {
+        val identidade = identidadeDeEscrita()
+        // Uma escrita por lista de cada vez: ler o tamanho e enviar o POST é um passo só.
+        return trancasDasListas.getOrPut(listaId) { Mutex() }.withLock {
+            exigirIdentidade(identidade) // a espera da trava pode ter atravessado uma troca de perfil
+            invalidarListas()
+            try {
+                bloco(identidade)
+            } finally {
+                invalidarListas()
+            }
+        }
     }
 
-    override suspend fun renomearLista(listaId: String, titulo: String) {
-        cliente.patch(
-            "$base/content/v2/${conta()}/custom-lists/${listaId.codificar()}?locale=${locale.codificar()}",
-            JSONObject().put("title", titulo).toString(),
-        )
+    private val trancasDasListas = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+
+    /** Chave da trava das criações (o id da lista nova ainda não existe). */
+    private val chaveDeCriarLista = "\u0000nova"
+
+    private fun invalidarListas() {
+        versaoDasListas.incrementAndGet()
         invalidar("crunchylistas")
+        invalidar("indiceListas")
     }
 
-    override suspend fun apagarLista(listaId: String) {
-        cliente.delete("$base/content/v2/${conta()}/custom-lists/${listaId.codificar()}?locale=${locale.codificar()}")
-        invalidar("crunchylistas")
+    /** Já não existe (apagado em outro aparelho): numa remoção isso é o resultado que se queria. */
+    private inline fun jaNaoExiste(bloco: () -> Unit) {
+        try {
+            bloco()
+        } catch (erro: ErroDados) {
+            if (erro.status != 404) throw erro
+        }
     }
 
-    override suspend fun adicionarNaLista(listaId: String, animeId: String) {
-        cliente.post(
-            "$base/content/v2/${conta()}/custom-lists/${listaId.codificar()}?locale=${locale.codificar()}",
-            JSONObject().put("content_id", animeId).toString(),
-        )
-        invalidar("crunchylistas")
-    }
-
-    override suspend fun removerDaLista(listaId: String, animeId: String) {
-        // A rota apaga por entryId: procura a entrada do anime paginando a lista.
-        var entradaId: String? = null
-        var pagina = 1
-        while (entradaId == null && pagina <= MAX_PAGINAS_LISTAS) {
-            val json = jsonSeguro(
+    /**
+     * Todos os itens de uma Crunchylista, página por página (teto de [MAX_PAGINAS_LISTAS]); para quando
+     * a página vem curta ou repetida (API que ignora `page`). Erro HTTP, inclusive 404 e 429, sobe.
+     */
+    private suspend fun lerItensDaLista(listaId: String): List<JSONObject> {
+        val itens = mutableListOf<JSONObject>()
+        val vistos = mutableSetOf<String>()
+        for (pagina in 1..MAX_PAGINAS_LISTAS) {
+            val dados = jsonSeguro(
                 cliente.get(
                     "$base/content/v2/${conta()}/custom-lists/${listaId.codificar()}" +
                         "?page=$pagina&page_size=$tamanhoPagina&locale=${locale.codificar()}",
                 ),
-            )
-            val itens = json.optJSONArray("data") ?: JSONArray()
-            for (indice in 0 until itens.length()) {
-                val item = itens.optJSONObject(indice) ?: continue
-                if (idDaSerie(item) == animeId) {
-                    entradaId = item.optString("id")
-                    break
-                }
+            ).optJSONArray("data") ?: JSONArray()
+            var novos = 0
+            for (indice in 0 until dados.length()) {
+                val item = dados.optJSONObject(indice) ?: continue
+                val chave = item.optString("id").ifBlank { (item.optJSONObject("panel") ?: item).optString("id") }
+                if (chave.isNotBlank() && !vistos.add(chave)) continue
+                itens += item
+                novos++
             }
-            if (itens.length() < tamanhoPagina) break
-            pagina++
+            if (dados.length() < tamanhoPagina || novos == 0) break
         }
-        val id = entradaId?.takeIf { it.isNotBlank() } ?: throw ErroDados(CodigoErro.NAO_ENCONTRADO)
-        cliente.delete(
-            "$base/content/v2/${conta()}/custom-lists/${listaId.codificar()}/${id.codificar()}" +
-                "?locale=${locale.codificar()}",
+        return itens
+    }
+
+    /**
+     * "Recentes": o item mais novo da lista primeiro, pelo `modified_at` do ITEM (a única data que o item traz, em
+     * docs/pesquisa/rotas-f2-f7.md; não há campo próprio de "adicionado em"). Sem `modified_at` no item, fica a ordem
+     * da API (não inventamos data); item sem o campo vai ao fim, na ordem da API.
+     */
+    private fun maisRecentesPrimeiro(itens: List<JSONObject>): List<JSONObject> =
+        if (itens.none { instanteDe(it) != null }) itens
+        else itens.sortedByDescending { instanteDe(it) ?: Instant.MIN } // instante real (Z ou fuso); inválida = ausente, no fim; o sort é estável
+
+    private fun instanteDe(item: JSONObject): Instant? =
+        item.optString("modified_at").takeIf { it.isNotBlank() }?.let { runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull() }
+
+    /** Ids das Crunchylistas que a conta tem agora (só o índice, sem ler os itens), na conta já conferida da escrita. */
+    private suspend fun idsDasListas(identidade: String): List<String> {
+        val dados = jsonSeguro(
+            cliente.getPrincipal("/content/v2/${contaDaEscrita(identidade)}/custom-lists?locale=${locale.codificar()}"),
+        ).optJSONArray("data") ?: JSONArray()
+        return (0 until dados.length()).mapNotNull { dados.optJSONObject(it)?.optString("list_id")?.takeIf(String::isNotBlank) }
+    }
+
+    /** O id da lista criada: `data` pode vir como objeto ou como array, com `list_id` ou `id`; ou solto na raiz. */
+    private fun idDaListaCriada(json: JSONObject): String {
+        val dados = json.opt("data")
+        val objeto = when (dados) {
+            is JSONObject -> dados
+            is JSONArray -> dados.optJSONObject(0)
+            else -> null
+        }
+        return objeto?.optString("list_id").orEmpty().ifBlank { objeto?.optString("id").orEmpty() }
+            .ifBlank { json.optString("list_id") }.ifBlank { json.optString("id") }
+    }
+
+    /**
+     * Limite de 10 listas: erro próprio, sem enviar o POST que a Crunchyroll recusaria. Se o POST deu 2xx e o id não veio
+     * na resposta, relê os ids e acha a nova pela diferença antes/depois (nunca pelo título, que pode repetir).
+     * O POST NUNCA é repetido: repetir criaria duas listas.
+     */
+    override suspend fun criarLista(titulo: String): String = escreverLista(chaveDeCriarLista) { identidade ->
+        val antes = idsDasListas(identidade)
+        if (antes.size >= LimitesListas.MAX_LISTAS) throw ErroDados(CodigoErro.LIMITE_LISTAS)
+        val json = jsonSeguro(
+            cliente.post(
+                "$base/content/v2/${contaDaEscrita(identidade)}/custom-lists?locale=${locale.codificar()}",
+                JSONObject().put("title", titulo).toString(),
+            ),
         )
-        invalidar("crunchylistas")
+        idDaListaCriada(json).ifBlank {
+            val novas = idsDasListas(identidade) - antes.toSet()
+            novas.singleOrNull() ?: throw ErroDados(CodigoErro.RESPOSTA_INVALIDA)
+        }
+    }
+
+    override suspend fun renomearLista(listaId: String, titulo: String) = escreverLista(listaId) { identidade ->
+        cliente.patch(
+            "$base/content/v2/${contaDaEscrita(identidade)}/custom-lists/${listaId.codificar()}?locale=${locale.codificar()}",
+            JSONObject().put("title", titulo).toString(),
+        )
+        Unit
+    }
+
+    /** Apagar o que já foi apagado (404) é sucesso. */
+    override suspend fun apagarLista(listaId: String) = escreverLista(listaId) { identidade ->
+        jaNaoExiste {
+            cliente.delete("$base/content/v2/${contaDaEscrita(identidade)}/custom-lists/${listaId.codificar()}?locale=${locale.codificar()}")
+        }
+    }
+
+    /**
+     * Já estar na lista é sucesso (nada é enviado); lista com 100 séries dá [CodigoErro.LIMITE_SERIES_LISTA]
+     * sem enviar o POST. Custa uma leitura da lista (uma página se couber em [tamanhoPagina]).
+     */
+    override suspend fun adicionarNaLista(listaId: String, animeId: String) = escreverLista(listaId) { identidade ->
+        val itens = lerItensDaLista(listaId)
+        if (itens.any { idDaSerie(it) == animeId }) return@escreverLista
+        if (itens.size >= LimitesListas.MAX_SERIES_POR_LISTA) throw ErroDados(CodigoErro.LIMITE_SERIES_LISTA)
+        try {
+            cliente.post(
+                "$base/content/v2/${contaDaEscrita(identidade)}/custom-lists/${listaId.codificar()}?locale=${locale.codificar()}",
+                JSONObject().put("content_id", animeId).toString(),
+            )
+        } catch (erro: ErroDados) {
+            if (erro.status != 409) throw erro // 409: já estava na lista, o que se queria
+        }
+    }
+
+    /**
+     * A rota apaga por entryId: procura a entrada do anime paginando a lista. Anime que já saiu,
+     * lista que já foi apagada e DELETE com 404 são sucesso (o anime não está mais lá).
+     */
+    override suspend fun removerDaLista(listaId: String, animeId: String) = escreverLista(listaId) { identidade ->
+        jaNaoExiste {
+            var entradaId: String? = null
+            var pagina = 1
+            while (entradaId == null && pagina <= MAX_PAGINAS_LISTAS) {
+                val json = jsonSeguro(
+                    cliente.get(
+                        "$base/content/v2/${conta()}/custom-lists/${listaId.codificar()}" +
+                            "?page=$pagina&page_size=$tamanhoPagina&locale=${locale.codificar()}",
+                    ),
+                )
+                val itens = json.optJSONArray("data") ?: JSONArray()
+                for (indice in 0 until itens.length()) {
+                    val item = itens.optJSONObject(indice) ?: continue
+                    if (idDaSerie(item) == animeId) {
+                        entradaId = item.optString("id")
+                        break
+                    }
+                }
+                if (itens.length() < tamanhoPagina) break
+                pagina++
+            }
+            val id = entradaId?.takeIf { it.isNotBlank() } ?: return@jaNaoExiste
+            cliente.delete(
+                "$base/content/v2/${contaDaEscrita(identidade)}/custom-lists/${listaId.codificar()}/${id.codificar()}" +
+                    "?locale=${locale.codificar()}",
+            )
+        }
     }
 
     override suspend fun limparHistorico() {
-        cliente.delete("$base/content/v2/${conta()}/watch-history?locale=${locale.codificar()}")
+        val identidade = identidadeDeEscrita()
+        cliente.delete("$base/content/v2/${contaDaEscrita(identidade)}/watch-history?locale=${locale.codificar()}")
     }
 
     override suspend fun calendario(inicioMs: Long, fimMs: Long): List<Lancamento> {
@@ -1014,10 +1789,11 @@ class RepositorioCrunchyroll(
     }
 
     override suspend fun marcarAssistido(episodioId: String) {
+        val identidade = identidadeDeEscrita() // a leitura da duração pode atravessar uma troca de perfil
         val duracao = duracaoPorId(episodioId)
         if (duracao <= 0) throw ErroDados(CodigoErro.RESPOSTA_INVALIDA)
         cliente.post(
-            "$base/content/v2/${conta()}/playheads",
+            "$base/content/v2/${contaDaEscrita(identidade)}/playheads",
             JSONObject().put("content_id", episodioId).put("playhead", duracao).toString(),
         )
     }
@@ -1174,6 +1950,7 @@ class RepositorioCrunchyroll(
         return base.copy(
             id = serieId,
             titulo = tituloSerie.ifBlank { base.titulo },
+            arteSemLogo = arteSemLogoDe(serieId),
         )
     }
 
@@ -1203,6 +1980,9 @@ class RepositorioCrunchyroll(
                 .map(::nomeAudio).distinct(),
             estudio = null,
             elenco = emptyList(),
+            // Painel de episódio traz o id do episódio, não o da série.
+            arteSemLogo = if (objeto.has("episode_metadata")) null else arteSemLogoDe(id),
+            emLancamento = if (meta.has("is_simulcast")) meta.optBoolean("is_simulcast") else null,
         )
     }
 

@@ -200,8 +200,8 @@ class EtapaE5cPerfisTest {
         // Move para Fundo 3 -> prévia ao vivo muda para fundo3!
         pressionar(Key.DirectionRight)
         regra.onNodeWithTag("perfil:fundo:item:fn3").assertIsFocused()
-        regra.onNodeWithTag("perfil:catalogo:fundo", useUnmergedTree = true)
-            .assert(SemanticsMatcher.expectValue(ChaveFundoPerfilUrl, fundo3))
+        // O painel esquerdo mostra o fundo em foco ao vivo (espera 140 ms de foco parado).
+        aguardarFundoEstavel("imagem", fundo3, "perfil:editar:fundo_preview")
         capturarE5c("editar_fundo")
 
         // Volta sem confirmar -> fundo volta para fundo2 e foco em Fundo.
@@ -213,7 +213,7 @@ class EtapaE5cPerfisTest {
         // 6) Navega até Apagar perfil -> abre popup de confirmação com foco inicial em Cancelar.
         pressionar(Key.DirectionDown, 2) // Infantil -> Salvar
         regra.onNodeWithTag("perfil:editar:salvar").assertIsFocused()
-        pressionar(Key.DirectionRight, 2) // Cancelar -> Apagar perfil
+        pressionar(Key.DirectionLeft, 2) // Pronto -> Cancelar -> Apagar perfil
         regra.onNodeWithTag("perfil:editar:apagar").assertIsFocused()
         pressionar(Key.DirectionCenter)
 
@@ -369,7 +369,7 @@ class EtapaE5cPerfisTest {
         aguardarTag("perfil:editar:tela")
 
         pressionar(Key.DirectionDown, 4) // Avatar -> Fundo -> Infantil -> Salvar
-        pressionar(Key.DirectionRight, 2) // Cancelar -> Apagar
+        pressionar(Key.DirectionLeft, 2) // Pronto -> Cancelar -> Apagar
         regra.onNodeWithTag("perfil:editar:apagar").assertIsFocused()
         pressionar(Key.DirectionCenter)
 

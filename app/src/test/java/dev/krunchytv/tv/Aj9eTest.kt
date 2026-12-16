@@ -156,20 +156,25 @@ class Aj9eTest {
         passar()
     }
 
-    /** Depois de cada passo, nenhum cartão visível pode estar cortado pela borda da grade. */
+    /**
+     * Depois de cada passo, o cartão em foco (já ampliado) está inteiro dentro da grade e da tela. Os outros
+     * podem aparecer só pela ponta, na borda direita: é a dica de que há mais itens.
+     */
     private fun cartoesInteiros(passo: String) {
         val grade = regra.onNodeWithTag("perfil:fundo:grade").fetchSemanticsNode().boundsInRoot
         val cartao = SemanticsMatcher("cartão de fundo") {
             it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("perfil:fundo:item:") == true
         }
-        regra.onAllNodes(cartao).fetchSemanticsNodes().forEach {
-            val visivel = it.boundsInRoot
-            if (visivel.width <= 0f || visivel.height <= 0f) return@forEach
-            assertTrue(
-                "$passo: ${it.config[SemanticsProperties.TestTag]} cortado ($visivel em $grade)",
-                visivel.width >= it.size.width - 2,
-            )
+        val emFoco = regra.onAllNodes(cartao).fetchSemanticsNodes().filter {
+            it.config.getOrNull(SemanticsProperties.Focused) == true
         }
+        assertEquals("$passo: exatamente um cartão em foco", 1, emFoco.size)
+        val visivel = emFoco.single().boundsInRoot
+        assertTrue(
+            "$passo: cartão em foco cortado ($visivel em $grade)",
+            visivel.left >= grade.left - 1 && visivel.right <= grade.right + 1 &&
+                visivel.top >= grade.top - 1 && visivel.bottom <= grade.bottom + 1,
+        )
     }
 
     @Test
@@ -218,7 +223,7 @@ class Aj9eTest {
     }
 
     @Test
-    fun catalogoNaoComponhaOFundoGrandeENadaGravaAteSalvar() {
+    fun painelMostraOFundoEmTodasAsTelasENadaGravaAteSalvar() {
         val falso = PerfisRepositorioFalso()
         val gravacoes = mutableListOf<String>()
         val categorias = porCategoria(falso)
@@ -235,11 +240,11 @@ class Aj9eTest {
         }
         abrirEditor(falso, contando)
         abrirCatalogo("avatar")
-        assertEquals(0, regra.onAllNodesWithTag("perfil:editar:fundo_preview").fetchSemanticsNodes().size)
+        assertEquals(1, regra.onAllNodesWithTag("perfil:editar:fundo_preview").fetchSemanticsNodes().size)
         tecla(Key.DirectionRight)
         tecla(Key.DirectionCenter)
         abrirCatalogo("fundo")
-        assertEquals(0, regra.onAllNodesWithTag("perfil:editar:fundo_preview").fetchSemanticsNodes().size)
+        assertEquals(1, regra.onAllNodesWithTag("perfil:editar:fundo_preview").fetchSemanticsNodes().size)
         tecla(Key.DirectionRight)
         tecla(Key.DirectionCenter)
         esperar("perfil:editar:fundo_preview")

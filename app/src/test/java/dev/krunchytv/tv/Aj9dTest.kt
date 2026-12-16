@@ -72,6 +72,9 @@ class Aj9dTest {
         val base = RepositorioFalso { nome -> contexto.assets.open(nome).bufferedReader().use { it.readText() } }
         val chamadas = mutableListOf<String>()
         val repo = object : Repositorio by base {
+            override suspend fun temporadas(animeId: String) = temporadasDe(episodios(animeId))
+            override suspend fun episodiosDaTemporada(animeId: String, temporada: Int) = episodios(animeId).filter { it.temporada == temporada }
+            override suspend fun episodioPorId(animeId: String, episodioId: String) = episodios(animeId).firstOrNull { it.id == episodioId }
             override suspend fun episodios(animeId: String): List<Episodio> {
                 val modelo = base.episodios(animeId).first()
                 return (1..8).map { modelo.copy(id = "e$it", temporada = 1, numero = it, curtidas = null, progressoSeg = 0) }

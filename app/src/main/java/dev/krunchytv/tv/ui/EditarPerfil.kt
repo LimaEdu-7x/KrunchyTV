@@ -1,51 +1,45 @@
 package dev.krunchytv.tv.ui
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,16 +52,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -75,18 +72,32 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.toBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.compositionLocalOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 internal enum class SubTelaEditarPerfil {
     Formulario,
@@ -97,26 +108,20 @@ internal enum class SubTelaEditarPerfil {
 
 private const val MAX_CARACTERES_NOME_PERFIL = 24
 
-private fun Modifier.scrimLocalCabecalho(): Modifier = drawBehind {
-    val cx = size.width * 0.42f
-    val cy = size.height * 0.50f
-    val rx = (size.width * 0.68f).coerceAtLeast(1f)
-    val ry = (size.height * 1.10f).coerceAtLeast(1f)
-    val pivot = Offset(cx, cy)
-    scale(scaleX = 1f, scaleY = ry / rx, pivot = pivot) {
-        drawCircle(
-            brush = Brush.radialGradient(
-                0f to Color(0xFF101116).copy(alpha = 0.62f),
-                0.55f to Color(0xFF101116).copy(alpha = 0.36f),
-                1f to Color.Transparent,
-                center = pivot,
-                radius = rx,
-            ),
-            radius = rx,
-            center = pivot,
-        )
-    }
-}
+/** Painel esquerdo fixo das três telas: 43% da largura, altura inteira, encostado nas bordas. */
+private const val FRACAO_PAINEL_PERFIL = 0.43f
+
+private val TAMANHO_AVATAR_PAINEL = 190.dp
+private val TAMANHO_AVATAR_CATALOGO = 110.dp
+private val LARGURA_FUNDO_CATALOGO = 205.dp
+
+/** 16:9 exato (115,3 dp): a miniatura aparece inteira, sem corte. */
+private val ALTURA_FUNDO_CATALOGO = 205.dp * 9f / 16f
+
+private val FUNDO_EDITOR = Color(0xFF14151A)
+
+/** Chave de teste: a foto que o painel esquerdo mostra agora (vazia = inicial sobre o degradê). */
+val ChaveAvatarPreviaUrl = SemanticsPropertyKey<String>("AvatarPreviaUrl")
 
 private sealed interface EstadoGradeRecurso<out T> {
     data object Carregando : EstadoGradeRecurso<Nothing>
@@ -131,13 +136,13 @@ private enum class AcaoErroPerfil {
     CarregarFundos,
 }
 
+/** Fundo em foco no catálogo; [url] nulo é o "Padrão" (sem fundo). */
+private data class PreviaFundo(val url: String?)
+
 /**
- * E5c: Tela cheia de Editar / Novo perfil no estilo Ajustes:
- * - Fundo ao vivo com o mesmo crossfade (400 ms) da tela "Quem está assistindo?".
- * - Campos: Nome (teclado na tela), Avatar (grade com rolagem; foco aumenta), Fundo (grade 16:9
- *   com prévia ao vivo), Perfil infantil (interruptor, quando suportado).
- * - Ações: Salvar (desabilitado com nome vazio), Cancelar e, só em editar quando permitido,
- *   "Apagar perfil" com popup de confirmação (focus trap, foco inicial em Cancelar).
+ * Editor de perfil no layout da Crunchyroll: painel esquerdo fixo com o fundo do perfil,
+ * a foto redonda e o nome, que mudam ao vivo com o foco; à direita, uma de quatro telas (preferências,
+ * nome, avatar, plano de fundo). Pronto grava; Cancelar e Voltar descartam.
  */
 @Composable
 internal fun TelaEditarPerfil(
@@ -156,6 +161,7 @@ internal fun TelaEditarPerfil(
     var avatarUrl by remember(perfilInicial?.id) { mutableStateOf(perfilInicial?.avatarUrl) }
     var fundoUrl by remember(perfilInicial?.id) { mutableStateOf(perfilInicial?.fundo) }
     var infantil by remember(perfilInicial?.id) { mutableStateOf(perfilInicial?.infantil ?: false) }
+    var perfilCriado by remember { mutableStateOf<PerfilUsuario?>(null) }
 
     var subTela by remember(perfilInicial?.id) { mutableStateOf(SubTelaEditarPerfil.Formulario) }
     var campoRetornoFormulario by remember { mutableStateOf("nome") }
@@ -170,6 +176,10 @@ internal fun TelaEditarPerfil(
     var estadoFundos by remember { mutableStateOf<EstadoGradeRecurso<CategoriaFundos>>(EstadoGradeRecurso.Carregando) }
     var recarregarAvataresSeq by remember { mutableIntStateOf(0) }
     var recarregarFundosSeq by remember { mutableIntStateOf(0) }
+
+    // Item em foco no catálogo: o painel esquerdo mostra ele ao vivo, sem gravar nada.
+    var previaAvatar by remember { mutableStateOf<String?>(null) }
+    var previaFundo by remember { mutableStateOf<PreviaFundo?>(null) }
 
     val podeApagar = perfilInicial != null && gerenciamento.podeApagar(perfilInicial)
     val mostrarInfantil = gerenciamento.suportaPerfilInfantil
@@ -201,6 +211,22 @@ internal fun TelaEditarPerfil(
             infantil = infantil,
         )
     }
+    val perfilPainel = previaAvatar?.let { perfilPrevia.copy(avatarUrl = it) } ?: perfilPrevia
+
+    // O fundo do painel espera o foco parar 140 ms antes de trocar: segurar a seta não baixa um PNG por item.
+    val fundoAlvo = if (previaFundo != null) previaFundo?.url else fundoUrl
+    var fundoPainel by remember { mutableStateOf(fundoAlvo) }
+    LaunchedEffect(fundoAlvo) {
+        if (fundoAlvo == fundoPainel) return@LaunchedEffect
+        if (previaFundo != null && !reduzirMovimento) delay(140)
+        fundoPainel = fundoAlvo
+    }
+
+    // Sair do catálogo (escolhendo ou não) desfaz a prévia na hora, sem esperar a transição.
+    LaunchedEffect(subTela) {
+        if (subTela != SubTelaEditarPerfil.Avatar) previaAvatar = null
+        if (subTela != SubTelaEditarPerfil.Fundo) previaFundo = null
+    }
 
     // Carrega avatares ao entrar na sub-tela Avatar.
     LaunchedEffect(subTela, recarregarAvataresSeq) {
@@ -209,9 +235,8 @@ internal fun TelaEditarPerfil(
             try {
                 val lista = gerenciamento.avataresPorCategoria()
                 estadoAvatares = EstadoGradeRecurso.Pronto(lista)
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Throwable) {
+                if (e.cancelamentoDeVerdade()) throw e
                 val erroCat = mapearErroParaCatalogo(e)
                 estadoAvatares = EstadoGradeRecurso.Erro(erroCat)
                 erroPopup = erroCat
@@ -227,9 +252,8 @@ internal fun TelaEditarPerfil(
             try {
                 val lista = gerenciamento.fundosPorCategoria()
                 estadoFundos = EstadoGradeRecurso.Pronto(lista)
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Throwable) {
+                if (e.cancelamentoDeVerdade()) throw e
                 val erroCat = mapearErroParaCatalogo(e)
                 estadoFundos = EstadoGradeRecurso.Erro(erroCat)
                 erroPopup = erroCat
@@ -243,16 +267,22 @@ internal fun TelaEditarPerfil(
         salvando = true
         escopo.launch {
             try {
+                // Depois que criarPerfil deu certo, o que falhou foi recarregar: o Tentar edita o perfil
+                // criado (editarPerfil), nunca cria outro.
+                val base = perfilInicial ?: perfilCriado
                 val dados = DadosPerfilEdicao(
                     nome = nome.trim(),
                     avatarUrl = avatarUrl,
                     fundoUrl = fundoUrl,
                     infantil = infantil,
+                    // Só vai o que mudou: valor igual ao de antes = "não mexi". fundoMudou com fundoUrl nulo = "Sem fundo".
+                    avatarMudou = base == null || avatarUrl != base.avatarUrl,
+                    fundoMudou = base == null || fundoUrl != base.fundo,
                 )
-                val salvo = if (perfilInicial != null) {
-                    gerenciamento.editarPerfil(perfilInicial.id, dados)
+                val salvo = if (base != null) {
+                    gerenciamento.editarPerfil(base.id, dados)
                 } else {
-                    gerenciamento.criarPerfil(dados)
+                    gerenciamento.criarPerfil(dados).also { perfilCriado = it }
                 }
                 // "salvando" fica ligado até a lista recarregar: o editor não reabre com o valor velho.
                 aoSalvarComSucesso(
@@ -260,11 +290,9 @@ internal fun TelaEditarPerfil(
                     if (ehEdicao) "Perfil salvo" else "Perfil criado",
                 )
                 salvando = false
-            } catch (e: CancellationException) {
-                salvando = false
-                throw e
             } catch (e: Throwable) {
                 salvando = false
+                if (e.cancelamentoDeVerdade()) throw e
                 erroPopup = mapearErroParaCatalogo(e)
                 acaoErroAtiva = AcaoErroPerfil.Salvar
             }
@@ -281,11 +309,9 @@ internal fun TelaEditarPerfil(
                 gerenciamento.apagarPerfil(alvo.id)
                 aoApagarComSucesso(alvo.id, "Perfil apagado")
                 apagando = false
-            } catch (e: CancellationException) {
-                apagando = false
-                throw e
             } catch (e: Throwable) {
                 apagando = false
+                if (e.cancelamentoDeVerdade()) throw e
                 erroPopup = mapearErroParaCatalogo(e)
                 acaoErroAtiva = AcaoErroPerfil.Apagar
             }
@@ -346,137 +372,137 @@ internal fun TelaEditarPerfil(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color(0xFF14151A))
+            .background(FUNDO_EDITOR)
             .testTag("perfil:editar:tela"),
     ) {
-        // Fundo escolhido atrás do formulário. Os catálogos são opacos: nem compõe nem decodifica ali.
-        if (subTela != SubTelaEditarPerfil.Avatar && subTela != SubTelaEditarPerfil.Fundo) {
-            FundoPerfil(
-                urlFundo = fundoUrl,
+        Row(Modifier.fillMaxSize()) {
+            PainelPerfilLateral(
+                perfil = perfilPainel,
+                fundoUrl = fundoPainel,
                 urlFundoBlur = urlFundoBlur,
-                modifier = Modifier.fillMaxSize(),
-                tag = "perfil:editar:fundo_preview",
+                ehPrincipal = perfilInicial?.principal == true,
+                modifier = Modifier
+                    .weight(FRACAO_PAINEL_PERFIL)
+                    .fillMaxHeight(),
             )
-        }
 
-        val duracaoTroca = if (reduzirMovimento) 0 else 220
-        Box(
-            Modifier
-                .fillMaxSize()
-                .focusProperties { canFocus = !algumPopupAberto },
-        ) {
-            AnimatedContent(
-                targetState = subTela,
-                transitionSpec = {
-                    val entrar = if (reduzirMovimento) {
-                        EnterTransition.None
-                    } else {
-                        fadeIn(tween(duracaoTroca, easing = CurvaMovimento)) +
-                            scaleIn(initialScale = 0.98f, animationSpec = tween(duracaoTroca, easing = CurvaMovimento))
-                    }
-                    val sair = if (reduzirMovimento) {
-                        ExitTransition.None
-                    } else {
-                        fadeOut(tween(160, easing = CurvaMovimento)) +
-                            scaleOut(targetScale = 0.98f, animationSpec = tween(160, easing = CurvaMovimento))
-                    }
-                    entrar togetherWith sair
-                },
-                label = "subTelaEditarPerfil",
-            ) { atual ->
-                when (atual) {
-                    SubTelaEditarPerfil.Formulario -> {
-                        FormularioEditarPerfil(
-                            ehEdicao = ehEdicao,
-                            perfilPrevia = perfilPrevia,
-                            nome = nome,
-                            nomeValido = nomeValido,
-                            fundoUrl = fundoUrl,
-                            infantil = infantil,
-                            mostrarInfantil = mostrarInfantil,
-                            podeApagar = podeApagar,
-                            ehPrincipal = perfilInicial?.principal == true,
-                            salvando = salvando,
-                            apagando = apagando,
-                            focoNome = focoNome,
-                            focoAvatar = focoAvatar,
-                            focoFundo = focoFundo,
-                            focoInfantil = focoInfantil,
-                            focoSalvar = focoSalvar,
-                            focoCancelar = focoCancelar,
-                            focoApagar = focoApagar,
-                            aoAbrirNome = {
-                                campoRetornoFormulario = "nome"
-                                subTela = SubTelaEditarPerfil.Nome
-                            },
-                            aoAbrirAvatar = {
-                                campoRetornoFormulario = "avatar"
-                                subTela = SubTelaEditarPerfil.Avatar
-                            },
-                            aoAbrirFundo = {
-                                campoRetornoFormulario = "fundo"
-                                subTela = SubTelaEditarPerfil.Fundo
-                            },
-                            aoAlternarInfantil = { infantil = !infantil },
-                            aoSalvar = ::executarSalvar,
-                            aoCancelar = { if (!salvando && !apagando) aoCancelar() },
-                            aoPedirApagar = {
-                                campoRetornoFormulario = "apagar"
-                                popupApagarAberto = true
-                            },
-                        )
-                    }
+            Box(
+                Modifier
+                    .weight(1f - FRACAO_PAINEL_PERFIL)
+                    .fillMaxHeight()
+                    .focusProperties { canFocus = !algumPopupAberto },
+            ) {
+                AnimatedContent(
+                    targetState = subTela,
+                    transitionSpec = {
+                        val entrar = if (reduzirMovimento) {
+                            EnterTransition.None
+                        } else {
+                            // Como as listas: a tela velha sai primeiro (90 ms), a nova entra depois; nunca as duas misturadas.
+                            fadeIn(tween(140, delayMillis = 90, easing = CurvaMovimento))
+                        }
+                        val sair = if (reduzirMovimento) {
+                            ExitTransition.None
+                        } else {
+                            fadeOut(tween(90, easing = CurvaMovimento))
+                        }
+                        entrar togetherWith sair
+                    },
+                    label = "subTelaEditarPerfil",
+                ) { atual ->
+                    when (atual) {
+                        SubTelaEditarPerfil.Formulario -> {
+                            FormularioEditarPerfil(
+                                ehEdicao = ehEdicao,
+                                perfilPrevia = perfilPrevia,
+                                nome = nome,
+                                nomeValido = nomeValido,
+                                fundoUrl = fundoUrl,
+                                infantil = infantil,
+                                mostrarInfantil = mostrarInfantil,
+                                podeApagar = podeApagar,
+                                salvando = salvando,
+                                apagando = apagando,
+                                focoNome = focoNome,
+                                focoAvatar = focoAvatar,
+                                focoFundo = focoFundo,
+                                focoInfantil = focoInfantil,
+                                focoSalvar = focoSalvar,
+                                focoCancelar = focoCancelar,
+                                focoApagar = focoApagar,
+                                aoAbrirNome = {
+                                    campoRetornoFormulario = "nome"
+                                    subTela = SubTelaEditarPerfil.Nome
+                                },
+                                aoAbrirAvatar = {
+                                    campoRetornoFormulario = "avatar"
+                                    subTela = SubTelaEditarPerfil.Avatar
+                                },
+                                aoAbrirFundo = {
+                                    campoRetornoFormulario = "fundo"
+                                    subTela = SubTelaEditarPerfil.Fundo
+                                },
+                                aoAlternarInfantil = { infantil = !infantil },
+                                aoSalvar = ::executarSalvar,
+                                aoCancelar = { if (!salvando && !apagando) aoCancelar() },
+                                aoPedirApagar = {
+                                    campoRetornoFormulario = "apagar"
+                                    popupApagarAberto = true
+                                },
+                            )
+                        }
 
-                    SubTelaEditarPerfil.Nome -> {
-                        SubTelaNomePerfil(
-                            nomeAtual = nome,
-                            aoMudarNome = { novo ->
-                                nome = novo.take(MAX_CARACTERES_NOME_PERFIL)
-                            },
-                            aoConcluir = {
-                                campoRetornoFormulario = "nome"
-                                subTela = SubTelaEditarPerfil.Formulario
-                            },
-                        )
-                    }
+                        SubTelaEditarPerfil.Nome -> {
+                            SubTelaNomePerfil(
+                                nomeAtual = nome,
+                                aoMudarNome = { novo ->
+                                    nome = novo.take(MAX_CARACTERES_NOME_PERFIL)
+                                },
+                                aoConcluir = {
+                                    campoRetornoFormulario = "nome"
+                                    subTela = SubTelaEditarPerfil.Formulario
+                                },
+                            )
+                        }
 
-                    SubTelaEditarPerfil.Avatar -> {
-                        SubTelaCatalogo(
-                            tipo = "avatar",
-                            titulo = "Escolher avatar",
-                            estado = estadoAvatares,
-                            categorias = { lista ->
-                                lista.map { c -> Categoria(c.nome, c.avatares.map { ItemCatalogo(it.id, it.url, it.url) }) }
-                            },
-                            selecionadoUrl = avatarUrl,
-                            perfilPrevia = perfilPrevia,
-                            previaDoItem = { perfil, item -> perfil.copy(avatarUrl = item.url) },
-                            aoEscolher = { escolhido ->
-                                avatarUrl = escolhido
-                                campoRetornoFormulario = "avatar"
-                                subTela = SubTelaEditarPerfil.Formulario
-                            },
-                        )
-                    }
+                        SubTelaEditarPerfil.Avatar -> {
+                            SubTelaCatalogo(
+                                tipo = "avatar",
+                                titulo = "Escolha um avatar",
+                                estado = estadoAvatares,
+                                categorias = { lista ->
+                                    lista.map { c -> Categoria(c.nome, c.avatares.map { ItemCatalogo(it.id, it.url, it.url) }) }
+                                },
+                                selecionadoUrl = avatarUrl,
+                                aoPrever = { item -> previaAvatar = item?.url },
+                                aoVoltar = { subTela = SubTelaEditarPerfil.Formulario },
+                                aoEscolher = { escolhido ->
+                                    avatarUrl = escolhido
+                                    campoRetornoFormulario = "avatar"
+                                    subTela = SubTelaEditarPerfil.Formulario
+                                },
+                            )
+                        }
 
-                    SubTelaEditarPerfil.Fundo -> {
-                        SubTelaCatalogo(
-                            tipo = "fundo",
-                            titulo = "Escolher fundo",
-                            estado = estadoFundos,
-                            categorias = { lista ->
-                                listOf(Categoria("Padrão", listOf(ItemCatalogo("padrao", "", "")))) +
-                                    lista.map { c -> Categoria(c.nome, c.fundos.map { ItemCatalogo(it.id, it.url, it.miniatura) }) }
-                            },
-                            selecionadoUrl = fundoUrl,
-                            perfilPrevia = perfilPrevia,
-                            previaDoItem = { perfil, item -> perfil.copy(fundo = item.miniatura.ifBlank { null }) },
-                            aoEscolher = { escolhido ->
-                                fundoUrl = escolhido
-                                campoRetornoFormulario = "fundo"
-                                subTela = SubTelaEditarPerfil.Formulario
-                            },
-                        )
+                        SubTelaEditarPerfil.Fundo -> {
+                            SubTelaCatalogo(
+                                tipo = "fundo",
+                                titulo = "Escolha um plano de fundo",
+                                estado = estadoFundos,
+                                categorias = { lista ->
+                                    listOf(Categoria("Padrão", listOf(ItemCatalogo("padrao", "", "")))) +
+                                        lista.map { c -> Categoria(c.nome, c.fundos.map { ItemCatalogo(it.id, it.url, it.miniatura) }) }
+                                },
+                                selecionadoUrl = fundoUrl,
+                                aoPrever = { item -> previaFundo = item?.let { PreviaFundo(it.url.ifBlank { null }) } },
+                                aoVoltar = { subTela = SubTelaEditarPerfil.Formulario },
+                                aoEscolher = { escolhido ->
+                                    fundoUrl = escolhido
+                                    campoRetornoFormulario = "fundo"
+                                    subTela = SubTelaEditarPerfil.Formulario
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -524,6 +550,158 @@ internal fun TelaEditarPerfil(
     }
 }
 
+/**
+ * Painel esquerdo fixo: o fundo do perfil preenche tudo (decodificado no tamanho do painel, com a mesma
+ * proporção, para não esticar), a foto de [TAMANHO_AVATAR_PAINEL] com borda branca um pouco acima do
+ * centro e o nome embaixo. Fundo e foto trocam em crossfade, sem piscar.
+ */
+@Composable
+private fun PainelPerfilLateral(
+    perfil: PerfilUsuario,
+    fundoUrl: String?,
+    urlFundoBlur: String,
+    ehPrincipal: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier.clipToBounds().testTag("perfil:editar:painel")) {
+        val densidade = LocalDensity.current
+        val larguraPx = with(densidade) { maxWidth.roundToPx() }.coerceAtLeast(1)
+        val alturaPx = with(densidade) { maxHeight.roundToPx() }.coerceAtLeast(1)
+        // Em 4K o painel passa do limite de decodificação; reduz os dois lados juntos.
+        val escala = minOf(
+            1f,
+            FUNDO_PERFIL_LARGURA_MAX_PX / larguraPx.toFloat(),
+            FUNDO_PERFIL_ALTURA_MAX_PX / alturaPx.toFloat(),
+        )
+        FundoPerfil(
+            urlFundo = fundoUrl,
+            urlFundoBlur = urlFundoBlur,
+            larguraMaxPx = (larguraPx * escala).roundToInt(),
+            alturaMaxPx = (alturaPx * escala).roundToInt(),
+            modifier = Modifier.fillMaxSize(),
+            tag = "perfil:editar:fundo_preview",
+        )
+        // Escurece só a base, onde fica o nome: o fundo escolhido continua inteiro por cima.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.50f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.42f),
+                    ),
+                ),
+        )
+        Column(
+            Modifier
+                .align(Alignment.Center)
+                .offset(y = (-26).dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            AvatarPreviaAoVivo(
+                perfil = perfil,
+                tamanho = TAMANHO_AVATAR_PAINEL,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .border(3.dp, Color.White, CircleShape)
+                    .testTag("perfil:editar:previa"),
+            )
+            Texto(
+                texto = perfil.nome,
+                estilo = Textos.tituloFileira.copy(
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 10f),
+                ),
+                cor = Cores.texto,
+                maxLinhas = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .widthIn(max = 320.dp)
+                    .testTag("perfil:editar:previa:nome"),
+            )
+            if (perfil.infantil || ehPrincipal) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (perfil.infantil) {
+                        Selo(
+                            texto = "Infantil",
+                            corFundo = Cores.destaque.copy(alpha = 0.24f),
+                            corTexto = Cores.texto,
+                        )
+                    }
+                    if (ehPrincipal) {
+                        Selo(
+                            texto = "Principal",
+                            corFundo = Color.White.copy(alpha = 0.14f),
+                            corTexto = Cores.texto,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class ChaveAvatarPrevia(
+    val url: String?,
+    val inicial: String,
+    val corInicio: Color,
+    val corFim: Color,
+)
+
+/**
+ * A foto só entra depois de decodificada: a nova camada nunca aparece vazia (inicial sobre o degradê)
+ * durante o crossfade.
+ */
+@Composable
+private fun AvatarPreviaAoVivo(
+    perfil: PerfilUsuario,
+    tamanho: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val contexto = LocalContext.current
+    val reduzirMovimento = LocalReduzirMovimento.current
+    val carregador = remember(contexto) { SingletonImageLoader.get(contexto) }
+    val tamanhoPx = with(LocalDensity.current) { tamanho.roundToPx() }.coerceAtLeast(1)
+    val alvo = ChaveAvatarPrevia(
+        url = perfil.avatarUrl?.takeIf { it.isNotBlank() },
+        inicial = perfil.inicial,
+        corInicio = perfil.corInicio,
+        corFim = perfil.corFim,
+    )
+    var exibido by remember { mutableStateOf(alvo) }
+    LaunchedEffect(alvo) {
+        if (alvo != exibido && alvo.url != null) {
+            try {
+                carregador.execute(
+                    ImageRequest.Builder(contexto).data(alvo.url).size(tamanhoPx, tamanhoPx).build(),
+                )
+            } catch (e: Exception) {
+                if (e.cancelamentoDeVerdade()) throw e
+                // Falhou: o AvatarPerfil mostra a inicial, como em qualquer outra tela.
+            }
+        }
+        exibido = alvo
+    }
+    Crossfade(
+        targetState = exibido,
+        modifier = modifier.semantics { this[ChaveAvatarPreviaUrl] = exibido.url.orEmpty() },
+        animationSpec = tween(if (reduzirMovimento) 0 else 220, easing = CurvaMovimento),
+        label = "avatarPreviaPerfil",
+    ) { chave ->
+        AvatarPerfil(
+            perfil = perfil.copy(
+                avatarUrl = chave.url,
+                inicial = chave.inicial,
+                corInicio = chave.corInicio,
+                corFim = chave.corFim,
+            ),
+            tamanho = tamanho,
+        )
+    }
+}
+
 @Composable
 private fun FormularioEditarPerfil(
     ehEdicao: Boolean,
@@ -534,7 +712,6 @@ private fun FormularioEditarPerfil(
     infantil: Boolean,
     mostrarInfantil: Boolean,
     podeApagar: Boolean,
-    ehPrincipal: Boolean,
     salvando: Boolean,
     apagando: Boolean,
     focoNome: FocusRequester,
@@ -552,259 +729,160 @@ private fun FormularioEditarPerfil(
     aoCancelar: () -> Unit,
     aoPedirApagar: () -> Unit,
 ) {
-    val formaPainel = RoundedCornerShape(Formas.painel)
+    val primeiroBotaoAcao = if (nomeValido) focoSalvar else focoCancelar
+    val ultimoCampo = if (mostrarInfantil) focoInfantil else focoFundo
+    val destinoAbaixoFundo = if (mostrarInfantil) focoInfantil else primeiroBotaoAcao
 
     Column(
         Modifier
             .fillMaxSize()
-            .padding(horizontal = Formas.margemHorizontal, vertical = 28.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+            .padding(horizontal = 36.dp, vertical = 28.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
-        // Cabeçalho estilo Ajustes com scrim radial local suave (não escurece a faixa inteira).
-        Column(
-            modifier = Modifier
-                .scrimLocalCabecalho()
-                .padding(end = 36.dp, top = 4.dp, bottom = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Texto(
-                texto = if (ehEdicao) "Editar perfil" else "Novo perfil",
-                estilo = Textos.tituloDestaque.copy(
-                    fontSize = 30.sp,
-                    lineHeight = 34.sp,
-                    fontWeight = FontWeight.Bold,
-                    shadow = Shadow(
-                        color = Color.Black.copy(alpha = 0.78f),
-                        offset = Offset(0f, 2f),
-                        blurRadius = 10f,
-                    ),
-                ),
-                cor = Cores.texto,
-                modifier = Modifier.testTag("perfil:editar:titulo"),
+        Texto(
+            texto = if (ehEdicao) "Preferências de perfil" else "Novo perfil",
+            estilo = Textos.tituloTela.copy(fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold),
+            cor = Cores.texto,
+            maxLinhas = 1,
+            modifier = Modifier.testTag("perfil:editar:titulo"),
+        )
+        Spacer(Modifier.height(18.dp))
+
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LinhaOpcaoEditarPerfil(
+                titulo = "Nome",
+                valor = nome.trim().ifEmpty { "Obrigatório" },
+                valorVazio = !nomeValido,
+                foco = focoNome,
+                tag = "perfil:editar:nome",
+                aoSubir = {},
+                aoDescer = { focoAvatar.tentarFocar() },
+                aoConfirmar = aoAbrirNome,
             )
-            Texto(
-                texto = if (ehEdicao) {
-                    "Personalize o nome, o avatar e o fundo exibido na TV."
-                } else {
-                    "Configure o nome, o avatar e o fundo do novo perfil."
+
+            LinhaOpcaoEditarPerfil(
+                titulo = "Mudar avatar",
+                valor = "",
+                foco = focoAvatar,
+                tag = "perfil:editar:avatar",
+                aoSubir = { focoNome.tentarFocar() },
+                aoDescer = { focoFundo.tentarFocar() },
+                aoConfirmar = aoAbrirAvatar,
+                miniatura = {
+                    AvatarPerfil(perfil = perfilPrevia, tamanho = 34.dp)
                 },
-                estilo = Textos.apoio.copy(
-                    fontSize = 14.sp,
-                    shadow = Shadow(
-                        color = Color.Black.copy(alpha = 0.72f),
-                        offset = Offset(0f, 1f),
-                        blurRadius = 8f,
-                    ),
-                ),
-                cor = Cores.texto72,
             )
-        }
 
-        // Corpo em 2 colunas: prévia à esquerda + linhas estilo Ajustes à direita.
-        Row(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(vertical = 18.dp),
-            horizontalArrangement = Arrangement.spacedBy(28.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Coluna esquerda: cartão de prévia do perfil.
-            Column(
-                Modifier
-                    .width(248.dp)
-                    .clip(formaPainel)
-                    .background(Cores.vidroPainel)
-                    .border(1.dp, Cores.bordaVidro, formaPainel)
-                    .padding(horizontal = 22.dp, vertical = 26.dp)
-                    .testTag("perfil:editar:previa"),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Box(
-                    Modifier
-                        .size(124.dp)
-                        .clip(CircleShape)
-                        .border(2.dp, Color.White.copy(alpha = 0.28f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AvatarPerfil(perfil = perfilPrevia, tamanho = 124.dp)
-                }
-
-                Texto(
-                    texto = nome.trim().ifEmpty { "Sem nome" },
-                    estilo = Textos.tituloFileira.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                    cor = if (nomeValido) Cores.texto else Cores.texto60,
-                    maxLinhas = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("perfil:editar:previa:nome"),
-                )
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (infantil) {
-                        Selo(
-                            texto = "Infantil",
-                            corFundo = Cores.destaque.copy(alpha = 0.24f),
-                            corTexto = Cores.texto,
-                        )
-                    }
-                    if (ehPrincipal) {
-                        Selo(
-                            texto = "Principal",
-                            corFundo = Color.White.copy(alpha = 0.14f),
-                            corTexto = Cores.texto,
-                        )
-                    }
-                }
-
-                if (ehEdicao && !podeApagar) {
-                    Texto(
-                        texto = "Este perfil não pode ser apagado.",
-                        estilo = Textos.apoio.copy(fontSize = 14.sp, textAlign = TextAlign.Center),
-                        cor = Cores.texto60,
-                        modifier = Modifier.testTag("perfil:editar:nao_apagavel"),
-                    )
-                }
-            }
-
-            // Coluna direita: lista de campos estilo Ajustes.
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clip(formaPainel)
-                    .background(Cores.vidroPainel)
-                    .border(1.dp, Cores.bordaVidro, formaPainel)
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                val primeiroBotaoAcao = if (nomeValido) focoSalvar else focoCancelar
-                val destinoAbaixoFundo = if (mostrarInfantil) focoInfantil else primeiroBotaoAcao
-
-                LinhaOpcaoEditarPerfil(
-                    titulo = "Nome",
-                    valor = nome.trim().ifEmpty { "Obrigatório" },
-                    valorVazio = !nomeValido,
-                    foco = focoNome,
-                    tag = "perfil:editar:nome",
-                    aoSubir = {},
-                    aoDescer = { focoAvatar.tentarFocar() },
-                    aoConfirmar = aoAbrirNome,
-                )
-
-                LinhaOpcaoEditarPerfil(
-                    titulo = "Avatar",
-                    valor = if (perfilPrevia.avatarUrl.isNullOrBlank()) "Inicial" else "Personalizado",
-                    foco = focoAvatar,
-                    tag = "perfil:editar:avatar",
-                    aoSubir = { focoNome.tentarFocar() },
-                    aoDescer = { focoFundo.tentarFocar() },
-                    aoConfirmar = aoAbrirAvatar,
-                    miniatura = {
-                        AvatarPerfil(perfil = perfilPrevia, tamanho = 34.dp)
-                    },
-                )
-
-                LinhaOpcaoEditarPerfil(
-                    titulo = "Fundo",
-                    valor = if (fundoUrl.isNullOrBlank()) "Padrão" else "Personalizado",
-                    foco = focoFundo,
-                    tag = "perfil:editar:fundo",
-                    aoSubir = { focoAvatar.tentarFocar() },
-                    aoDescer = { destinoAbaixoFundo.tentarFocar() },
-                    aoConfirmar = aoAbrirFundo,
-                    miniatura = {
-                        Box(
-                            Modifier
-                                .width(58.dp)
-                                .height(33.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(Color(0xFF2B2E44), Color(0xFF14151A)),
-                                    ),
-                                )
-                                .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(6.dp)),
-                        ) {
-                            if (!fundoUrl.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = fundoUrl,
-                                    contentDescription = "Prévia do fundo",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
+            LinhaOpcaoEditarPerfil(
+                titulo = "Mudar plano de fundo",
+                valor = "",
+                foco = focoFundo,
+                tag = "perfil:editar:fundo",
+                aoSubir = { focoAvatar.tentarFocar() },
+                aoDescer = { destinoAbaixoFundo.tentarFocar() },
+                aoConfirmar = aoAbrirFundo,
+                miniatura = {
+                    // Mesma proporção da miniatura do catálogo: 16:9 inteiro.
+                    Box(
+                        Modifier
+                            .size(width = 58.dp, height = 58.dp * 9f / 16f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(Color(0xFF2B2E44), Color(0xFF14151A)),
+                                ),
+                            )
+                            .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(6.dp)),
+                    ) {
+                        if (!fundoUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = capa16x9DoFundo(fundoUrl),
+                                contentDescription = "Prévia do fundo",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize(),
+                            )
                         }
-                    },
-                )
+                    }
+                },
+            )
 
-                if (mostrarInfantil) {
-                    LinhaInterruptorEditarPerfil(
-                        titulo = "Perfil infantil",
-                        subtitulo = "Mostra apenas conteúdos adequados para crianças.",
-                        ligado = infantil,
-                        foco = focoInfantil,
-                        tag = "perfil:editar:infantil",
-                        aoSubir = { focoFundo.tentarFocar() },
-                        aoDescer = { primeiroBotaoAcao.tentarFocar() },
-                        aoAlternar = aoAlternarInfantil,
-                    )
-                }
+            if (mostrarInfantil) {
+                LinhaInterruptorEditarPerfil(
+                    titulo = "Perfil infantil",
+                    subtitulo = "Só conteúdos para crianças.",
+                    ligado = infantil,
+                    foco = focoInfantil,
+                    tag = "perfil:editar:infantil",
+                    aoSubir = { focoFundo.tentarFocar() },
+                    aoDescer = { primeiroBotaoAcao.tentarFocar() },
+                    aoAlternar = aoAlternarInfantil,
+                )
             }
         }
 
-        // Rodapé de ações: Salvar, Cancelar e (só em editar se permitido) Apagar perfil.
-        val ultimoCampo = if (mostrarInfantil) focoInfantil else focoFundo
+        Spacer(Modifier.height(20.dp))
+
+        // Pronto fica à direita, como na Crunchyroll; Apagar perfil, que é raro, fica na outra ponta.
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BotaoAcaoPerfil(
-                    texto = if (salvando) "Salvando..." else "Salvar",
-                    habilitado = nomeValido && !salvando && !apagando,
-                    destaque = true,
-                    foco = focoSalvar,
-                    tag = "perfil:editar:salvar",
-                    aoSubir = { ultimoCampo.tentarFocar() },
-                    aoEsquerda = {},
-                    aoDireita = { focoCancelar.tentarFocar() },
-                    aoConfirmar = aoSalvar,
-                )
-
-                BotaoAcaoPerfil(
-                    texto = "Cancelar",
-                    habilitado = !salvando && !apagando,
-                    foco = focoCancelar,
-                    tag = "perfil:editar:cancelar",
-                    aoSubir = { ultimoCampo.tentarFocar() },
-                    aoEsquerda = { focoSalvar.tentarFocar() },
-                    aoDireita = {
-                        if (podeApagar) focoApagar.tentarFocar()
-                    },
-                    aoConfirmar = aoCancelar,
-                )
-            }
-
             if (podeApagar) {
                 BotaoAcaoPerfil(
                     texto = if (apagando) "Apagando..." else "Apagar perfil",
                     habilitado = !salvando && !apagando,
                     perigo = true,
+                    largura = 150.dp,
                     foco = focoApagar,
                     tag = "perfil:editar:apagar",
                     aoSubir = { ultimoCampo.tentarFocar() },
-                    aoEsquerda = { focoCancelar.tentarFocar() },
-                    aoDireita = {},
+                    aoEsquerda = {},
+                    aoDireita = { focoCancelar.tentarFocar() },
                     aoConfirmar = aoPedirApagar,
                 )
+            } else {
+                Spacer(Modifier.width(1.dp))
             }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BotaoAcaoPerfil(
+                    texto = "Cancelar",
+                    habilitado = !salvando && !apagando,
+                    largura = 112.dp,
+                    foco = focoCancelar,
+                    tag = "perfil:editar:cancelar",
+                    aoSubir = { ultimoCampo.tentarFocar() },
+                    aoEsquerda = { if (podeApagar) focoApagar.tentarFocar() },
+                    aoDireita = { focoSalvar.tentarFocar() },
+                    aoConfirmar = aoCancelar,
+                )
+                // O botão de gravar: "Pronto" na tela, `salvar` na tag (os testes antigos o chamam assim).
+                BotaoAcaoPerfil(
+                    texto = if (salvando) "Salvando..." else "Pronto",
+                    habilitado = nomeValido && !salvando && !apagando,
+                    destaque = true,
+                    largura = 128.dp,
+                    foco = focoSalvar,
+                    tag = "perfil:editar:salvar",
+                    aoSubir = { ultimoCampo.tentarFocar() },
+                    aoEsquerda = { focoCancelar.tentarFocar() },
+                    aoDireita = {},
+                    aoConfirmar = aoSalvar,
+                )
+            }
+        }
+
+        if (ehEdicao && !podeApagar) {
+            Spacer(Modifier.height(14.dp))
+            Texto(
+                texto = "Este perfil não pode ser apagado.",
+                estilo = Textos.apoio.copy(fontSize = 14.sp),
+                cor = Cores.texto60,
+                modifier = Modifier.testTag("perfil:editar:nao_apagavel"),
+            )
         }
     }
 }
@@ -869,21 +947,25 @@ private fun LinhaOpcaoEditarPerfil(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             miniatura?.invoke()
-            Texto(
-                texto = valor,
-                estilo = Textos.apoio.copy(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-                cor = when {
-                    focado -> Cores.focoTexto.copy(alpha = 0.78f)
-                    valorVazio -> Cores.destaque
-                    else -> Cores.texto72
-                },
-                maxLinhas = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("$tag:valor"),
-            )
+            if (valor.isNotEmpty()) {
+                Texto(
+                    texto = valor,
+                    estilo = Textos.apoio.copy(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    cor = when {
+                        focado -> Cores.focoTexto.copy(alpha = 0.78f)
+                        valorVazio -> Cores.destaque
+                        else -> Cores.texto72
+                    },
+                    maxLinhas = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .widthIn(max = 200.dp)
+                        .testTag("$tag:valor"),
+                )
+            }
             Texto(
                 texto = "›",
                 estilo = Textos.corpo.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
@@ -932,7 +1014,7 @@ private fun LinhaInterruptorEditarPerfil(
                 shape = forma,
             )
             .focusable()
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -984,6 +1066,7 @@ private fun BotaoAcaoPerfil(
     aoConfirmar: () -> Unit,
     destaque: Boolean = false,
     perigo: Boolean = false,
+    largura: Dp = 156.dp,
 ) {
     var focado by remember { mutableStateOf(false) }
     val forma = RoundedCornerShape(Formas.botao)
@@ -1009,7 +1092,7 @@ private fun BotaoAcaoPerfil(
     Box(
         Modifier
             .height(42.dp)
-            .width(if (perigo) 176.dp else 156.dp)
+            .width(largura)
             .testTag(tag)
             .semantics {
                 if (!habilitado) disabled()
@@ -1038,7 +1121,7 @@ private fun BotaoAcaoPerfil(
                 shape = forma,
             )
             .focusable()
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Texto(
@@ -1054,7 +1137,8 @@ private fun BotaoAcaoPerfil(
 }
 
 /**
- * Sub-tela Nome: teclado na tela reutilizando o mesmo conjunto de componentes de Buscar/Login.
+ * Sub-tela Nome: o mesmo teclado da Busca e do Login, na área da direita; o nome aparece ao vivo
+ * no painel esquerdo.
  */
 @Composable
 private fun SubTelaNomePerfil(
@@ -1078,17 +1162,42 @@ private fun SubTelaNomePerfil(
     Column(
         Modifier
             .fillMaxSize()
-            .padding(horizontal = Formas.margemHorizontal, vertical = 28.dp)
+            .padding(horizontal = 36.dp, vertical = 28.dp)
             .testTag("perfil:editar:subtela_nome"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            Modifier.width(760.dp),
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Texto(
+            texto = "Nome do perfil",
+            estilo = Textos.tituloTela.copy(fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold),
+            cor = Cores.texto,
+            maxLinhas = 1,
+        )
+
+        val formaCampo = RoundedCornerShape(12.dp)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clip(formaCampo)
+                .background(Color.White.copy(alpha = 0.10f))
+                .border(2.dp, Color.White.copy(alpha = 0.45f), formaCampo)
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.CenterStart,
         ) {
-            // Teclado na tela (esquerda)
+            Texto(
+                texto = nomeAtual.ifEmpty { "Digite o nome do perfil" },
+                estilo = Textos.corpo.copy(fontSize = 18.sp),
+                cor = if (nomeAtual.isEmpty()) Cores.texto60 else Cores.texto,
+                maxLinhas = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("perfil:nome:valor"),
+            )
+        }
+
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
             TecladoTv(
                 estado = teclado,
                 registro = registro,
@@ -1108,55 +1217,17 @@ private fun SubTelaNomePerfil(
                     .padding(horizontal = 18.dp, vertical = 18.dp),
             )
 
-            // Painel do nome (direita)
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clip(formaPainel)
-                    .background(Cores.vidroPainel)
-                    .border(1.dp, Cores.bordaVidro, formaPainel)
-                    .padding(horizontal = 26.dp, vertical = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Texto(
-                    texto = "Nome do perfil",
-                    estilo = Textos.tituloTela.copy(fontSize = 24.sp),
-                    cor = Cores.texto,
-                )
-
-                val formaCampo = RoundedCornerShape(12.dp)
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .clip(formaCampo)
-                        .background(Color.White.copy(alpha = 0.10f))
-                        .border(2.dp, Color.White.copy(alpha = 0.45f), formaCampo)
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Texto(
-                        texto = nomeAtual.ifEmpty { "Digite o nome do perfil" },
-                        estilo = Textos.corpo.copy(fontSize = 18.sp),
-                        cor = if (nomeAtual.isEmpty()) Cores.texto60 else Cores.texto,
-                        maxLinhas = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("perfil:nome:valor"),
-                    )
-                }
-
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Texto(
                     texto = "${nomeAtual.length}/$MAX_CARACTERES_NOME_PERFIL caracteres",
                     estilo = Textos.apoio.copy(fontSize = 14.sp),
                     cor = Cores.texto60,
                 )
-
-                Spacer(Modifier.height(4.dp))
-
                 BotaoAcaoPerfil(
                     texto = "Concluir",
                     habilitado = true,
                     destaque = true,
+                    largura = 130.dp,
                     foco = focoConcluir,
                     tag = "perfil:nome:concluir",
                     aoSubir = {},
@@ -1179,19 +1250,16 @@ private data class Categoria(val nome: String, val itens: List<ItemCatalogo>)
 private fun mesmaArte(a: String?, b: String?): Boolean =
     a.orEmpty().substringAfterLast('/') == b.orEmpty().substringAfterLast('/')
 
-private fun miniaturaDoFundo(url: String): String =
-    url.replace(Regex("/wallpaper/\\d+x\\d+/"), "/wallpaper/360x115/")
-
 /**
- * A 720x180 traz a arte 16:9 inteira no centro (320x180) com as laterais estendidas: o recorte do cartão
- * mostra o mesmo quadro da 1920x1080 com ~8x menos dados. Só existem 360x115, 720x180 e as grandes.
+ * Só a versão 1920x1080 do wallpaper é 16:9 de verdade; as de 360x115, 720x180 e 1920x400 são
+ * recortes largos que cortariam a arte. A miniatura usa a 16:9 e a Coil a reduz ao tamanho do cartão.
  */
-internal fun capaDoCartao(url: String): String = url.replace("/wallpaper/360x115/", "/wallpaper/720x180/")
+internal fun capa16x9DoFundo(url: String): String =
+    url.replace(Regex("/wallpaper/\\d+x\\d+/"), "/wallpaper/1920x1080/")
 
 /**
- * Catálogo de avatares ou fundos: prévia do perfil na metade esquerda; na direita, uma fileira por
- * categoria. Tudo aqui é miniatura; o fundo
- * grande só é carregado depois do OK.
+ * Catálogo de avatares ou fundos, na área da direita: uma fileira por categoria, com a contagem no
+ * título. O painel esquerdo mostra o item em foco ao vivo; nada é gravado antes do OK.
  */
 @Composable
 private fun <T> SubTelaCatalogo(
@@ -1200,99 +1268,72 @@ private fun <T> SubTelaCatalogo(
     estado: EstadoGradeRecurso<T>,
     categorias: (List<T>) -> List<Categoria>,
     selecionadoUrl: String?,
-    perfilPrevia: PerfilUsuario,
-    previaDoItem: (PerfilUsuario, ItemCatalogo) -> PerfilUsuario,
+    aoPrever: (ItemCatalogo?) -> Unit,
     aoEscolher: (String?) -> Unit,
+    aoVoltar: () -> Unit,
 ) {
-    var emFoco by remember { mutableStateOf<ItemCatalogo?>(null) }
-    val perfil = emFoco?.let { previaDoItem(perfilPrevia, it) } ?: perfilPrevia
-    val fundoPrevia = perfil.fundo?.takeIf { it.isNotBlank() }?.let(::miniaturaDoFundo)
-
+    // Carregando, erro ou catálogo vazio: sempre há um alvo de foco (o esqueleto ou o botão Voltar).
+    val focoAlvo = remember { FocusRequester() }
+    LaunchedEffect(estado) {
+        if (estado !is EstadoGradeRecurso.Pronto || estado.itens.isEmpty()) tentarFocarRepetindo(8) { focoAlvo.tentarFocar() }
+    }
     Column(
         Modifier
             .fillMaxSize()
-            .background(Color(0xFF14151A))
-            .padding(horizontal = Formas.margemHorizontal, vertical = 28.dp)
+            .padding(top = 28.dp)
             .testTag("perfil:editar:subtela_$tipo"),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Texto(
             texto = titulo,
-            estilo = Textos.tituloDestaque.copy(fontSize = 28.sp, lineHeight = 32.sp),
+            estilo = Textos.tituloTela.copy(fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold),
             cor = Cores.texto,
-            modifier = Modifier.testTag("perfil:$tipo:titulo"),
+            maxLinhas = 1,
+            modifier = Modifier
+                .padding(start = 42.dp)
+                .testTag("perfil:$tipo:titulo"),
         )
-        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-            Column(Modifier.width(384.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Proporção da miniatura (360x115): a arte aparece inteira e sem decodificar a grande.
-                Box(
-                    Modifier
-                        .size(384.dp, 123.dp)
-                        .clip(RoundedCornerShape(Formas.painel))
-                        .background(Cores.superficie)
-                        .testTag("perfil:catalogo:previa"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (fundoPrevia != null) {
-                        AsyncImage(
-                            model = fundoPrevia,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .testTag("perfil:catalogo:fundo")
-                                .semantics { this[ChaveFundoPerfilUrl] = fundoPrevia },
-                        )
-                    }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (estado) {
+                is EstadoGradeRecurso.Carregando -> {
+                    val aro = rememberAroCarregando()
                     Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        AvatarPerfil(perfil, 68.dp)
-                        Texto(
-                            texto = perfil.nome,
-                            estilo = Textos.apoio.copy(
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                shadow = Shadow(Color.Black, Offset(0f, 1f), 8f),
-                            ),
-                            cor = Cores.texto,
-                            maxLinhas = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Texto(
-                    texto = "OK escolhe. Voltar cancela.",
-                    estilo = Textos.apoio.copy(fontSize = 14.sp),
-                    cor = Cores.texto72,
-                )
-            }
-
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                when (estado) {
-                    is EstadoGradeRecurso.Carregando -> Column(
-                        Modifier.testTag("perfil:$tipo:skeleton").padding(8.dp),
+                        Modifier.testTag("perfil:$tipo:skeleton").alvoDeFocoCarregando(focoAlvo, aro).padding(start = 42.dp, end = 28.dp),
                         verticalArrangement = Arrangement.spacedBy(24.dp),
                     ) {
-                        repeat(3) {
-                            BlocoEsqueleto(Modifier.fillMaxWidth().height(76.dp), raio = 12.dp)
-                        }
-                    }
-                    is EstadoGradeRecurso.Erro -> Unit
-                    is EstadoGradeRecurso.Pronto -> {
-                        val lista = remember(estado.itens) { categorias(estado.itens) }
-                        if (estado.itens.isEmpty()) {
-                            AvisoEstado(titulo = "Nenhum $tipo disponível no momento.")
-                        } else {
-                            FileirasDoCatalogo(
-                                tipo = tipo,
-                                categorias = lista,
-                                selecionadoUrl = selecionadoUrl,
-                                aoFocar = { emFoco = it },
-                                aoEscolher = { aoEscolher(it.url.ifBlank { null }) },
+                        repeat(3) { i ->
+                            BlocoEsqueleto(
+                                Modifier.fillMaxWidth().height(76.dp).then(if (i == 0) Modifier.aroNoPrimeiroBloco(aro, 12.dp) else Modifier),
+                                raio = 12.dp,
                             )
                         }
+                    }
+                }
+                is EstadoGradeRecurso.Erro -> AvisoEstado(
+                    titulo = "Não foi possível carregar o catálogo.",
+                    rotuloBotao = "Voltar",
+                    focoBotao = focoAlvo,
+                    aoClicarBotao = aoVoltar,
+                    tagBotao = "perfil:$tipo:voltar",
+                )
+                is EstadoGradeRecurso.Pronto -> {
+                    val lista = remember(estado.itens) { categorias(estado.itens) }
+                    if (estado.itens.isEmpty()) {
+                        AvisoEstado(
+                            titulo = "Nenhum $tipo disponível no momento.",
+                            rotuloBotao = "Voltar",
+                            focoBotao = focoAlvo,
+                            aoClicarBotao = aoVoltar,
+                            tagBotao = "perfil:$tipo:voltar",
+                        )
+                    } else {
+                        FileirasDoCatalogo(
+                            tipo = tipo,
+                            categorias = lista,
+                            selecionadoUrl = selecionadoUrl,
+                            aoFocar = aoPrever,
+                            aoEscolher = { aoEscolher(it.url.ifBlank { null }) },
+                        )
                     }
                 }
             }
@@ -1309,12 +1350,25 @@ private fun FileirasDoCatalogo(
     aoFocar: (ItemCatalogo) -> Unit,
     aoEscolher: (ItemCatalogo) -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    // Só cartões e categorias inteiros: a lista tem o tamanho exato do que cabe.
     val redondo = tipo == "avatar"
-    val largura = if (redondo) alturaCartaoCatalogo else larguraCartaoCatalogo
-    val calha = 13.dp
-    val colunas = ((maxWidth - calha * 2) / (largura + 16.dp)).toInt().coerceAtLeast(1)
-    val linhas = ((maxHeight + 10.dp) / (alturaCategoria + 10.dp)).toInt().coerceAtLeast(1)
+    val larguraItem = if (redondo) TAMANHO_AVATAR_CATALOGO else LARGURA_FUNDO_CATALOGO
+    val alturaItem = if (redondo) TAMANHO_AVATAR_CATALOGO else ALTURA_FUNDO_CATALOGO
+    // Folga em volta do item para a ampliação de 1,08 e o aro caberem sem corte.
+    val calha = 14.dp
+    // A fileira nasce na borda do painel (os itens cortados somem ali); o conteúdo começa 28 dp depois.
+    val inicioConteudo = 28.dp
+    val folgaVertical = 12.dp // o aro do item focado (e a escala) não encosta no título da categoria
+    val vao = 12.dp
+    val alturaRotulo = 22.dp
+    val espacoCategorias = 8.dp
+    val alturaCategoria = alturaRotulo + alturaItem + folgaVertical * 2
+
+    // Só itens e categorias inteiros contam; o próximo aparece pela ponta, na borda direita.
+    val colunas = ((maxWidth - inicioConteudo - calha * 2 + vao) / (larguraItem + vao)).toInt().coerceAtLeast(1)
+    val linhas = ((maxHeight + espacoCategorias) / (alturaCategoria + espacoCategorias)).toInt().coerceAtLeast(1)
+    val alturaJanela = alturaCategoria * linhas + espacoCategorias * (linhas - 1)
+    val resto = maxHeight - alturaJanela
+    val espiada = if (resto >= 30.dp) minOf(resto, 44.dp) else 0.dp
 
     val inicial = remember(categorias) {
         categorias.indices.firstNotNullOfOrNull { c ->
@@ -1342,13 +1396,13 @@ private fun FileirasDoCatalogo(
         val novoTopo = primeiroDaJanela(topo[0], c, linhas)
         if (novoTopo != topo[0]) {
             topo[0] = novoTopo
-            escopo.launch { coluna.rolarSuavePara(novoTopo, 0, if (reduzirMovimento) 0 else 650) }
+            escopo.launch { coluna.rolarSuavePara(novoTopo, 0, reduzirMovimento, 650) }
         }
         val atual = inicios[c] ?: 0
         val novo = primeiroDaJanela(atual, i, colunas)
         if (novo != atual) {
             inicios[c] = novo
-            escopo.launch { fileira(c).rolarSuavePara(novo, 0, if (reduzirMovimento) 0 else 400) }
+            escopo.launch { fileira(c).rolarSuavePara(novo, 0, reduzirMovimento, 400) }
         }
     }
 
@@ -1366,72 +1420,99 @@ private fun FileirasDoCatalogo(
     }
 
     // A rolagem é toda de [mostrar]; a automática do foco brigava com ela e a tela pulava.
-    CompositionLocalProvider(LocalBringIntoViewSpec provides SemRolagemAutomatica) {
+    val rolagemEmAndamento = remember { { coluna.isScrollInProgress || fileiras.values.any { it.isScrollInProgress } } }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides SemRolagemAutomatica, LocalRolagemDoCatalogo provides rolagemEmAndamento) {
         LazyColumn(
             state = coluna,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(alturaCategoria * linhas + 10.dp * (linhas - 1))
+                .height(maxHeight)
                 .testTag("perfil:$tipo:grade"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            // A rolagem vai até a borda da tela; o que sobra da janela vira folga no fim: a última categoria também sobe até o topo.
+            contentPadding = PaddingValues(bottom = resto.coerceAtLeast(0.dp)),
+            verticalArrangement = Arrangement.spacedBy(espacoCategorias),
         ) {
             itemsIndexed(categorias, key = { c, categoria -> "$c:${categoria.nome}" }) { c, categoria ->
-                Column(Modifier.height(alturaCategoria), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.height(alturaCategoria)) {
                     Texto(
-                        texto = categoria.nome,
+                        texto = "${categoria.nome} (${categoria.itens.size})",
                         estilo = Textos.apoio.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
                         cor = Cores.texto72,
                         maxLinhas = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = calha + 8.dp),
+                        modifier = Modifier
+                            .height(alturaRotulo)
+                            .padding(start = inicioConteudo + calha)
+                            .testTag("perfil:$tipo:categoria:$c"),
                     )
                     LazyRow(
-                            state = fileira(c),
-                            modifier = Modifier
-                                .width((largura + 16.dp) * colunas + calha * 2)
-                                .setasDeMais(fileira(c), margem = calha / 2)
-                                .padding(horizontal = calha),
-                            contentPadding = PaddingValues(8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            itemsIndexed(categoria.itens) { i, item ->
-                                CartaoCatalogo(
-                                    item = item,
-                                    redondo = redondo,
-                                    descricao = "${categoria.nome}, ${i + 1} de ${categoria.itens.size}",
-                                    selecionado = mesmaArte(item.url, selecionadoUrl),
-                                    chave = "$c:$i",
-                                    tag = "perfil:$tipo:item:${item.id}",
-                                    registro = registro,
-                                    aoFocar = {
-                                        colunaPorFileira[c] = i
-                                        aoFocar(item)
-                                        mostrar(c, i)
-                                    },
-                                    aoTecla = { tecla ->
-                                        when (tecla) {
-                                            Key.DirectionLeft -> focar(c, i - 1)
-                                            Key.DirectionRight -> focar(c, i + 1)
-                                            Key.DirectionUp -> focar(c - 1, colunaPorFileira[c - 1] ?: 0)
-                                            Key.DirectionDown -> focar(c + 1, colunaPorFileira[c + 1] ?: 0)
-                                            else -> return@CartaoCatalogo false
-                                        }
-                                        true
-                                    },
-                                    aoConfirmar = { aoEscolher(item) },
-                                )
-                            }
+                        state = fileira(c),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .setasDeMais(fileira(c), margem = 8.dp),
+                        contentPadding = PaddingValues(
+                            start = inicioConteudo + calha,
+                            end = calha,
+                            top = folgaVertical,
+                            bottom = folgaVertical,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(vao),
+                    ) {
+                        itemsIndexed(categoria.itens) { i, item ->
+                            CartaoCatalogo(
+                                item = item,
+                                redondo = redondo,
+                                descricao = "${categoria.nome}, ${i + 1} de ${categoria.itens.size}",
+                                selecionado = mesmaArte(item.url, selecionadoUrl),
+                                chave = "$c:$i",
+                                tag = "perfil:$tipo:item:${item.id}",
+                                registro = registro,
+                                aoFocar = {
+                                    colunaPorFileira[c] = i
+                                    aoFocar(item)
+                                    mostrar(c, i)
+                                },
+                                aoTecla = { tecla ->
+                                    when (tecla) {
+                                        Key.DirectionLeft -> focar(c, i - 1)
+                                        Key.DirectionRight -> focar(c, i + 1)
+                                        Key.DirectionUp -> focar(c - 1, colunaPorFileira[c - 1] ?: 0)
+                                        Key.DirectionDown -> focar(c + 1, colunaPorFileira[c + 1] ?: 0)
+                                        else -> return@CartaoCatalogo false
+                                    }
+                                    true
+                                },
+                                aoConfirmar = { aoEscolher(item) },
+                            )
                         }
+                    }
                 }
             }
         }
     }
 }
 
-/** Tamanho do cartão de episódio da página do anime. */
-private val larguraCartaoCatalogo = 205.dp
-private val alturaCartaoCatalogo = 115.5.dp
-private val alturaCategoria = 156.dp
+/**
+ * Aro de foco por FORA do item: claro, com uma faixa escura por baixo que o separa de fotos de borda
+ * branca. Fora, porque por dentro ele cobriria a borda da miniatura (e a miniatura é 16:9 inteira).
+ */
+private fun Modifier.aroDeFocoExterno(focado: Boolean, raio: Dp): Modifier =
+    if (!focado) this else drawWithContent {
+        drawContent()
+        val r = raio.toPx()
+        fun aro(largura: Dp, cor: Color) {
+            val l = largura.toPx()
+            drawRoundRect(
+                color = cor,
+                topLeft = Offset(-l / 2f, -l / 2f),
+                size = Size(size.width + l, size.height + l),
+                cornerRadius = CornerRadius(r + l / 2f),
+                style = Stroke(l),
+            )
+        }
+        aro(4.dp, Color.Black.copy(alpha = 0.85f))
+        aro(3.dp, Color.White)
+    }
 
 @Composable
 private fun CartaoCatalogo(
@@ -1452,10 +1533,14 @@ private fun CartaoCatalogo(
         registro.registrar(chave, foco)
         onDispose { registro.remover(chave, foco) }
     }
-    val forma = if (redondo) CircleShape else RoundedCornerShape(10.dp)
+    val raio = if (redondo) TAMANHO_AVATAR_CATALOGO / 2 else 10.dp
+    val forma = if (redondo) CircleShape else RoundedCornerShape(raio)
     Box(
         Modifier
-            .size(if (redondo) alturaCartaoCatalogo else larguraCartaoCatalogo, alturaCartaoCatalogo)
+            .size(
+                if (redondo) TAMANHO_AVATAR_CATALOGO else LARGURA_FUNDO_CATALOGO,
+                if (redondo) TAMANHO_AVATAR_CATALOGO else ALTURA_FUNDO_CATALOGO,
+            )
             .graphicsLayer {
                 scaleX = if (focado) 1.08f else 1f
                 scaleY = if (focado) 1.08f else 1f
@@ -1468,30 +1553,26 @@ private fun CartaoCatalogo(
             }
             .onPreviewKeyEvent { it.type == KeyEventType.KeyDown && aoTecla(it.key) }
             .aoConfirmar(aoConfirmar)
+            .aroDeFocoExterno(focado, raio)
             .clip(forma)
             .background(Cores.superficie)
-            .border(
-                width = if (focado) 3.dp else if (selecionado) 2.dp else 1.dp,
-                color = when {
-                    focado -> Color.White
-                    selecionado -> Cores.destaque
-                    else -> Color.White.copy(alpha = 0.18f)
-                },
-                shape = forma,
-            )
-            .separadorDoAro(focado, forma)
+            .then(if (selecionado && !focado) Modifier.border(2.dp, Cores.destaque, forma) else Modifier)
             .focusable(),
         contentAlignment = Alignment.Center,
     ) {
-        if (item.miniatura.isBlank()) {
+        if (item.url.isBlank() && item.miniatura.isBlank()) {
             Texto("Sem fundo", Textos.apoio.copy(fontSize = 14.sp), Cores.texto)
         } else {
-            AsyncImage(
-                model = capaDoCartao(item.miniatura),
-                contentDescription = descricao,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
+            if (redondo) {
+                AsyncImage(
+                    model = item.miniatura,
+                    contentDescription = descricao,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                MiniaturaDeFundo(capa16x9DoFundo(item.url.ifBlank { item.miniatura }), descricao)
+            }
         }
         if (selecionado) {
             Box(
@@ -1599,5 +1680,52 @@ internal fun PopupConfirmarApagarPerfil(
                 )
             }
         }
+    }
+}
+
+/** No máximo 3 miniaturas de fundo (1920x1080 cada) baixando ao mesmo tempo. */
+private val limiteMiniaturasFundo = kotlinx.coroutines.sync.Semaphore(3)
+
+/** A grade de fundos diz se alguma rolagem (de categorias ou de fileira) está em andamento. */
+private val LocalRolagemDoCatalogo = compositionLocalOf<() -> Boolean> { { false } }
+
+/**
+ * Miniatura 16:9 inteira do fundo. Só pede a imagem com a rolagem parada de verdade (150 ms sem rolar;
+ * voltar a rolar cancela o pedido), respeita o limite de downloads simultâneos e decodifica no tamanho
+ * do cartão, não nos 1920x1080 da arte. Não existe versão 16:9 menor para baixar.
+ */
+@Composable
+private fun MiniaturaDeFundo(url: String, descricao: String?) {
+    val contexto = LocalContext.current
+    val rolando = LocalRolagemDoCatalogo.current
+    // O cartão cresce 8% no foco: decodifica um pouco acima para não ficar mole.
+    val (largura, altura) = with(androidx.compose.ui.platform.LocalDensity.current) {
+        (LARGURA_FUNDO_CATALOGO * 1.1f).roundToPx() to (ALTURA_FUNDO_CATALOGO * 1.1f).roundToPx()
+    }
+    var imagem by remember(url) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(url) {
+        snapshotFlow { rolando() }.collectLatest { andando ->
+            if (andando || imagem != null) return@collectLatest
+            kotlinx.coroutines.delay(150)
+            limiteMiniaturasFundo.withPermit {
+                val res = try {
+                    coil3.SingletonImageLoader.get(contexto).execute(
+                        coil3.request.ImageRequest.Builder(contexto).data(url).size(largura, altura).build(),
+                    )
+                } catch (e: Exception) {
+                    if (e.cancelamentoDeVerdade()) throw e
+                    null
+                }
+                imagem = (res as? coil3.request.SuccessResult)?.image?.let { it.toBitmap().asImageBitmap() }
+            }
+        }
+    }
+    imagem?.let {
+        androidx.compose.foundation.Image(
+            bitmap = it,
+            contentDescription = descricao,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }

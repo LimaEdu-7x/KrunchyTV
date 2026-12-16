@@ -37,11 +37,11 @@ class CookR10bTest {
     @get:Rule
     val regra = createAndroidComposeRule<ComponentActivity>()
 
-    private fun repositorio(): RepositorioFalso {
+    private fun repositorio(): dev.krunchytv.tv.dados.Repositorio {
         val contexto = ApplicationProvider.getApplicationContext<Context>()
         return RepositorioFalso { nome ->
             contexto.assets.open(nome).bufferedReader().use { it.readText() }
-        }
+        }.comRetomadaPeloProgresso()
     }
 
     private fun capturar(nome: String) {

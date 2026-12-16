@@ -57,58 +57,58 @@ object Formas {
     val espacoFileiras = 28.dp
 }
 
-val Inter = FontFamily(
-    Font(R.font.inter_regular, FontWeight.Normal),
-    Font(R.font.inter_medium, FontWeight.Medium),
-    Font(R.font.inter_semibold, FontWeight.SemiBold),
-    Font(R.font.inter_bold, FontWeight.Bold),
-    Font(R.font.inter_extrabold, FontWeight.ExtraBold),
+/** Open Runde 1.0.1 (OFL 1.1), pesos 400 a 700. Não tem dígitos de largura fixa: ver [TextoNumerico]. */
+val OpenRunde = FontFamily(
+    Font(R.font.openrunde_regular, FontWeight.Normal),
+    Font(R.font.openrunde_medium, FontWeight.Medium),
+    Font(R.font.openrunde_semibold, FontWeight.SemiBold),
+    Font(R.font.openrunde_bold, FontWeight.Bold),
 )
 
 object Textos {
     val marca = TextStyle(
-        fontFamily = Inter, fontWeight = FontWeight.ExtraBold,
+        fontFamily = OpenRunde, fontWeight = FontWeight.Bold,
         fontSize = 18.sp, letterSpacing = (-0.01).em,
     )
     val tituloDestaque = TextStyle(
-        fontFamily = Inter, fontWeight = FontWeight.ExtraBold,
+        fontFamily = OpenRunde, fontWeight = FontWeight.Bold,
         fontSize = 36.sp, lineHeight = 40.sp, letterSpacing = (-0.02).em,
     )
     val tituloAnime = tituloDestaque
     val tituloTela = TextStyle(
-        fontFamily = Inter, fontWeight = FontWeight.Bold,
+        fontFamily = OpenRunde, fontWeight = FontWeight.Bold,
         fontSize = 28.sp, letterSpacing = (-0.01).em,
     )
     val tituloFileira = TextStyle(
-        fontFamily = Inter, fontWeight = FontWeight.SemiBold,
+        fontFamily = OpenRunde, fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp, letterSpacing = (-0.01).em,
     )
     val tituloCartao = TextStyle(
-        fontFamily = Inter, fontWeight = FontWeight.Bold,
+        fontFamily = OpenRunde, fontWeight = FontWeight.Bold,
         fontSize = 16.sp, letterSpacing = (-0.01).em,
     )
     val corpo = TextStyle(
-        fontFamily = Inter, fontWeight = FontWeight.Medium,
+        fontFamily = OpenRunde, fontWeight = FontWeight.Medium,
         fontSize = 16.sp, lineHeight = 22.sp, letterSpacing = (-0.01).em,
     )
     val botao = TextStyle(
-        fontFamily = Inter, fontWeight = FontWeight.SemiBold,
+        fontFamily = OpenRunde, fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp, letterSpacing = (-0.01).em,
     )
     val metaDestaque = TextStyle(
-        fontFamily = Inter, fontWeight = FontWeight.Medium,
+        fontFamily = OpenRunde, fontWeight = FontWeight.Medium,
         fontSize = 13.sp, lineHeight = 17.sp, letterSpacing = (-0.005).em,
     )
     val sinopseDestaque = TextStyle(
-        fontFamily = Inter, fontWeight = FontWeight.Normal,
+        fontFamily = OpenRunde, fontWeight = FontWeight.Normal,
         fontSize = 14.sp, lineHeight = 19.sp, letterSpacing = (-0.005).em,
     )
     val apoio = TextStyle(
-        fontFamily = Inter, fontWeight = FontWeight.Medium,
+        fontFamily = OpenRunde, fontWeight = FontWeight.Medium,
         fontSize = 14.sp, letterSpacing = (-0.005).em,
     )
     val selo = TextStyle(
-        fontFamily = Inter, fontWeight = FontWeight.Bold,
+        fontFamily = OpenRunde, fontWeight = FontWeight.Bold,
         fontSize = 14.sp, letterSpacing = (-0.005).em,
     )
 }

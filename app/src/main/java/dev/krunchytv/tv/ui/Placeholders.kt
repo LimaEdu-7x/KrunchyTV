@@ -43,59 +43,6 @@ object PreferenciasAvaliacao {
     }
 }
 
-/**
- * R21 F1: Contrato para armazenamento cifrado de chaves opcionais de API (AniDB, Trakt).
- * Na etapa 5 o Backend fornece a implementação cifrada (Android Keystore / EncryptedSharedPreferences).
- * Nunca expõe nem registra a chave completa em texto claro.
- */
-interface ArmazenamentoChavesAvaliacao {
-    fun temChave(provedor: String): Boolean
-    fun chaveMascarada(provedor: String): String?
-    fun salvarChave(provedor: String, chave: String)
-    fun removerChave(provedor: String)
-}
-
-/**
- * Implementação local da etapa 4 (guarda apenas em memória da sessão sem gravar segredo em texto claro).
- */
-class ArmazenamentoChavesAvaliacaoMemoria : ArmazenamentoChavesAvaliacao {
-    private val chaves = mutableMapOf<String, String>()
-
-    override fun temChave(provedor: String): Boolean = !chaves[provedor].isNullOrBlank()
-
-    override fun chaveMascarada(provedor: String): String? {
-        val valor = chaves[provedor]?.takeIf { it.isNotBlank() } ?: return null
-        return mascararChaveApi(valor)
-    }
-
-    override fun salvarChave(provedor: String, chave: String) {
-        val limpa = chave.trim()
-        if (limpa.isEmpty()) {
-            chaves.remove(provedor)
-        } else {
-            chaves[provedor] = limpa
-        }
-    }
-
-    override fun removerChave(provedor: String) {
-        chaves.remove(provedor)
-    }
-}
-
-internal fun mascararChaveApi(chave: String): String {
-    val limpa = chave.trim()
-    if (limpa.isEmpty()) return ""
-    return if (limpa.length <= 4) {
-        "••••••••"
-    } else {
-        "••••••••" + limpa.takeLast(4)
-    }
-}
-
-val LocalArmazenamentoChavesAvaliacao = staticCompositionLocalOf<ArmazenamentoChavesAvaliacao> {
-    ArmazenamentoChavesAvaliacaoMemoria()
-}
-
 /** Tela temporária das abas que ainda não foram implementadas. */
 @Composable
 fun TelaEmConstrucao(

@@ -10,6 +10,7 @@ import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.ImageBitmap
@@ -102,11 +103,12 @@ import dev.krunchytv.tv.dados.Genero
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
 
-/** Card do Continuar assistindo: base 205x115 dp; Início +25%, Minha área +45% (Ajustes 10, item 1). */
+/** Card do Continuar assistindo: base 205x115 dp; Início +25%, Minha área +45%. */
 val LARGURA_CONTINUAR = 205.dp
 val ALTURA_CONTINUAR = 115.dp
 const val ESCALA_CONTINUAR_INICIO = 1.25f
 const val ESCALA_CONTINUAR_MINHA_AREA = 1.45f
+const val AFASTAMENTO_VIZINHO_CONTINUAR_DP = 6
 
 data class ItemFoco(val anime: Anime, val episodio: Episodio? = null)
 
@@ -338,22 +340,22 @@ internal fun DrawScope.desenharContornoSelecao(alfa: Float, raioPx: Float) {
 fun Modifier.focoCartao(focado: Boolean, escalaFoco: Float = 1.1f): Modifier = composed {
     val escalaState = animateFloatAsState(
         targetValue = if (focado) escalaFoco else 1f,
-        animationSpec = tween(180, easing = CurvaMovimento),
+        animationSpec = tweenMov(180),
         label = "escalaCartao",
     )
     val alfaContornoState = animateFloatAsState(
         targetValue = if (focado) 1f else 0f,
-        animationSpec = tween(150, easing = CurvaMovimento),
+        animationSpec = tweenMov(150),
         label = "contornoCartao",
     )
     val opacidadeSombraState = animateFloatAsState(
         targetValue = if (focado) 0.65f else 0.55f,
-        animationSpec = tween(180, easing = CurvaMovimento),
+        animationSpec = tweenMov(180),
         label = "opacidadeSombraCartao",
     )
     val offsetYSombraState = animateDpAsState(
         targetValue = if (focado) 14.dp else 8.dp,
-        animationSpec = tween(180, easing = CurvaMovimento),
+        animationSpec = tweenMov(180),
         label = "offsetYSombraCartao",
     )
     this
@@ -437,6 +439,8 @@ fun CartaoAnime(
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
         )
+        // "Completo" / "Em dia": canto superior esquerdo, fora do rosto e do título.
+        SeloVisto(lembrarVisto(anime), Modifier.align(Alignment.TopStart).padding(top = 6.dp, start = 6.dp))
         // Selo "Novo" discreto: fundo preto alpha 0,5, raio 6 px (3 dp), texto 20 px (10 sp) branco (R5-3).
         if (anime.episodioNovo) {
             Box(
@@ -532,8 +536,15 @@ fun CartaoContinuar(
     aoMarcarAssistido: () -> Unit = {},
     aoIrParaAnime: () -> Unit = {},
     aoMenuMudou: (Boolean) -> Unit = {},
+    afastar: Int = 0,
 ) {
     val id = "c:${continuar.anime.id}"
+    // Vizinho do cartão focado (-1 esquerda, 1 direita): sai alguns dp para o contorno não encostar nele.
+    val afastamentoX by animateDpAsState(
+        targetValue = (afastar * AFASTAMENTO_VIZINHO_CONTINUAR_DP).dp,
+        animationSpec = if (LocalReduzirMovimento.current) snap() else tween(180, easing = CurvaMovimento),
+        label = "afastamentoContinuar",
+    )
     var focado by remember { mutableStateOf(false) }
     var menuAberto by remember { mutableStateOf(false) }
     var devolverFoco by remember { mutableIntStateOf(0) }
@@ -572,6 +583,7 @@ fun CartaoContinuar(
         Modifier
             .width(largura)
             .height(altura)
+            .graphicsLayer { translationX = afastamentoX.toPx() }
             // Com o menu aberto, o card não pode transbordar (escala de foco 1,1x) por cima/atrás do menu.
             .then(if (menuAberto) Modifier.clipToBounds() else Modifier),
     ) {
@@ -777,11 +789,12 @@ internal fun Modifier.setasDeMais(estado: LazyListState, margem: Dp): Modifier =
 @Composable
 fun lembrarRegraRolagemFileira(): BringIntoViewSpec {
     val densidade = LocalDensity.current
-    return remember(densidade) {
+    val reduzir = LocalReduzirMovimento.current
+    return remember(densidade, reduzir) {
         val margemPx = with(densidade) { (Formas.margemHorizontal + 12.dp).toPx() }
         object : BringIntoViewSpec {
             override val scrollAnimationSpec: AnimationSpec<Float> =
-                tween(400, easing = CurvaMovimento)
+                tweenMov(400, reduzir)
 
             override fun calculateScrollDistance(
                 offset: Float,
@@ -809,13 +822,14 @@ fun lembrarRegraRolagemFileira(): BringIntoViewSpec {
 @Composable
 fun lembrarRegraRolagemGrade(): BringIntoViewSpec {
     val densidade = LocalDensity.current
-    return remember(densidade) {
+    val reduzir = LocalReduzirMovimento.current
+    return remember(densidade, reduzir) {
         val margemTopoPx = with(densidade) { 24.dp.toPx() }
         val margemBasePx = with(densidade) { 28.dp.toPx() }
         val toleranciaPx = with(densidade) { 14.dp.toPx() }
         object : BringIntoViewSpec {
             override val scrollAnimationSpec: AnimationSpec<Float> =
-                tween(360, easing = CurvaMovimento)
+                tweenMov(360, reduzir)
 
             override fun calculateScrollDistance(
                 offset: Float,
@@ -896,12 +910,12 @@ private fun TituloFileiraAnimado(
     val dentro = ativo()
     val corTitulo by animateColorAsState(
         targetValue = if (dentro) Cores.tituloFileiraAtiva else Cores.tituloFileiraInativa,
-        animationSpec = tween(180, easing = CurvaMovimento),
+        animationSpec = tweenMov(180),
         label = "corTituloFileira",
     )
     val subidaState = animateDpAsState(
         targetValue = if (dentro) deslocamentoTituloFileiraDp(alturaCartaoDp, escalaFoco).dp else 0.dp,
-        animationSpec = tween(180, easing = CurvaMovimento),
+        animationSpec = tweenMov(180),
         label = "subidaTituloFileira",
     )
     Texto(
@@ -1091,6 +1105,7 @@ fun FileiraContinuar(
                             menuAbertoNaFileira = it
                             aoMenuMudou(it)
                         },
+                        afastar = (indice - indiceLembrado).takeIf { memoria.dentro && it in -1..1 } ?: 0,
                         aoMarcarAssistido = {
                             escopo.launch {
                                 aoMarcarAssistido(item)

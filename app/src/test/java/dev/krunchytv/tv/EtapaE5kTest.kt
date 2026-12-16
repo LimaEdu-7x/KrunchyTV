@@ -170,7 +170,7 @@ class EtapaE5kTest {
             override suspend fun episodios(animeId: String): List<Episodio> = episodios
             override suspend fun buscar(texto: String): List<Anime> = listOf(animeSemAno, animeSecundario)
         }
-        return repo to animeSemAno
+        return repo.comRetomadaPeloProgresso() to animeSemAno
     }
 
     @Test

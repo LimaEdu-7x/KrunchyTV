@@ -278,6 +278,29 @@ class SessaoCrunchyroll(
 
     private val contadorGeracao = java.util.concurrent.atomic.AtomicLong(0)
 
+    /**
+     * Conta só as TROCAS reais de identidade (troca de perfil, saída, outra conta); a 1ª renovação do
+     * processo (conta nula -> id) e as renovações normais não contam. Muda sempre junto com o token,
+     * sob [travaDoToken], para um pedido ler token e troca como um par.
+     */
+    private var trocas = 0L
+    private val travaDoToken = Any()
+
+    /** Número da troca de identidade agora; capture ANTES de esperar o token. */
+    fun trocasAgora(): Long = synchronized(travaDoToken) { trocas }
+
+    /**
+     * Token válido da troca [trocas] (a capturada antes de pedir). Se uma troca de perfil ou conta
+     * aconteceu enquanto esperava (a renovação fica atrás dela), aborta com SESSAO: o token que
+     * viria é do perfil novo, e o pedido nasceu no antigo.
+     */
+    suspend fun accessTokenDaTroca(trocas: Long): String {
+        val token = accessToken()
+        // Token novo de perfil novo só existe depois do incremento (mesmo bloco sincronizado): se vier, a troca difere.
+        synchronized(travaDoToken) { if (this.trocas != trocas) throw ErroDados(CodigoErro.SESSAO) }
+        return token
+    }
+
     /** Muda quando a identidade da sessão muda (login, troca de perfil, saída). */
     val geracao: Long get() = contadorGeracao.get()
     private val renovacao = Mutex()
@@ -423,7 +446,7 @@ class SessaoCrunchyroll(
                 "refresh_token" to refresh,
             ) + camposDispositivo(),
         )
-        aplicarToken(json)
+        aplicarToken(json, trocaDePerfil = true)
         perfilAtual = perfilId
         contadorGeracao.incrementAndGet()
     }
@@ -431,7 +454,10 @@ class SessaoCrunchyroll(
     /** Sai da conta: apaga o token guardado e o access em memória. */
     fun sair() {
         sessaoSegura.encerrar()
-        acesso = null
+        synchronized(travaDoToken) {
+            acesso = null
+            trocas++
+        }
         expiraEm = 0
         contaId = null
         perfilAtual = null
@@ -474,12 +500,18 @@ class SessaoCrunchyroll(
         }
     }
 
-    private fun aplicarToken(json: JSONObject, guardarConta: Boolean = false) {
+    private fun aplicarToken(json: JSONObject, guardarConta: Boolean = false, trocaDePerfil: Boolean = false) {
         val novoAcesso = json.optString("access_token")
-        if (novoAcesso.isNotBlank()) {
-            acesso = novoAcesso
-            perfilDoToken = json.optString("profile_id").takeIf { it.isNotBlank() }
-            expiraEm = relogio() + json.optLong("expires_in", 300) * 1000
+        // Token e contagem de trocas mudam juntos: quem lê o par nunca vê token novo com a troca velha.
+        synchronized(travaDoToken) {
+            if (novoAcesso.isNotBlank()) {
+                acesso = novoAcesso
+                perfilDoToken = json.optString("profile_id").takeIf { it.isNotBlank() }
+                expiraEm = relogio() + json.optLong("expires_in", 300) * 1000
+            }
+            val novaConta = json.optString("account_id").takeIf { it.isNotBlank() }
+            val outraConta = novaConta != null && contaId != null && novaConta != contaId
+            if (trocaDePerfil || outraConta) trocas++
         }
         json.optString("account_id").takeIf { it.isNotBlank() }?.let { novo ->
             if (novo != contaId) {
@@ -533,6 +565,16 @@ class ClienteCrunchyroll(
     private val baseBeta: String = "https://beta-api.crunchyroll.com",
     private val basePlay: String = "https://cr-play-service.prd.crunchyrollsvc.com",
 ) {
+    /** Conta da sessão atual (renova o token se preciso para saber); null sem sessão ou sem poder saber. */
+    suspend fun contaDaSessao(): String? = try {
+        sessao.accessToken()
+        sessao.contaId
+    } catch (erro: kotlinx.coroutines.CancellationException) {
+        throw erro
+    } catch (erro: Exception) {
+        null
+    }
+
     suspend fun get(url: String): String = requisitar("GET", url)
 
     suspend fun post(url: String, corpo: String = "{}", tipo: String = "application/json"): String =
@@ -599,7 +641,10 @@ class ClienteCrunchyroll(
         semRenovar: Boolean = false,
         tamanhoMaximo: Int? = null,
     ): ByteArray {
-        var token = sessao.accessToken()
+        // A troca de identidade é lida ANTES de esperar o token: se perfil ou conta mudar no meio
+        // (na espera inicial ou na renovação do retry), o pedido aborta em vez de ir ao perfil novo.
+        val trocas = sessao.trocasAgora()
+        var token = sessao.accessTokenDaTroca(trocas)
         repeat(2) { tentativa ->
             val cabecalhos = mutableMapOf(
                 "Authorization" to "Bearer $token",
@@ -617,7 +662,7 @@ class ClienteCrunchyroll(
             }
             if (resposta.codigo == 401 && tentativa == 0 && !semRenovar) {
                 sessao.invalidarAccessToken()
-                token = sessao.accessToken()
+                token = sessao.accessTokenDaTroca(trocas)
                 return@repeat
             }
             if (resposta.codigo !in 200..299) {

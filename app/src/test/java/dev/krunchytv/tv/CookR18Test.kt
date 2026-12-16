@@ -82,6 +82,9 @@ class CookR18Test {
     private class RepoEpisodioSemDescricao(
         private val base: Repositorio,
     ) : Repositorio by base {
+        override suspend fun temporadas(animeId: String) = temporadasDe(episodios(animeId))
+        override suspend fun episodiosDaTemporada(animeId: String, temporada: Int) = episodios(animeId).filter { it.temporada == temporada }
+        override suspend fun episodioPorId(animeId: String, episodioId: String) = episodios(animeId).firstOrNull { it.id == episodioId }
         override suspend fun episodios(animeId: String): List<Episodio> {
             return base.episodios(animeId).map { it.copy(sinopse = null) }
         }

@@ -32,7 +32,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-xhdpi")
-class FocoNavegacaoTest {
+class ContinuarMarcaDeRestauracaoTest {
 
     @get:Rule
     val regra = createAndroidComposeRule<ComponentActivity>()

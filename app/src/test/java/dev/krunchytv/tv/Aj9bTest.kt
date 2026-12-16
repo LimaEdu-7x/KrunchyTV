@@ -120,6 +120,9 @@ class Aj9bTest {
     private fun repoLongo(chamadas: MutableList<String>): Repositorio {
         val base = repoFalso()
         return object : Repositorio by base {
+            override suspend fun temporadas(animeId: String) = temporadasDe(episodios(animeId))
+            override suspend fun episodiosDaTemporada(animeId: String, temporada: Int) = episodios(animeId).filter { it.temporada == temporada }
+            override suspend fun episodioPorId(animeId: String, episodioId: String) = episodios(animeId).firstOrNull { it.id == episodioId }
             override suspend fun episodios(animeId: String): List<Episodio> {
                 val modelo = base.episodios(animeId).first()
                 return (1..12).flatMap { temp ->
@@ -154,7 +157,7 @@ class Aj9bTest {
         assertEquals(1, regra.onAllNodesWithText("7,3", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size)
         capturar("episodio_focado_curtidas")
         focar("temporada:Temporada 1")
-        // Ajustes 10: a temporada focada fica no centro da barra; no meio há setas dos dois lados.
+        // A temporada focada fica no centro da barra; no meio há setas dos dois lados.
         tecla(Key.DirectionRight, 5)
         regra.onNodeWithTag("temporada:Temporada 6").assertIsFocused()
         regra.onNodeWithTag("temporadas:menos").assertExists()
@@ -233,8 +236,10 @@ class Aj9bTest {
         val placa = cue(0.05f, Cue.LINE_TYPE_FRACTION, Cue.ANCHOR_TYPE_START)
         val config = EstiloLegendaConfig(estilo = EstiloLegenda.Personalizado, posicao = PosicaoLegenda.Alta)
         val saida = reposicionarCues(listOf(falaAss, falaVtt, placa), config)
-        assertEquals(1f - PosicaoLegenda.Alta.fracaoBase, saida[0].line, 0.001f)
+        // As duas de rodapé são simultâneas: a de baixo (VTT, -1) fica na posição escolhida e a outra empilha acima.
         assertEquals(1f - PosicaoLegenda.Alta.fracaoBase, saida[1].line, 0.001f)
+        assertTrue(saida[0].line < saida[1].line)
+        assertEquals(1f - PosicaoLegenda.Alta.fracaoBase, reposicionarCues(listOf(falaAss), config)[0].line, 0.001f)
         assertEquals(0.05f, saida[2].line, 0.001f)
         assertEquals(0.95f, reposicionarCues(listOf(falaAss), config.copy(estilo = EstiloLegenda.Tv))[0].line, 0.001f)
     }

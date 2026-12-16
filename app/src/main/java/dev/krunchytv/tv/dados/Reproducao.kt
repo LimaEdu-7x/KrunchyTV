@@ -12,7 +12,7 @@ package dev.krunchytv.tv.dados
  * - Jikan/MyAnimeList: o recurso de episódios da spec v4 (`anime_episode`) não tem
  *   `score`; a chamada real não respondeu da máquina de desenvolvimento.
  * - Kitsu: episódio não tem campo de nota (conferido na API).
- * - IMDb, Trakt e AniDB: têm nota por episódio, mas exigem chave ou registro.
+ * - IMDb: tem nota por episódio, mas exige registro.
  */
 
 /** Trechos que a Crunchyroll marca como puláveis. */

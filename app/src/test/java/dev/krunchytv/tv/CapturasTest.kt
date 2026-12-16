@@ -43,14 +43,14 @@ class CapturasTest {
     @get:Rule
     val regra = createAndroidComposeRule<ComponentActivity>()
 
-    private fun repositorio(): RepositorioFalso {
+    private fun repositorio(): dev.krunchytv.tv.dados.Repositorio {
         val contexto = ApplicationProvider.getApplicationContext<Context>()
         return RepositorioFalso { nome ->
             contexto.assets.open(nome).bufferedReader().use { it.readText() }
-        }
+        }.comRetomadaPeloProgresso()
     }
 
-    private fun comporInicio(): RepositorioFalso {
+    private fun comporInicio(): dev.krunchytv.tv.dados.Repositorio {
         val repo = repositorio()
         regra.setContent {
             KrunchyTVTheme {
@@ -222,7 +222,7 @@ class CapturasTest {
         regra.setContent { KrunchyTVTheme { TelaAnime(repo, "113415", { _, _ -> }) } }
         regra.waitForIdle()
         val semFoco = pixelsClaros()
-        regra.onNodeWithTag("botao:minhaLista").requestFocus()
+        regra.onNodeWithTag("botao:adicionarLista").requestFocus()
         regra.waitForIdle()
         val comFoco = pixelsClaros()
         assertNotEquals("o botão precisa mudar de aparência em foco", semFoco, comFoco)

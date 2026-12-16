@@ -642,7 +642,8 @@ class RepositorioAnimeTest {
     @Test
     fun seasonDisplayNumberZeroCaiNoSeasonNumber() = runBlocking {
         entrar()
-        transporte.respostas += json("catalogo/temporadas_uma.json")
+        // O número vem da lista de temporadas (display 0 cai no season_number) e vale para o episódio.
+        transporte.respostas += json("catalogo/temporadas_display_zero.json")
         transporte.respostas += json("catalogo/episodios_display_zero.json")
         transporte.respostas += json("catalogo/playheads_vazio.json")
         assertEquals(7, repositorio().episodios("serie-1").single().temporada)

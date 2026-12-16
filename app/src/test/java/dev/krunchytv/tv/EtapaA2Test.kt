@@ -276,49 +276,27 @@ class EtapaA2Test {
         regra.waitForIdle()
         regra.onNodeWithTag("destaque:titulo").assertTextEquals(primeiro.anime.titulo)
 
-        // 2) R21 B1: andar entre os botões do banner (Direita -> destaque:lista) NÃO zera os 8 s;
-        // como já haviam passado 4 s, avançando mais 4.2 s ele gira para o segundo mantendo o foco em destaque:lista.
+        // 2) Com o foco em qualquer botão do banner ele NÃO gira sozinho (o OK cairia em outro anime).
         regra.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
         regra.waitForIdle()
         regra.onNodeWithTag("destaque:lista").assertIsFocused()
-
-        avancarRelogioMs(4_600L)
-        regra.onNodeWithTag("destaque:titulo").assertTextEquals(segundoAnime.titulo)
+        avancarRelogioMs(10_000L)
+        regra.onNodeWithTag("destaque:titulo").assertTextEquals(primeiro.anime.titulo)
         regra.onNodeWithTag("destaque:lista").assertIsFocused()
 
-        // 4) Volta foco para destaque:principal, avança até a troca automática para terceiro
-        // com relógio travado para não adiantar os 600ms do crossfade, e aperta OK 100ms após a troca -> vale o anterior!
+        // 3) Volta ao principal, espera de novo e aperta OK: abre o episódio do anime que estava na tela.
         regra.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
         regra.waitForIdle()
         regra.onNodeWithTag("destaque:principal").assertIsFocused()
-
-        regra.mainClock.autoAdvance = false
-        var avancado = 0L
-        while (avancado < 9_000L) {
-            val tituloAtual = regra.onNodeWithTag("destaque:titulo").fetchSemanticsNode()
-                .config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text
-            if (tituloAtual == terceiroAnime.titulo) break
-            ShadowLooper.idleMainLooper(100L, TimeUnit.MILLISECONDS)
-            regra.mainClock.advanceTimeBy(100L)
-            avancado += 100L
-        }
-        regra.onNodeWithTag("destaque:titulo").assertTextEquals(terceiroAnime.titulo)
-        regra.onNodeWithTag("destaque:principal").assertIsFocused()
-
-        // Avança 150 ms após a troca automática (ainda dentro dos 500 ms) e aperta OK
-        ShadowLooper.idleMainLooper(150L, TimeUnit.MILLISECONDS)
-        regra.mainClock.advanceTimeBy(150L)
-
+        avancarRelogioMs(10_000L)
+        regra.onNodeWithTag("destaque:titulo").assertTextEquals(primeiro.anime.titulo)
         regra.onRoot().performKeyInput {
             keyDown(Key.DirectionCenter)
             keyUp(Key.DirectionCenter)
         }
-        regra.mainClock.autoAdvance = true
         regra.waitForIdle()
-        // Abriu o player no episódio de segundoAnime (One Piece), não terceiroAnime!
-        val epSegundo = runBlocking { repo.continuar() }.first { it.anime.id == segundoAnime.id }.episodio
-        val textoEsperado = "T${epSegundo.temporada} E${epSegundo.numero} · ${epSegundo.titulo}"
-        regra.onNodeWithText(textoEsperado).assertIsDisplayed()
+        val ep = primeiro.episodio
+        regra.onNodeWithText("T${ep.temporada} E${ep.numero} · ${ep.titulo}").assertIsDisplayed()
     }
 
     @Test

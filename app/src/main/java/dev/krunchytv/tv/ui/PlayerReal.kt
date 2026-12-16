@@ -261,6 +261,13 @@ internal fun versaoEmUso(stream: StreamReproducao): VersaoAudio? =
     stream.versoesAudio.firstOrNull { it.emUso }
         ?: stream.versoesAudio.firstOrNull { it.idioma.equals(stream.audioLocale, ignoreCase = true) }
 
+/** Log de prova de que o áudio trocou: só o idioma da faixa ativa (nunca URL, guid, token ou título). */
+internal fun descricaoAudioAtivo(tracks: Tracks): String {
+    val grupos = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+    val ativos = grupos.filter { it.isSelected }.map { it.getTrackFormat(0).language?.takeIf(String::isNotBlank) ?: "und" }
+    return if (ativos.isEmpty()) "audio ativo=nenhum faixas=${grupos.size}" else "audio ativo=${ativos.joinToString(",")}"
+}
+
 /** Locale do áudio em uso; versão marcada sem idioma também cai no audioLocale. */
 internal fun audioEmUso(stream: StreamReproducao): String? =
     versaoEmUso(stream)?.idioma?.ifBlank { null } ?: stream.audioLocale
@@ -453,6 +460,7 @@ internal class MotorExoPlayerReal(
                 }
                 aoMudarFaixas?.invoke()
                 logTrilhasTexto("tracks")
+                Log.i("KrunchyTVAudio", descricaoAudioAtivo(tracks))
             }
 
             override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
@@ -785,9 +793,8 @@ internal class ControladorPlayerReal(
                     throw e
                 }
             }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            if (e.cancelamentoDeVerdade()) throw e
             val msg = traduzirErroPlayerReal(e)
             erroLegivel = msg
             aoErroPlayback(msg)

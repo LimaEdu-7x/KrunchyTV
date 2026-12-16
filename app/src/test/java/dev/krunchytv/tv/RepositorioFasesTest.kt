@@ -292,6 +292,7 @@ class RepositorioFasesTest {
     @Test
     fun criarListaDevolveOId() = runBlocking {
         entrar()
+        transporte.respostas += RespostaHttpCrua(200, """{"data":[]}""".toByteArray()) // conta as listas antes
         transporte.respostas += json("catalogo/lista_criada.json")
 
         assertEquals("lista-nova", repositorio().criarLista("Nova"))
@@ -305,7 +306,9 @@ class RepositorioFasesTest {
     @Test
     fun criarListaSemIdViraRespostaInvalida() = runBlocking {
         entrar()
+        transporte.respostas += RespostaHttpCrua(200, """{"data":[]}""".toByteArray())
         transporte.respostas += RespostaHttpCrua(200, "{}".toByteArray())
+        transporte.respostas += RespostaHttpCrua(200, """{"data":[]}""".toByteArray()) // a releitura também não acha lista nova
 
         val erro = runCatching { repositorio().criarLista("Nova") }.exceptionOrNull()
 
@@ -325,14 +328,16 @@ class RepositorioFasesTest {
     @Test
     fun renomearAdicionarEApagarUsamAsRotas() = runBlocking {
         entrar()
-        repeat(3) { transporte.respostas += RespostaHttpCrua(200, ByteArray(0)) }
+        transporte.respostas += RespostaHttpCrua(200, ByteArray(0)) // renomear
+        transporte.respostas += RespostaHttpCrua(200, """{"data":[]}""".toByteArray()) // lê a lista antes de adicionar
+        repeat(2) { transporte.respostas += RespostaHttpCrua(200, ByteArray(0)) } // adicionar, apagar
         val repositorio = repositorio()
 
         repositorio.renomearLista("lista-1", "Novo nome")
         repositorio.adicionarNaLista("lista-1", "serie-1")
         repositorio.apagarLista("lista-1")
 
-        val (renomear, adicionar, apagar) = transporte.pedidos.takeLast(3)
+        val (renomear, adicionar, apagar) = transporte.pedidos.filter { it.metodo != "GET" }.takeLast(3)
         assertEquals("PATCH", renomear.metodo)
         assertTrue(renomear.url.contains("/custom-lists/lista-1?locale=pt-BR"))
         assertEquals("POST", adicionar.metodo)
@@ -388,13 +393,13 @@ class RepositorioFasesTest {
     }
 
     @Test
-    fun removerDaListaSemOAnimeViraNaoEncontrado() = runBlocking {
+    fun removerDaListaSemOAnimeJaEstaRemovido() = runBlocking {
         entrar()
         transporte.respostas += json("catalogo/custom_list_itens.json")
 
-        val erro = runCatching { repositorio().removerDaLista("lista-1", "serie-9") }.exceptionOrNull()
+        repositorio().removerDaLista("lista-1", "serie-9")
 
-        assertEquals(CodigoErro.NAO_ENCONTRADO, (erro as ErroDados).codigo)
+        assertTrue(transporte.pedidos.none { it.metodo == "DELETE" })
     }
 
     @Test

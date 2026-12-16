@@ -62,11 +62,11 @@ class CookR23Test {
         PreferenciasPlayer.salvarRetrocederSeg(contexto, 10)
     }
 
-    private fun repositorio(): RepositorioFalso {
+    private fun repositorio(): dev.krunchytv.tv.dados.Repositorio {
         val contexto = ApplicationProvider.getApplicationContext<Context>()
         return RepositorioFalso { nome ->
             contexto.assets.open(nome).bufferedReader().use { it.readText() }
-        }
+        }.comRetomadaPeloProgresso()
     }
 
     private fun pressionarAuto(tecla: Key, vezes: Int = 1) {
@@ -316,7 +316,7 @@ class CookR23Test {
         }
         regra.waitForIdle()
 
-        regra.onNodeWithText("Mantido por LimaEdu-7x").assertIsDisplayed()
+        regra.onNodeWithText("LimaEdu-7x").assertIsDisplayed()
         regra.onNodeWithTag("ajustes:sobre:github").assertIsFocused()
 
         // OK no botão GitHub abre popup com o link e o QR code gerado localmente via ZXing.

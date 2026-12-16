@@ -229,9 +229,8 @@ fun FundoPerfil(
                 (res as? SuccessResult)?.image?.toBitmap()?.asImageBitmap()?.let { bmp ->
                     CamadaFundoPerfil(bitmap = bmp, url = urlLimpa, ehBlur = false)
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                if (e.cancelamentoDeVerdade()) throw e
                 null
             }
         } else {
@@ -243,9 +242,8 @@ fun FundoPerfil(
             (res as? SuccessResult)?.image?.toBitmap()?.asImageBitmap()?.let { bmp ->
                 CamadaFundoPerfil(bitmap = bmp, url = "", ehBlur = true)
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            if (e.cancelamentoDeVerdade()) throw e
             null
         }
 

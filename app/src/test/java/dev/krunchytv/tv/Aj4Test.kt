@@ -94,9 +94,9 @@ class Aj4Test {
     @get:Rule
     val regra = createAndroidComposeRule<ComponentActivity>()
 
-    private fun repoFalso(): RepositorioFalso {
+    private fun repoFalso(): dev.krunchytv.tv.dados.Repositorio {
         val contexto = ApplicationProvider.getApplicationContext<Context>()
-        return RepositorioFalso { nome -> contexto.assets.open(nome).bufferedReader().use { it.readText() } }
+        return RepositorioFalso { nome -> contexto.assets.open(nome).bufferedReader().use { it.readText() } }.comRetomadaPeloProgresso()
     }
 
     private fun capturar(nome: String) {
@@ -562,6 +562,9 @@ class Aj4Test {
     fun capturaTemporadasMuitas() {
         val base = repoFalso()
         val muitos = object : dev.krunchytv.tv.dados.Repositorio by base {
+            override suspend fun temporadas(animeId: String) = temporadasDe(episodios(animeId))
+            override suspend fun episodiosDaTemporada(animeId: String, temporada: Int) = episodios(animeId).filter { it.temporada == temporada }
+            override suspend fun episodioPorId(animeId: String, episodioId: String) = episodios(animeId).firstOrNull { it.id == episodioId }
             override suspend fun episodios(animeId: String): List<dev.krunchytv.tv.dados.Episodio> {
                 val modelo = base.episodios(animeId).first()
                 return (1..12).flatMap { temp ->

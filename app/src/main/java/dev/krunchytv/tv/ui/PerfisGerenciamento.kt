@@ -28,14 +28,20 @@ data class CategoriaFundos(val nome: String, val fundos: List<FundoDisponivel>)
 /**
  * E5c: Dados submetidos ao criar ou editar um perfil.
  *
- * [fundoUrl] null significa "Padrão": ao editar, remove o fundo que o perfil tiver. Para manter
- * o fundo atual, mande a URL dele. Já [avatarUrl] null não muda o avatar.
+ * Avatar e fundo só vão para a conta quando o usuário os mudou de fato:
+ * - [avatarMudou] falso: o avatar não é enviado. Verdadeiro: [avatarUrl] é enviado (null não muda nada).
+ * - [fundoMudou] falso: o fundo não é enviado, qualquer que seja [fundoUrl] (é o "não mexi").
+ *   Verdadeiro: [fundoUrl] é enviado; null é "Sem fundo" (Padrão) e remove o fundo que o perfil tiver.
+ * Os dois valem verdadeiro por padrão, o comportamento antigo. A tela deve passar falso quando o
+ * valor ainda é o do perfil aberto (ao criar, a implementação já só manda o que foi escolhido).
  */
 data class DadosPerfilEdicao(
     val nome: String,
     val avatarUrl: String?,
     val fundoUrl: String?,
     val infantil: Boolean = false,
+    val avatarMudou: Boolean = true,
+    val fundoMudou: Boolean = true,
 )
 
 /**

@@ -10,8 +10,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
 /**
- * Armazenamento em SharedPreferences para o que ja chega cifrado (token, chaves).
- * O valor em claro nunca e escrito aqui: quem grava cifra antes (SessaoSegura/CofreDeChaves).
+ * Armazenamento em SharedPreferences para o que ja chega cifrado (token da conta, sessoes de stream).
+ * O valor em claro nunca e escrito aqui: quem grava cifra antes (SessaoSegura, SessoesAbertas).
  */
 class ArmazenamentoPreferencias(contexto: Context) : ArmazenamentoSeguro {
     private val preferencias = contexto.getSharedPreferences("krunchytv.seguro", Context.MODE_PRIVATE)

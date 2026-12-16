@@ -353,8 +353,7 @@ class EtapaE5fFundoPerfilTest {
         regra.onNodeWithTag("perfil:fundo:item:fn2").assertIsFocused()
         pressionar(Key.DirectionRight)
         regra.onNodeWithTag("perfil:fundo:item:fn3").assertIsFocused()
-        regra.onNodeWithTag("perfil:catalogo:fundo", useUnmergedTree = true)
-            .assert(SemanticsMatcher.expectValue(ChaveFundoPerfilUrl, faixa3))
+        aguardarFundoEstavel("imagem", faixa3, "perfil:editar:fundo_preview")
         capturarE5f("editar_fundo")
     }
 }

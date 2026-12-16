@@ -34,7 +34,27 @@ data class Anime(
     val audios: List<String> = emptyList(),
     val legendas: List<String> = emptyList(),
     val elenco: List<Pessoa> = emptyList(),
+    /**
+     * Selo no cartão. null = desconhecido (e também "ainda falta episódio"): a tela só mostra
+     * o selo com valor. Hoje a Minha lista e a leitura de séries do histórico/lista preenchem;
+     * o resto fica null. Ver [Repositorio.visto].
+     */
+    val visto: Visto? = null,
+    /** A série está em lançamento (series_metadata.is_simulcast). null quando a API não disse. */
+    val emLancamento: Boolean? = null,
+    /**
+     * Arte larga da série sem o logotipo (keyart `-backdrop_wide`, 1280 px). Montada pelo id da
+     * série, sem chamada para conferir: pode dar 404 e então a tela usa [paisagem]. null quando
+     * não há id de série seguro (painel de episódio, id estranho, dados falsos).
+     */
+    val arteSemLogo: String? = null,
 )
+
+/**
+ * Série vista até o fim do que existe. [COMPLETO]: terminou e o perfil viu tudo.
+ * [EM_DIA]: vistos todos os lançados, mas a série segue em lançamento (volta a faltar episódio).
+ */
+enum class Visto { COMPLETO, EM_DIA }
 
 data class Avaliacao(
     val fonte: String, // ex.: "AniList", "MyAnimeList", "IMDb", "Crunchyroll"
@@ -107,9 +127,21 @@ data class Episodio(
 
 data class Continuar(val anime: Anime, val episodio: Episodio)
 
+/** Uma temporada na lista rápida; [episodios] = 0 quando a API não informa a quantidade. */
+data class Temporada(val numero: Int, val titulo: String, val episodios: Int = 0)
+
+/** Onde o perfil parou numa série: o episódio em andamento ou, se acabou, o próximo. */
+data class Retomada(val episodioId: String, val temporada: Int, val numero: Int, val terminado: Boolean)
+
 data class Fileira(val id: String, val titulo: String, val animes: List<Anime>)
 
 data class Genero(val id: String, val nome: String, val imagem: String) // 16:9
+
+/** Limites da Crunchyroll para as listas da conta; a tela pode mostrá-los e desabilitar o que já não cabe. */
+object LimitesListas {
+    const val MAX_LISTAS = 10
+    const val MAX_SERIES_POR_LISTA = 100
+}
 
 interface Repositorio {
     suspend fun continuar(): List<Continuar>
@@ -129,9 +161,92 @@ interface Repositorio {
     suspend fun animesDoGenero(id: String): List<Anime>
     suspend fun minhaLista(): List<Anime>
     suspend fun alternarMinhaLista(animeId: String) // só em memória
+
+    /**
+     * Põe o anime na Minha lista. Já estar lá é sucesso (nada é enviado). Escritas do mesmo anime
+     * andam uma de cada vez. Corpo padrão para os falsos: lê a lista e só alterna se preciso.
+     * Prefira estas duas a [alternarMinhaLista], que decide pelo estado do servidor e não pela intenção.
+     */
+    suspend fun adicionarNaMinhaLista(animeId: String) {
+        if (minhaLista().none { it.id == animeId }) alternarMinhaLista(animeId)
+    }
+
+    /** Tira o anime da Minha lista. Já ter saído (inclusive 404) é sucesso. Mesma regra de [adicionarNaMinhaLista]. */
+    suspend fun removerDaMinhaLista(animeId: String) {
+        if (minhaLista().any { it.id == animeId }) alternarMinhaLista(animeId)
+    }
     suspend fun crunchylistas(): List<Fileira>
+
+    /**
+     * Ids das Crunchylistas em que o anime está (a Minha lista não entra: use [minhaLista]). Feito
+     * para a página do anime: usa o que já foi lido das listas e só relê quando o cache vence
+     * ou depois de uma escrita em lista; abrir a página de novo não repete as leituras.
+     * Corpo padrão para os falsos: deriva de [crunchylistas].
+     */
+    suspend fun listasDoAnime(animeId: String): List<String> =
+        crunchylistas().filter { lista -> lista.animes.any { it.id == animeId } }.map { it.id }
     suspend fun anime(id: String): Anime
     suspend fun episodios(animeId: String): List<Episodio>
+
+    /**
+     * Leitura gradual de séries longas (as quatro abaixo). Corpo padrão deriva de [episodios],
+     * para os falsos dos testes de tela continuarem compilando.
+     *
+     * Lista de temporadas em uma chamada, sem episódios, em ordem de número.
+     */
+    suspend fun temporadas(animeId: String): List<Temporada> =
+        episodios(animeId).groupBy { it.temporada }.toSortedMap()
+            .map { (numero, lista) -> Temporada(numero, "Temporada $numero", lista.size) }
+
+    /** Episódios de UMA temporada, já com progresso e dublagens agrupadas. Vazio se o número não existe. */
+    suspend fun episodiosDaTemporada(animeId: String, temporada: Int): List<Episodio> =
+        episodios(animeId).filter { it.temporada == temporada }
+
+    /**
+     * Onde o perfil parou, para abrir na temporada certa. null = desconhecido (série fora
+     * do histórico recente, sem rede, sem sessão): a tela abre na primeira temporada.
+     */
+    suspend fun retomada(animeId: String): Retomada? = null
+
+    /** O episódio [episodioId] (ou uma dublagem dele) com o contexto de temporada; null se não é desta série. */
+    suspend fun episodioPorId(animeId: String, episodioId: String): Episodio? =
+        episodios(animeId).firstOrNull { it.id == episodioId || episodioId in it.outrosIds }
+
+    /**
+     * E-mail da conta logada já mascarado (ex.: "li•••@gmail.com"), ou null quando não dá para
+     * saber. O endereço inteiro nunca sai da camada de dados. Corpo padrão para os falsos.
+     */
+    suspend fun emailMascarado(): String? = null
+
+    /**
+     * Personagens ou estúdios do AniList que casam com [texto], só quando a tela chama (o usuário
+     * clicou). Só o texto sai do app. Cada anime ligado traz [AnimeLigado.animeId] apenas quando
+     * casa com segurança (título e ano) com o catálogo da Crunchyroll; sem id, a tela não oferece
+     * abrir. Falha sai como ErroDados com mensagem legível (KTV-NET-04 a 07). Padrão: vazio.
+     */
+    suspend fun buscarNoAniList(texto: String, tipo: TipoBuscaAniList): List<ResultadoAniList> = emptyList()
+
+    /**
+     * Procura na Crunchyroll só esta obra (uma por vez, com o mesmo casamento seguro de
+     * [buscarNoAniList]) e devolve com [AnimeLigado.procurado] verdadeiro. Falha (429, rede) sai
+     * como ErroDados e nada é marcado como procurado. Padrão: sem catálogo, "procurado e não achado".
+     */
+    suspend fun procurarObraAniList(obra: AnimeLigado): AnimeLigado = obra.copy(procurado = true)
+
+    /**
+     * Selo da série: [Visto.COMPLETO], [Visto.EM_DIA] ou null (desconhecido ou ainda falta ver).
+     * Só séries que o app já viu no histórico ou na Minha lista (as outras não foram vistas e
+     * voltam null sem chamada). Chamar sob demanda, quando o cartão aparece: guarda o resultado,
+     * faz no máximo 2 leituras ao mesmo tempo e para depois de um 429. Padrão: null.
+     */
+    suspend fun visto(animeId: String): Visto? = null
+
+    /** O episódio depois de [atual], atravessando a virada de temporada; null no último da série. */
+    suspend fun proximoEpisodio(animeId: String, atual: Episodio): Episodio? {
+        val lista = episodios(animeId).sortedWith(compareBy({ it.temporada }, { it.numero }))
+        val indice = lista.indexOfFirst { it.id == atual.id || atual.id in it.outrosIds }
+        return lista.getOrNull(indice + 1).takeIf { indice >= 0 }
+    }
     suspend fun buscar(texto: String): List<Anime> // ignora acentos e maiúsculas
 
     /** F2: recomendações da conta. Padrão vazio para implementações antigas. */

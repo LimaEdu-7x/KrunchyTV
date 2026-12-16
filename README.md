@@ -2,12 +2,12 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.en.svg">
-  <img alt="KrunchyTV v0.9.9. A Crunchyroll client for Google TV and Android TV." src="assets/banner-light.en.svg" width="100%">
+  <img alt="KrunchyTV v0.9.10. A Crunchyroll client for Google TV and Android TV." src="assets/banner-light.en.svg" width="100%">
 </picture>
 
 # <img src="assets/logo.svg" width="36" height="36" alt=""> KrunchyTV
 
-![Version 0.9.9](assets/badge-version.svg) ![License Apache-2.0](assets/badge-license.svg) ![Projeto Brasileiro Open-Source](assets/badge-brasil.svg)
+![Version 0.9.10](assets/badge-version.svg) ![License Apache-2.0](assets/badge-license.svg) ![Projeto Brasileiro Open-Source](assets/badge-brasil.svg)
 
 A Crunchyroll client for Google TV and Android TV: browse the catalog, manage profiles, and watch episodes in the built-in player. Your session is stored on the device, encrypted. The interface is in Brazilian Portuguese for now.
 
@@ -22,7 +22,7 @@ A Crunchyroll client for Google TV and Android TV: browse the catalog, manage pr
 
 - **Home:** recommendation rows and Continue watching, plus genres and search for anime, characters and studios.
 - **Anime pages:** seasons, episodes, dubbed or subtitled labels, cast and related titles. Mark episodes or seasons as watched.
-- **Your area:** My list, History and your own lists.
+- **Your area:** My list, History and your own lists: create, rename, sort and delete them, or add an anime from its page.
 - **Profiles:** pick, add and edit Crunchyroll profiles (name, avatar, background).
 - **Sign-in:** e-mail and password, or a QR code and activation code on your phone.
 - **Player:** subtitle, audio and quality tabs, skip intro and credits (button or automatic), next episode with optional autoplay, and a configurable seek step.
@@ -89,7 +89,7 @@ In the player:
 
 ## Privacy
 
-Your Crunchyroll session is stored on the device, encrypted with a key held by the Android Keystore. The password is never stored. The app connects to Crunchyroll servers, and to AniList only if you choose AniList as the rating source. There is no analytics, advertising or crash reporting, and the app uses only basic permissions: Internet, network state and wake lock. Read [PRIVACY.md](PRIVACY.md).
+Your Crunchyroll session is stored on the device, encrypted with a key held by the Android Keystore. The password is never stored. The app connects to Crunchyroll servers, and to AniList only if you choose it as the rating source or press the AniList button in Search. There is no analytics, advertising or crash reporting, and the app uses only basic permissions: Internet, network state and wake lock. Read [PRIVACY.md](PRIVACY.md).
 
 ## Known limits
 
@@ -98,7 +98,7 @@ Your Crunchyroll session is stored on the device, encrypted with a key held by t
 - Playback uses the device's standard Widevine DRM. There is no workaround.
 - The AniList rating is per series, taken from the first season. It is not per episode.
 - It is built for a remote. There is no touch support.
-- Version 0.9.9 is still before 1.0.
+- Version 0.9.10 is still before 1.0.
 
 ## Code layout
 

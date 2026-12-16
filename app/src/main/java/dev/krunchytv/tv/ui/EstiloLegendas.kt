@@ -69,24 +69,57 @@ internal fun SubtitleView.aplicarEstiloLegenda(config: EstiloLegendaConfig, cont
  * escolhida. Placas no alto ou no meio da tela ficam onde estão.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-internal fun reposicionarCues(cues: List<Cue>, config: EstiloLegendaConfig): List<Cue> {
+internal fun reposicionarCues(
+    cues: List<Cue>,
+    config: EstiloLegendaConfig,
+    alturaTelaDp: Float = 540f,
+    /** Linhas que o texto ocupa na tela (a tela mede com a largura real); padrão: só as quebras explícitas. */
+    linhasDe: (CharSequence) -> Int = { t -> t.count { it == '\n' } + 1 },
+): List<Cue> {
     if (config.estilo != EstiloLegenda.Personalizado) return cues
-    return cues.map { cue ->
-        val rodape = when (cue.lineType) {
-            Cue.LINE_TYPE_FRACTION -> cue.lineAnchor == Cue.ANCHOR_TYPE_END && cue.line > 0.6f
-            Cue.LINE_TYPE_NUMBER -> cue.line < 0f
-            else -> false
-        }
-        if (!rodape) {
-            cue
-        } else {
-            cue.buildUpon()
-                .setLine(1f - config.posicao.fracaoBase, Cue.LINE_TYPE_FRACTION)
-                .setLineAnchor(Cue.ANCHOR_TYPE_END)
-                .build()
-        }
+    val rodape = cues.indices.filter { cues[it].lineType != Cue.TYPE_UNSET && cues[it].noRodape() }
+    // Falas simultâneas no rodapé empilham na ordem em que estavam (a de cima primeiro), a de baixo na posição escolhida.
+    fun chave(i: Int) = cues[i].let { if (it.lineType == Cue.LINE_TYPE_NUMBER) 1f + it.line / 100f else it.line }
+    val deCimaParaBaixo = rodape.sortedWith(compareBy({ chave(it) }, { it }))
+    val novaLinha = HashMap<Int, Float>()
+    var subida = 0f
+    for (i in deCimaParaBaixo.asReversed()) {
+        novaLinha[i] = 1f - config.posicao.fracaoBase - subida
+        val linhas = cues[i].text?.let(linhasDe) ?: 1
+        subida += linhas * config.tamanho.tamanhoSp * 1.4f / alturaTelaDp
+    }
+    return cues.mapIndexed { i, cue ->
+        val linha = novaLinha[i]
+        if (linha == null) cue else cue.buildUpon().setLine(linha, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_END).build()
     }
 }
+
+/** Linhas que [texto] ocupa quando quebra na largura [larguraPx], no tamanho fixo [tamanhoSp] da legenda. */
+internal fun linhasDoTexto(texto: CharSequence, tamanhoSp: Float, larguraPx: Int, metricas: android.util.DisplayMetrics): Int {
+    val paint = android.text.TextPaint().apply {
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, tamanhoSp, metricas)
+    }
+    return android.text.StaticLayout.Builder.obtain(texto, 0, texto.length, paint, larguraPx.coerceAtLeast(1)).build().lineCount
+}
+
+/** Fala que fica no rodapé: sem linha própria (padrão da view), ou linha fixa na parte de baixo da tela. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal fun Cue.noRodape(): Boolean = when (lineType) {
+    Cue.LINE_TYPE_FRACTION -> lineAnchor == Cue.ANCHOR_TYPE_END && line > 0.6f
+    Cue.LINE_TYPE_NUMBER -> line < 0f
+    else -> true
+}
+
+/**
+ * Quanto as falas do rodapé precisam subir (px) para a base delas não encostar no bloco de títulos
+ * (que começa em [topoBlocoPx]). Só conta as falas de rodapé: topo e meio nunca sobem. 0 = nenhuma encosta.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal fun subidaDaLegenda(cues: List<Cue>, alturaPx: Float, topoBlocoPx: Float, folgaPx: Float, fracaoBase: Float): Float =
+    cues.filter { it.noRodape() }.maxOfOrNull { cue ->
+        val base = if (cue.lineType == Cue.LINE_TYPE_FRACTION) cue.line else 1f - fracaoBase
+        maxOf(0f, base * alturaPx - (topoBlocoPx - folgaPx))
+    } ?: 0f
 
 /** Opções do ajuste TEMPORÁRIO do player (não grava): a TV e os tamanhos com o mesmo estilo dos Ajustes. */
 internal fun estilosTemporariosLegenda(base: EstiloLegendaConfig): List<EstiloLegendaConfig> =

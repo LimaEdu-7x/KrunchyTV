@@ -315,6 +315,12 @@ class FocoItensTest {
                     (1..2).map { e -> modelo.copy(id = "t${t}e$e", temporada = t, numero = e, progressoSeg = 0) }
                 }
             }
+            // `by base` delega também os corpos padrão ao falso; a tela lê estes dois em séries longas.
+            override suspend fun temporadas(animeId: String) =
+                episodios(animeId).groupBy { it.temporada }.toSortedMap()
+                    .map { (n, l) -> dev.krunchytv.tv.dados.Temporada(n, "Temporada $n", l.size) }
+            override suspend fun episodiosDaTemporada(animeId: String, temporada: Int) =
+                episodios(animeId).filter { it.temporada == temporada }
         }
         regra.mainClock.autoAdvance = false
         regra.setContent { KrunchyTVTheme { TelaAnime(repositorio = repo, animeId = "113415", aoAbrirPlayer = { _, _ -> }) } }

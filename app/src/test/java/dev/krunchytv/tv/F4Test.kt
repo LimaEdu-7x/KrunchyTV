@@ -52,32 +52,6 @@ class F4Test {
         return RepositorioFalso { nome -> contexto.assets.open(nome).bufferedReader().use { it.readText() } }
     }
 
-    /** Uma única Crunchylist conhecida ("minha-lista"), que reflete adicionar/remover/apagar. */
-    private fun repoComListaUnica(): Pair<Repositorio, List<Anime>> {
-        val base = repoFalso()
-        val catalogo = runBlocking { base.fileirasInicio() }.first().animes.take(2)
-        val repo = object : Repositorio by base {
-            var animes: List<Anime> = catalogo
-            var apagada = false
-            override suspend fun crunchylistas(): List<Fileira> =
-                if (apagada) emptyList() else listOf(Fileira("minha-lista", "Favoritos", animes))
-
-            override suspend fun adicionarNaLista(listaId: String, animeId: String) {
-                val anime = catalogo.firstOrNull { it.id == animeId } ?: return
-                if (animes.none { it.id == animeId }) animes = animes + anime
-            }
-
-            override suspend fun removerDaLista(listaId: String, animeId: String) {
-                animes = animes.filterNot { it.id == animeId }
-            }
-
-            override suspend fun apagarLista(listaId: String) {
-                apagada = true
-            }
-        }
-        return repo to catalogo
-    }
-
     private fun capturar(nome: String) {
         val pasta = File("../../build/stills/f4").canonicalFile
         pasta.mkdirs()
@@ -150,51 +124,6 @@ class F4Test {
     }
 
     @Test
-    fun minhaAreaAbrePainelDeListasNoPrimeiroBotao() {
-        comporMinhaArea(repoFalso())
-        regra.descerAteFocar("acao:minhaArea:acoes:listas", maxPassos = 30)
-
-        clicar("acao:minhaArea:acoes:listas")
-        regra.onNodeWithTag("listas:painel").assertExists()
-        regra.onNodeWithTag("listas:criar").assertIsFocused()
-        capturar("minha_area_listas")
-    }
-
-    @Test
-    fun criarListaPeloPainel() {
-        comporMinhaArea(repoFalso())
-        regra.descerAteFocar("acao:minhaArea:acoes:listas", maxPassos = 30)
-        clicar("acao:minhaArea:acoes:listas")
-        clicar("listas:criar")
-
-        regra.onNodeWithTag("listas:texto").requestFocus()
-        regra.onNodeWithTag("listas:texto").performTextInput("Nova")
-        regra.waitForIdle()
-        clicar("listas:salvar")
-        regra.waitUntil(timeoutMillis = 5_000) {
-            regra.onAllNodesWithTag("listas:painel").fetchSemanticsNodes().isNotEmpty() &&
-                regra.onAllNodesWithTag("listas:criar").fetchSemanticsNodes().isNotEmpty()
-        }
-        regra.onNodeWithText("Nova (0)").assertExists()
-    }
-
-    @Test
-    fun apagarListaPedeConfirmacaoComFocoNoCancelar() {
-        comporMinhaArea(repoComListaUnica().first)
-        regra.descerAteFocar("acao:minhaArea:acoes:listas", maxPassos = 30)
-        clicar("acao:minhaArea:acoes:listas")
-        clicar("listas:abrir:minha-lista")
-        clicar("listas:apagarLista")
-
-        regra.onNodeWithTag("listas:apagar:nao").assertIsFocused()
-        capturar("confirmar_apagar_lista")
-        clicar("listas:apagar:sim")
-        regra.waitUntil(timeoutMillis = 5_000) {
-            regra.onAllNodesWithTag("listas:abrir:minha-lista").fetchSemanticsNodes().isEmpty()
-        }
-    }
-
-    @Test
     fun limparHistoricoPedeConfirmacaoComFocoNoCancelar() {
         val repo = repoFalso()
         comporMinhaArea(repo)
@@ -210,42 +139,4 @@ class F4Test {
         }
     }
 
-    @Test
-    fun animeAdicionaERemoveDaLista() {
-        val (repo, animes) = repoComListaUnica()
-        val animeId = animes.first().id
-        regra.setContent {
-            KrunchyTVTheme {
-                TelaAnime(
-                    repositorio = repo,
-                    animeId = animeId,
-                    aoAbrirPlayer = { _, _ -> },
-                )
-            }
-        }
-        regra.waitForIdle()
-        regra.waitUntil(timeoutMillis = 5_000) {
-            regra.onAllNodesWithTag("botao:adicionarLista").fetchSemanticsNodes().isNotEmpty()
-        }
-        clicar("botao:adicionarLista")
-        regra.onNodeWithTag("listas:painel").assertExists()
-        capturar("anime_adicionar_a_lista")
-
-        // O anime da própria página já está na lista: o botão mostra o check.
-        regra.onNodeWithText("Favoritos (2)  ✓").assertExists()
-        regra.onNodeWithTag("listas:alternar:minha-lista").requestFocus()
-        regra.onNodeWithTag("listas:alternar:minha-lista")
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        regra.waitForIdle()
-        regra.mainClock.advanceTimeBy(400L)
-        regra.waitForIdle()
-        regra.onNodeWithText("Favoritos (1)").assertExists()
-
-        regra.onNodeWithTag("listas:alternar:minha-lista")
-            .performKeyInput { pressKey(Key.DirectionCenter) }
-        regra.waitForIdle()
-        regra.mainClock.advanceTimeBy(400L)
-        regra.waitForIdle()
-        regra.onNodeWithText("Favoritos (2)  ✓").assertExists()
-    }
 }

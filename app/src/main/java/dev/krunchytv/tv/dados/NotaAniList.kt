@@ -54,19 +54,37 @@ class NotaAniList(private val consultar: suspend (String) -> String = ::postarNo
             (0 until (sinonimos?.length() ?: 0)).map { sinonimos!!.optString(it) }
     }
 
-    /** Sem caixa, acento e pontuação, e sem o "(2011)" ou "(TV)" que o AniList acrescenta. */
-    private fun chave(texto: String): String =
-        Normalizer.normalize(texto.replace(SUFIXO, ""), Normalizer.Form.NFD)
-            .lowercase()
-            .filter { it.isLetterOrDigit() }
+    private fun chave(texto: String): String = chaveDeTitulo(texto)
 
     private companion object {
         const val CONSULTA =
             "query (\$busca: String) { Page(perPage: 10) { media(search: \$busca, type: ANIME) " +
                 "{ format averageScore startDate { year } title { english romaji } synonyms } } }"
-        val FORMATOS = setOf("TV", "TV_SHORT", "ONA", "MOVIE")
-        val SUFIXO = Regex("\\s*\\((TV|\\d{4})\\)\\s*$", RegexOption.IGNORE_CASE)
+        val FORMATOS = FORMATOS_ANILIST
     }
+}
+
+/** Formatos do AniList que existem como série ou filme na Crunchyroll. */
+internal val FORMATOS_ANILIST = setOf("TV", "TV_SHORT", "ONA", "MOVIE")
+
+private val SUFIXO_ANILIST = Regex("\\s*\\((TV|\\d{4})\\)\\s*$", RegexOption.IGNORE_CASE)
+
+/** Sem caixa, acento e pontuação, e sem o "(2011)" ou "(TV)" que o AniList acrescenta. */
+internal fun chaveDeTitulo(texto: String): String =
+    Normalizer.normalize(texto.replace(SUFIXO_ANILIST, ""), Normalizer.Form.NFD)
+        .lowercase()
+        .filter { it.isLetterOrDigit() }
+
+/**
+ * O mesmo casamento de [NotaAniList], no sentido contrário: de uma obra do AniList para a série
+ * da Crunchyroll. Só casa com título igual (nomes da obra) e ano (±1), e só se houver um único
+ * candidato; senão null. Ano 0 (desconhecido) de qualquer lado não casa.
+ */
+internal fun casarComCatalogo(nomes: List<String>, ano: Int, formato: String, candidatos: List<Anime>): Anime? {
+    if (ano <= 0 || formato !in FORMATOS_ANILIST) return null
+    val chaves = nomes.map(::chaveDeTitulo).filter { it.isNotEmpty() }.toSet()
+    return candidatos.filter { it.ano in ano - 1..ano + 1 && chaveDeTitulo(it.titulo) in chaves }
+        .distinctBy { it.id }.singleOrNull()
 }
 
 /** POST público, sem conta nem cookie. User-Agent fixo para não enviar o modelo do aparelho. */

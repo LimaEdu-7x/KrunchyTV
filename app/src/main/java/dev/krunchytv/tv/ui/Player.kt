@@ -50,6 +50,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -194,6 +197,9 @@ internal enum class AbaPlayer(val rotulo: String) {
     Configuracoes("Configurações"),
 }
 
+/** Sombra dos títulos e dos tempos sobre o vídeo (soma-se ao degradê inferior para o contraste de 4,5:1). */
+private val SombraDoTextoDoPlayer = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.9f), Offset(0f, 1f), 6f)
+
 @Composable
 fun TelaPlayer(
     repositorio: Repositorio,
@@ -204,10 +210,15 @@ fun TelaPlayer(
     aoAbrirAnime: (String) -> Unit = {},
     fonteStream: FonteStream? = null,
     extrasReproducao: ExtrasReproducao? = null,
+    /** Só para testes: legendas fixas na tela quando não há motor real (o motor real entrega as suas). */
+    legendaDeTeste: List<androidx.media3.common.text.Cue>? = null,
+    /** Só para testes: aviso de áudio na tela sem motor real. */
+    avisoDeTeste: String? = null,
 ) {
     var anime by remember { mutableStateOf<Anime?>(null) }
-    var todosEpisodios by remember { mutableStateOf<List<Episodio>>(emptyList()) }
-    var episodioAtualId by remember(animeId, episodioId) { mutableStateOf(episodioId) }
+    // Séries longas: só o episódio tocado e o próximo são lidos, nunca a série inteira.
+    var epAtual by remember(animeId, episodioId) { mutableStateOf<Episodio?>(null) }
+    var proximoEp by remember(animeId, episodioId) { mutableStateOf<Episodio?>(null) }
     var erro by remember { mutableStateOf<String?>(null) }
     var tentativa by remember { mutableIntStateOf(0) }
     var legendaManual by remember { mutableStateOf<LegendaPedida?>(null) }
@@ -217,20 +228,32 @@ fun TelaPlayer(
         erro = null
         try {
             val a = repositorio.anime(animeId)
-            val eps = repositorio.episodios(animeId)
-                .sortedWith(compareBy({ it.temporada }, { it.numero }))
+            // O id pode ser de outro áudio do mesmo episódio (Continuar, up_next): o repositório resolve.
+            val atual = repositorio.episodioPorId(animeId, episodioId)
+                ?: run {
+                    val primeira = repositorio.retomada(animeId)?.temporada
+                        ?: repositorio.temporadas(animeId).firstOrNull()?.numero ?: 1
+                    repositorio.episodiosDaTemporada(animeId, primeira).minByOrNull { it.numero }
+                }
+                ?: error("Episódio $episodioId não encontrado")
             anime = a
-            todosEpisodios = eps
-            if (eps.none { it.id == episodioAtualId }) {
-                // Mesmo episódio em outro áudio (Continuar, up_next): troca pelo do idioma escolhido.
-                val mesmo = eps.firstOrNull { episodioAtualId in it.outrosIds }
-                episodioAtualId = (mesmo ?: eps.firstOrNull())?.id ?: episodioId
-            }
-        } catch (e: CancellationException) {
-            throw e
+            epAtual = atual
         } catch (e: Exception) {
+            if (e.cancelamentoDeVerdade()) throw e
             android.util.Log.e("KrunchyTV", "Falha ao abrir episódio $episodioId", e)
             erro = "Não foi possível abrir o episódio."
+        }
+    }
+
+    // O próximo vem do repositório, atravessando a virada de temporada; falha = sem próximo.
+    LaunchedEffect(epAtual?.id) {
+        val atual = epAtual ?: return@LaunchedEffect
+        proximoEp = null
+        proximoEp = try {
+            repositorio.proximoEpisodio(animeId, atual)
+        } catch (e: Exception) {
+            if (e.cancelamentoDeVerdade()) throw e
+            null
         }
     }
 
@@ -241,10 +264,7 @@ fun TelaPlayer(
     }
 
     val a = anime
-    val indiceAtual = todosEpisodios.indexOfFirst { it.id == episodioAtualId }
-    val ep = todosEpisodios.getOrNull(indiceAtual)
-        ?: if (episodioAtualId == episodioId) todosEpisodios.firstOrNull() else null
-    val proximoEp = ep?.let { resolverProximoEpisodio(todosEpisodios, it, candidatoExtra = null) }
+    val ep = epAtual
 
     when {
         erro != null -> Box(Modifier.fillMaxSize().background(Cores.fundo)) {
@@ -254,30 +274,42 @@ fun TelaPlayer(
             PlayerConteudo(
                 anime = a,
                 episodio = ep,
-                todosEpisodios = todosEpisodios,
+                todosEpisodios = listOf(ep),
                 proximoEpisodio = proximoEp,
                 controleFaixas = controleFaixas,
                 posicaoInicialOverride = posicaoInicialSeg.takeIf { ep.id == episodioId || episodioId in ep.outrosIds },
                 aoIrParaProximo = { destino ->
-                    if (destino.id != ep.id) {
-                        // O up_next pode apontar para um episódio fora da lista local carregada.
-                        if (todosEpisodios.none { it.id == destino.id }) {
-                            todosEpisodios = (todosEpisodios + destino)
-                                .sortedWith(compareBy({ it.temporada }, { it.numero }))
-                        }
-                        episodioAtualId = destino.id
-                    }
+                    if (destino.id != ep.id) epAtual = destino
                 },
                 aoAbrirAnime = aoAbrirAnime,
                 legendaManual = legendaManual,
                 aoEscolherLegendaManual = { legendaManual = it },
                 fonteStream = fonteStream,
                 extrasReproducao = extrasReproducao,
+                legendaDeTeste = legendaDeTeste,
+                avisoDeTeste = avisoDeTeste,
             )
         }
         else -> CarregandoPlayer()
     }
 }
+
+/**
+ * Áudio escolhido À MÃO no player, por série, até o app fechar: os próximos episódios da série
+ * começam nele. Não mexe na preferência dos Ajustes.
+ */
+internal object AudioManualPorSerie {
+    // A chave leva o perfil: a escolha de um perfil nunca vale para outro. Troca de perfil e saída da conta limpam (CacheTelas.limpar).
+    private val mapa = mutableMapOf<String, String>()
+    private fun chave(perfilId: String, animeId: String) = "$perfilId|$animeId"
+    fun ler(perfilId: String, animeId: String): String? = mapa[chave(perfilId, animeId)]
+    fun gravar(perfilId: String, animeId: String, locale: String) { mapa[chave(perfilId, animeId)] = locale }
+    fun limpar() = mapa.clear()
+}
+
+/** A versão do stream no idioma do áudio manual; null quando este episódio não tem esse áudio. */
+internal fun versaoDoAudioManual(stream: StreamReproducao, locale: String): VersaoAudio? =
+    stream.versoesAudio.firstOrNull { mesmoIdioma(it.idioma, locale) }
 
 /**
  * Resolve o próximo episódio dentro da lista local [todosEpisodios], sem nunca cair em `firstOrNull()`
@@ -339,7 +371,10 @@ private fun PlayerConteudo(
     aoEscolherLegendaManual: (LegendaPedida) -> Unit,
     fonteStream: FonteStream? = null,
     extrasReproducao: ExtrasReproducao? = null,
+    legendaDeTeste: List<androidx.media3.common.text.Cue>? = null,
+    avisoDeTeste: String? = null,
 ) {
+    val perfilDoPlayer = LocalPerfilAtual.current
     val contexto = LocalContext.current
     val escopo = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -391,6 +426,9 @@ private fun PlayerConteudo(
     var posicao by remember { mutableIntStateOf(inicioReal) }
     var pausado by remember { mutableStateOf(false) }
     var controles by remember { mutableStateOf(true) }
+    // Topo do bloco de títulos (px na tela): a legenda sobe acima dele enquanto os controles aparecem.
+    var topoBlocoPx by remember { mutableFloatStateOf(0f) }
+    var cuesLegenda by remember { mutableStateOf(legendaDeTeste.orEmpty()) }
     var interacao by remember { mutableIntStateOf(0) }
     var retomando by remember { mutableStateOf(posicaoInicialOverride == null && episodio.progressoSeg > 0) }
     var barraFocada by remember { mutableStateOf(false) }
@@ -538,6 +576,29 @@ private fun PlayerConteudo(
             audioSelecionado = opcoesAudio.firstOrNull().orEmpty()
         }
     }
+    // Áudio manual da série: no episódio novo, troca para ele se existir; senão fica o padrão e avisa.
+    var avisoAudio by remember(episodio.id) { mutableStateOf(avisoDeTeste) }
+    var audioManualTratado by remember(episodio.id) { mutableStateOf(false) }
+    LaunchedEffect(streamAberto) {
+        val stream = streamAberto ?: return@LaunchedEffect
+        val manual = AudioManualPorSerie.ler(perfilDoPlayer.id, anime.id) ?: return@LaunchedEffect
+        if (audioManualTratado || stream.versoesAudio.isEmpty()) return@LaunchedEffect
+        audioManualTratado = true
+        if (mesmoIdioma(audioEmUso(stream).orEmpty(), manual)) return@LaunchedEffect
+        val alvo = versaoDoAudioManual(stream, manual)
+        if (alvo == null) {
+            avisoAudio = "Sem áudio em ${nomeIdioma(manual)} neste episódio. Usando o padrão."
+        } else {
+            controladorReal?.trocarVersaoAudio(alvo.episodioId)?.let { streamAberto = it }
+        }
+    }
+    // Efeito próprio: o stream pode ser reaberto durante o aviso sem prendê-lo na tela.
+    LaunchedEffect(avisoAudio) {
+        if (avisoAudio != null) {
+            delay(3500L)
+            avisoAudio = null
+        }
+    }
     var puloAvancarSeg by remember { mutableIntStateOf(PreferenciasPlayer.lerAvancarSeg(contexto)) }
     var puloRetrocederSeg by remember { mutableIntStateOf(PreferenciasPlayer.lerRetrocederSeg(contexto)) }
 
@@ -582,6 +643,12 @@ private fun PlayerConteudo(
     }
     var estiloLegendaTemp by remember(episodio.id) { mutableStateOf<EstiloLegendaConfig?>(null) }
     val estiloLegendaEfetivo = estiloLegendaTemp ?: estiloLegendaSalvo
+    val configTela = androidx.compose.ui.platform.LocalConfiguration.current
+    val alturaTelaDp = configTela.screenHeightDp.toFloat()
+    val metricasTela = LocalContext.current.resources.displayMetrics
+    // A fala que quebra sozinha pela largura também conta linhas (o texto da legenda usa a largura inteira da tela, menos uma margem).
+    val larguraTextoPx = (configTela.screenWidthDp * metricasTela.density * LARGURA_UTIL_LEGENDA).toInt()
+    val linhasDaLegenda: (CharSequence) -> Int = { t -> linhasDoTexto(t, estiloLegendaEfetivo.tamanho.tamanhoSp, larguraTextoPx, metricasTela) }
 
     val focoBarra = remember { FocusRequester() }
     val focosAbas = remember { AbaPlayer.entries.associateWith { FocusRequester() } }
@@ -607,7 +674,7 @@ private fun PlayerConteudo(
             entradaPlayer.snapTo(1f)
         } else {
             entradaPlayer.snapTo(0f)
-            entradaPlayer.animateTo(1f, tween(200, easing = CurvaMovimento))
+            entradaPlayer.animateTo(1f, tweenMov(200, reduzirMovimento))
         }
     }
 
@@ -742,7 +809,7 @@ private fun PlayerConteudo(
         else -> focosAbas.getValue(abaAberta ?: AbaPlayer.Info)
     }
 
-    // Foco automático ao aparecer "Pular abertura/créditos" roda UMA única vez por trecho
+    // E5l: foco automático ao aparecer "Pular abertura/créditos" roda UMA única vez por trecho
     // (não re-dispara quando controles/raizFocada mudam, nem rouba o foco se os extras chegarem atrasados no topo).
     LaunchedEffect(mostrarBotaoPularTrecho, trechoAtivo, mostrarCardProximo, controles) {
         if (!mostrarBotaoPularTrecho) {
@@ -789,7 +856,7 @@ private fun PlayerConteudo(
         }
     }
 
-    // Foco automático ao mostrar controles (abertura do player ou tecla com controles ocultos).
+    // E5l: foco automático ao mostrar controles (abertura do player ou tecla com controles ocultos).
     // Nunca sobrescreve destinoAoMostrarControles (ex.: Up com controles ocultos -> Info).
     LaunchedEffect(controles) {
         if (controles && abaAberta == null) {
@@ -960,32 +1027,23 @@ private fun PlayerConteudo(
             .focusable(),
     ) {
         if (motorReal != null) {
-            var vistaPlayer by remember { mutableStateOf<View?>(null) }
-            // ASS traz a própria linha em cada fala: no Personalizado ela é trocada pela escolhida.
-            // Este listener é registrado depois do da PlayerView, por isso o dele vale.
-            DisposableEffect(vistaPlayer, estiloLegendaEfetivo) {
-                val legendas = (vistaPlayer as? PlayerView)?.subtitleView
+            // As falas vão para a camada de legenda própria (acima do degradê); no Personalizado, ASS traz a
+            // própria linha em cada fala e ela é trocada pela escolhida.
+            DisposableEffect(motorReal, estiloLegendaEfetivo, alturaTelaDp, larguraTextoPx) {
                 val player = motorReal.exoPlayer
                 val ouvinte = object : androidx.media3.common.Player.Listener {
                     override fun onCues(cueGroup: CueGroup) {
-                        legendas?.setCues(reposicionarCues(cueGroup.cues, estiloLegendaEfetivo))
+                        cuesLegenda = reposicionarCues(cueGroup.cues, estiloLegendaEfetivo, alturaTelaDp, linhasDaLegenda)
                     }
                 }
-                if (legendas != null && estiloLegendaEfetivo.estilo == EstiloLegenda.Personalizado) {
-                    player.addListener(ouvinte)
-                    ouvinte.onCues(player.currentCues)
-                }
-                onDispose {
-                    player.removeListener(ouvinte)
-                    legendas?.setCues(player.currentCues.cues)
-                }
+                player.addListener(ouvinte)
+                cuesLegenda = reposicionarCues(player.currentCues.cues, estiloLegendaEfetivo, alturaTelaDp, linhasDaLegenda)
+                onDispose { player.removeListener(ouvinte) }
             }
             AndroidView(
-                factory = { ctx -> criarPlayerViewSeguro(ctx, motorReal.exoPlayer).also { vistaPlayer = it } },
-                update = { view ->
-                    // Ajustes 6: estilo no SubtitleView, inclusive o temporário do player.
-                    view.subtitleView?.aplicarEstiloLegenda(estiloLegendaEfetivo, contexto)
-                },
+                factory = { ctx -> criarPlayerViewSeguro(ctx, motorReal.exoPlayer) },
+                // A legenda do PlayerView fica escondida: a camada própria (CamadaLegenda) a desenha acima do degradê.
+                update = { view -> view.subtitleView?.visibility = View.GONE },
                 modifier = Modifier
                     .fillMaxSize()
                     .focusProperties { canFocus = false }
@@ -1021,15 +1079,46 @@ private fun PlayerConteudo(
                     .background(Color.Black.copy(alpha = 0.65f))
                     .padding(horizontal = 20.dp, vertical = 10.dp),
             ) {
-                Texto("Retomando em ${formatarTempo(posicao)}", Textos.tituloFileira)
+                Texto("Retomando em ${formatarTempo(posicao)}", Textos.tituloFileira, numerosFixos = true)
             }
         }
+
+        // Degradê inferior (camada própria, mesmo fade dos controles): o mínimo que dá 4,5:1 aos títulos e tempos sem caixa.
+        // Fica ABAIXO da legenda, que é desenhada logo depois dele, e acima do vídeo.
+        AnimatedVisibility(
+            visible = controles,
+            enter = fadeIn(tweenMov(250)),
+            exit = fadeOut(tweenMov(250)),
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(ALTURA_DEGRADE_PLAYER),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .testTag("player:degrade")
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            PONTO_DEGRADE_PLAYER to Color.Black.copy(alpha = OPACIDADE_MEIO_DEGRADE_PLAYER),
+                            1f to Color.Black.copy(alpha = OPACIDADE_BASE_DEGRADE_PLAYER),
+                        ),
+                    ),
+            )
+        }
+
+        // Legenda: acima do degradê e abaixo dos controles; sobe para não encostar nos títulos enquanto eles aparecem.
+        CamadaLegenda(
+            cues = if (motorReal == null) reposicionarCues(cuesLegenda, estiloLegendaEfetivo, alturaTelaDp, linhasDaLegenda) else cuesLegenda,
+            estilo = estiloLegendaEfetivo,
+            controles = controles,
+            topoBlocoPx = topoBlocoPx,
+            modifier = Modifier.testTag("player:legenda"),
+        )
 
         // Controles do player no estilo Apple TV (fade 250 ms).
         AnimatedVisibility(
             visible = controles,
-            enter = fadeIn(tween(250, easing = CurvaMovimento)),
-            exit = fadeOut(tween(250, easing = CurvaMovimento)),
+            enter = fadeIn(tweenMov(250)),
+            exit = fadeOut(tweenMov(250)),
             modifier = Modifier
                 .fillMaxSize()
                 .focusProperties { canFocus = controles },
@@ -1159,8 +1248,8 @@ private fun PlayerConteudo(
                     AnimatedVisibility(
                         visible = aberta != null,
                         modifier = Modifier.padding(top = 20.dp),
-                        enter = fadeIn(tween(160, easing = CurvaMovimento)),
-                        exit = fadeOut(tween(140, easing = CurvaMovimento)),
+                        enter = fadeIn(tweenMov(160)),
+                        exit = fadeOut(tweenMov(140)),
                     ) {
                     if (aberta != null) {
                         val idxAberta = AbaPlayer.entries.indexOf(aberta)
@@ -1199,6 +1288,8 @@ private fun PlayerConteudo(
                                 val controlador = controladorReal
                                 when {
                                     versao != null && controlador != null -> {
+                                        // Escolha à mão: vale para os próximos episódios desta série.
+                                        if (versao.idioma.isNotBlank()) AudioManualPorSerie.gravar(perfilDoPlayer.id, anime.id, versao.idioma)
                                         // Contrato: troca a dublagem por trocarAudio, mantendo a posição.
                                         escopo.launch {
                                             val novo = controlador.trocarVersaoAudio(versao.episodioId)
@@ -1266,25 +1357,12 @@ private fun PlayerConteudo(
                     }
                 }
 
-                // Degradê preto 0 -> 60% nos 35% de baixo.
-                Box(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .fillMaxHeight(0.35f)
-                        .background(
-                            Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                1f to Color.Black.copy(alpha = 0.60f),
-                            ),
-                        ),
-                )
-
                 // Bloco inferior: títulos + ícone de pausa à direita, barra em pílula (margem 80 px = 40 dp) e tempos tabulares.
                 Column(
                     Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
+                        .onGloballyPositioned { topoBlocoPx = it.boundsInRoot().top }
                         .padding(start = 40.dp, end = 40.dp, bottom = 30.dp),
                 ) {
                     Row(
@@ -1293,22 +1371,24 @@ private fun PlayerConteudo(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(Modifier.weight(1f).padding(end = 16.dp)) {
-                            // Nome do anime: 22 px (11 sp) branco 60%.
+                            // Nome do anime: 14 sp branco 92% com sombra; o degradê inferior dá o contraste.
                             Texto(
                                 texto = anime.titulo,
-                                estilo = Textos.metaDestaque.copy(fontSize = 11.sp, lineHeight = 14.sp),
-                                cor = Color.White.copy(alpha = 0.60f),
+                                estilo = Textos.metaDestaque.copy(fontSize = 14.sp, lineHeight = 18.sp, shadow = SombraDoTextoDoPlayer),
+                                cor = Color.White.copy(alpha = 0.92f),
                                 maxLinhas = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("player:tituloAnime"),
                             )
                             Spacer(Modifier.height(2.dp))
                             // "T1 E2 · Título": 34 px (17 sp) semibold branco.
                             Texto(
                                 texto = "T${episodio.temporada} E${episodio.numero} · ${episodio.titulo}",
-                                estilo = Textos.tituloFileira.copy(fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold),
+                                estilo = Textos.tituloFileira.copy(fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, shadow = SombraDoTextoDoPlayer),
                                 cor = Cores.texto,
                                 maxLinhas = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("player:tituloEpisodio"),
                             )
                         }
                         // R18-6: quando pausado, símbolo de pausa grande (48 dp, branco 90%) acima da barra, no canto direito.
@@ -1325,7 +1405,7 @@ private fun PlayerConteudo(
                     // Barra de progresso em pílula: fina (4 dp) sem foco; com foco fica grossa e ganha o thumb.
                     val alturaBarra by animateDpAsState(
                         targetValue = if (barraFocada) 8.dp else 4.dp,
-                        animationSpec = tween(180, easing = CurvaMovimento),
+                        animationSpec = tweenMov(180),
                         label = "alturaBarraPlayer",
                     )
                     val fracaoAssistido = (posicao.toFloat() / duracao).coerceIn(0f, 1f)
@@ -1468,21 +1548,20 @@ private fun PlayerConteudo(
 
                     Spacer(Modifier.height(6.dp))
 
-                    // Tempos: 22 px (11 sp) branco 70%, números tabulares.
-                    val estiloTempo = Textos.metaDestaque.copy(
-                        fontSize = 11.sp,
-                        fontFeatureSettings = "tnum",
-                    )
+                    // Tempos: 14 sp (mínimo do DESIGN) branco 96%, números tabulares.
+                    // Sem caixa atrás: o degradê inferior e a sombra dão o contraste.
+                    val estiloTempo = Textos.metaDestaque.copy(fontSize = 14.sp, shadow = SombraDoTextoDoPlayer)
                     Row(Modifier.fillMaxWidth()) {
                         Texto(
                             // Durante o seek sem BIF, o tempo da esquerda acompanha a posição do seek.
                             formatarTempo(previewSeekSeg ?: posicao),
                             estiloTempo,
-                            Color.White.copy(alpha = 0.70f),
+                            Color.White.copy(alpha = 0.96f),
                             modifier = Modifier.testTag("player:tempoDecorrido"),
+                            numerosFixos = true,
                         )
                         Spacer(Modifier.weight(1f))
-                        Texto("-${formatarTempo(duracao - posicao)}", estiloTempo, Color.White.copy(alpha = 0.70f))
+                        Texto("-${formatarTempo(duracao - posicao)}", estiloTempo, Color.White.copy(alpha = 0.96f), modifier = Modifier.testTag("player:tempoRestante"), numerosFixos = true)
                     }
                 }
             }
@@ -1492,7 +1571,7 @@ private fun PlayerConteudo(
         val baseInferior = if (controles) (if (pausado) 142.dp else 98.dp) else 44.dp
         val deslocamentoProximo by animateDpAsState(
             targetValue = if (mostrarBotaoPularTrecho && pularVisivel) 64.dp else 0.dp,
-            animationSpec = tween(220, easing = CurvaMovimento),
+            animationSpec = tweenMov(220),
             label = "proximoDesce",
         )
 
@@ -1501,8 +1580,8 @@ private fun PlayerConteudo(
         // Ajustes 3: sai com fade-out, com sombra e progresso do tempo até sumir.
         AnimatedVisibility(
             visible = mostrarBotaoPularTrecho && pularVisivel,
-            enter = fadeIn(tween(160, easing = CurvaMovimento)),
-            exit = fadeOut(tween(250, easing = CurvaMovimento)),
+            enter = fadeIn(tweenMov(160)),
+            exit = fadeOut(tweenMov(250)),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 40.dp, bottom = baseInferior),
@@ -1553,8 +1632,8 @@ private fun PlayerConteudo(
         // dele quando o Pular some (Ajustes 5, P3) e sai com fade-out.
         AnimatedVisibility(
             visible = mostrarCardProximo && proximoVisivel,
-            enter = fadeIn(tween(160, easing = CurvaMovimento)),
-            exit = fadeOut(tween(250, easing = CurvaMovimento)),
+            enter = fadeIn(tweenMov(160)),
+            exit = fadeOut(tweenMov(250)),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 40.dp, bottom = baseInferior + deslocamentoProximo),
@@ -1597,6 +1676,13 @@ private fun PlayerConteudo(
                 )
             }
         }
+
+        // Desenhado por último e no alto: fora do degradê, do bloco de títulos e da legenda de rodapé.
+        // Com um painel aberto some, para não cobrir as opções.
+        AvisoToastTV(
+            mensagem = if (abaAberta == null) avisoAudio else null,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 80.dp).testTag("player:avisoAudio"),
+        )
     }
 }
 
@@ -1769,6 +1855,7 @@ private fun CardProximoEpisodio(
                 estilo = Textos.metaDestaque.copy(fontSize = 8.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.06.em),
                 cor = if (focado) Cores.focoTexto.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.65f),
                 maxLinhas = 1,
+                numerosFixos = reproducaoAutomatica,
             )
             Texto(
                 texto = "T${proximo.temporada} E${proximo.numero} · ${proximo.titulo}",
@@ -1822,6 +1909,7 @@ internal fun PreviewSeek(
             Textos.metaDestaque.copy(fontSize = 11.sp),
             Cores.texto,
             modifier = Modifier.testTag("player:previewSeek:tempo"),
+            numerosFixos = true,
         )
     }
 }
@@ -1907,7 +1995,7 @@ private fun AbaPlayerPilula(
             ativa -> Color.White.copy(alpha = 0.85f)
             else -> Color.Black.copy(alpha = 0.48f)
         },
-        animationSpec = tween(160, easing = CurvaMovimento),
+        animationSpec = tweenMov(160),
         label = "fundoAbaPlayer",
     )
     val corConteudo by animateColorAsState(
@@ -1915,7 +2003,7 @@ private fun AbaPlayerPilula(
             focado || ativa -> Cores.focoTexto
             else -> Color.White.copy(alpha = 0.85f)
         },
-        animationSpec = tween(160, easing = CurvaMovimento),
+        animationSpec = tweenMov(160),
         label = "textoAbaPlayer",
     )
     Box(
@@ -2545,8 +2633,9 @@ private fun LinhaStatPlayer(rotulo: String, valor: String?) {
         Texto(rotulo, Textos.metaDestaque.copy(fontSize = 11.sp), Color.White.copy(alpha = 0.60f))
         Texto(
             texto = valor?.takeIf { it.isNotBlank() } ?: "—",
-            estilo = Textos.metaDestaque.copy(fontSize = 11.sp, fontFeatureSettings = "tnum"),
+            estilo = Textos.metaDestaque.copy(fontSize = 11.sp),
             cor = Color.White.copy(alpha = 0.88f),
+            numerosFixos = true,
         )
     }
 }
@@ -2564,4 +2653,60 @@ private fun nomeTeclaDpadOuOk(key: Key): String? = when (key) {
     Key.DirectionCenter -> "DPAD_CENTER"
     Key.Enter -> "ENTER"
     else -> null
+}
+
+/** Parte da largura da tela que o texto da legenda usa antes de quebrar (medida contra a captura em PlayerLegendaTest). */
+internal const val LARGURA_UTIL_LEGENDA = 0.9f
+
+/** Altura e opacidade do degradê inferior do player (fração da tela; preto). */
+internal const val ALTURA_DEGRADE_PLAYER = 0.32f
+internal const val PONTO_DEGRADE_PLAYER = 0.35f
+internal const val OPACIDADE_MEIO_DEGRADE_PLAYER = 0.66f
+internal const val OPACIDADE_BASE_DEGRADE_PLAYER = 0.84f
+
+/**
+ * Camada de legenda do player: um SubtitleView próprio, desenhado depois do degradê (a legenda do PlayerView
+ * ficaria sob ele e cinza). Com os controles visíveis sobe, em transição curta (imediata com Reduzir movimento),
+ * até ficar acima do bloco de títulos. Não mexe na preferência de legenda nem no estilo: só na posição.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+internal fun CamadaLegenda(
+    cues: List<androidx.media3.common.text.Cue>,
+    estilo: EstiloLegendaConfig,
+    controles: Boolean,
+    topoBlocoPx: Float,
+    modifier: Modifier = Modifier,
+) {
+    val contexto = LocalContext.current
+    val densidade = androidx.compose.ui.platform.LocalDensity.current
+    var alturaPx by remember { mutableIntStateOf(0) }
+    val fracaoBase = if (estilo.estilo == EstiloLegenda.Personalizado) estilo.posicao.fracaoBase
+    else androidx.media3.ui.SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
+    val folgaPx = with(densidade) { 12.dp.toPx() }
+    val alvo = if (controles && topoBlocoPx > 0f && alturaPx > 0) {
+        subidaDaLegenda(cues, alturaPx.toFloat(), topoBlocoPx, folgaPx, fracaoBase)
+    } else 0f
+    val subida by androidx.compose.animation.core.animateFloatAsState(alvo, tweenMov(200), label = "subidaLegenda")
+    // Duas views sobrepostas: só a do rodapé sobe; a do topo e do meio (placas, letreiros) fica no lugar.
+    val (rodape, fora) = cues.partition { it.noRodape() }
+    Box(modifier.fillMaxSize().onSizeChanged { alturaPx = it.height }) {
+        AndroidView(
+            factory = { ctx -> androidx.media3.ui.SubtitleView(ctx) },
+            update = { v ->
+                v.aplicarEstiloLegenda(estilo, contexto)
+                v.setCues(rodape)
+                v.translationY = -subida
+            },
+            modifier = Modifier.fillMaxSize().focusProperties { canFocus = false },
+        )
+        AndroidView(
+            factory = { ctx -> androidx.media3.ui.SubtitleView(ctx) },
+            update = { v ->
+                v.aplicarEstiloLegenda(estilo, contexto)
+                v.setCues(fora)
+            },
+            modifier = Modifier.fillMaxSize().focusProperties { canFocus = false },
+        )
+    }
 }

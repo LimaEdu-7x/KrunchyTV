@@ -3,6 +3,7 @@ package dev.krunchytv.tv.ui
 import android.util.Log
 import dev.krunchytv.tv.dados.NotaSerie
 import dev.krunchytv.tv.dados.Anime
+import dev.krunchytv.tv.dados.Temporada
 import dev.krunchytv.tv.dados.Continuar
 import dev.krunchytv.tv.dados.Episodio
 import dev.krunchytv.tv.dados.Fileira
@@ -42,8 +43,9 @@ internal object CacheTelas {
         val nomesGeneros: Map<String, String>,
         val naMinhaLista: Boolean,
         val notaSerie: NotaSerie? = null,
-        /** Ajustes 10 (7): sem isto, Voltar de um relacionado não tem o card para devolver o foco. */
+        /** Sem isto, Voltar de um relacionado não tem o card para devolver o foco. */
         val relacionados: List<Anime> = emptyList(),
+        val temporadas: List<Temporada> = emptyList(),
     )
 
     /** Minha área: histórico e listas carregam sob demanda; sem isto Voltar perde o item focado nelas. */
@@ -95,8 +97,24 @@ internal object CacheTelas {
         }
     }
 
+    // AniList (Personagens e Estúdios) por texto e categoria: sobrevive a abrir um anime e voltar, sem chamada nova.
+    private var aniListTexto = ""
+    private val aniListPorCategoria = mutableMapOf<CategoriaBusca, EstadoAniList.Ok>()
+
+    /** Respostas guardadas do texto; outro texto (ou texto vazio) limpa tudo, junto com a busca. */
+    fun aniListDe(texto: String): Map<CategoriaBusca, EstadoAniList> {
+        if (texto != aniListTexto) { aniListTexto = texto; aniListPorCategoria.clear() }
+        return aniListPorCategoria.toMap()
+    }
+
+    fun guardarAniList(texto: String, categoria: CategoriaBusca, resposta: EstadoAniList.Ok) {
+        if (texto == aniListTexto && texto.isNotEmpty()) aniListPorCategoria[categoria] = resposta
+    }
+
     /** Troca de perfil ou saída da conta: nada do perfil anterior pode reaparecer. */
     fun limpar() {
+        aniListTexto = ""
+        aniListPorCategoria.clear()
         curtidas.clear()
         donoInicio = null
         inicio = null
@@ -104,5 +122,6 @@ internal object CacheTelas {
         minhaArea = null
         donoAnime = null
         animes.clear()
+        AudioManualPorSerie.limpar()
     }
 }

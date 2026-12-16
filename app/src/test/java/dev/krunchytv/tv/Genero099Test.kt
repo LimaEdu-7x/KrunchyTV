@@ -34,7 +34,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-xhdpi")
-class GeneroVoltarTest {
+class Genero099Test {
 
     @get:Rule
     val regra = createAndroidComposeRule<ComponentActivity>()

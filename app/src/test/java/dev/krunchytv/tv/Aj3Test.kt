@@ -118,9 +118,9 @@ class Aj3Test {
         capturar("generos_lista")
     }
 
-    // (12) Favorito + Crunchylistas lado a lado.
+    // (12) Um só botão de lista na página do anime (o "+"), no lugar do coração + "+" antigos.
     @Test
-    fun favoritoEListasLadoALado() {
+    fun umSoBotaoDeListaNaPaginaDoAnime() {
         val repo = repoFalso()
         regra.setContent {
             KrunchyTVTheme {
@@ -128,13 +128,13 @@ class Aj3Test {
             }
         }
         regra.waitForIdle()
-        regra.onNodeWithTag("botao:minhaLista").assertExists()
         regra.onNodeWithTag("botao:adicionarLista").assertExists()
-        val favorito = regra.onNodeWithTag("botao:minhaLista").fetchSemanticsNode().boundsInRoot
+        assertTrue("o coração antigo saiu", regra.onAllNodesWithTag("botao:minhaLista").fetchSemanticsNodes().isEmpty())
+        val principal = regra.onNodeWithTag("botao:principal").fetchSemanticsNode().boundsInRoot
         val listas = regra.onNodeWithTag("botao:adicionarLista").fetchSemanticsNode().boundsInRoot
-        assertTrue("favorito e listas na mesma linha", abs(favorito.top - listas.top) < 2f)
-        assertTrue("favorito à esquerda das listas", favorito.left < listas.left)
-        capturar("anime_favorito_e_listas")
+        assertTrue("o botão de lista na mesma linha do Assistir", abs(principal.top - listas.top) < 4f)
+        assertTrue("o botão de lista à direita do Assistir", principal.left < listas.left)
+        capturar("anime_botao_lista")
     }
 
     // (13) Descer para os episódios escurece o fundo.
@@ -198,7 +198,7 @@ class Aj3Test {
         capturar("continuar_menu_sem_foco_na_pilula")
     }
 
-    // (9) O banner do Início troca sozinho depois do intervalo de 8 s.
+    // (9) O banner do Início troca sozinho depois do intervalo de 8 s (foco fora dos botões do destaque).
     @Test
     fun bannerDoInicioTrocaSozinho() {
         val repo = repoFalso()
@@ -222,6 +222,9 @@ class Aj3Test {
         regra.onNodeWithTag("destaque:ponto:0").assertDoesNotExist()
         capturar("inicio_banner_1")
 
+        // Com o foco nos botões do destaque ele não gira; o foco na pílula do menu deixa girar.
+        regra.onNodeWithTag("menu:pilula").requestFocus()
+        regra.waitForIdle()
         regra.mainClock.advanceTimeBy(8_500L)
         regra.waitForIdle()
         // Depois do intervalo, o 1º ponto volta a ser ponto e o 2º é o progresso.

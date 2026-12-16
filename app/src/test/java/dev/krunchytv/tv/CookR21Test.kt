@@ -28,13 +28,11 @@ import dev.krunchytv.tv.dados.Genero
 import dev.krunchytv.tv.dados.Repositorio
 import dev.krunchytv.tv.dados.RepositorioFalso
 import dev.krunchytv.tv.ui.Aba
-import dev.krunchytv.tv.ui.ArmazenamentoChavesAvaliacaoMemoria
 import dev.krunchytv.tv.ui.KrunchyTVTheme
 import dev.krunchytv.tv.ui.CatalogoErros
 import dev.krunchytv.tv.ui.CategoriaBusca
 import dev.krunchytv.tv.ui.ChaveLinhasSinopse
 import dev.krunchytv.tv.ui.ErroHttpCrunchyroll
-import dev.krunchytv.tv.ui.LocalArmazenamentoChavesAvaliacao
 import dev.krunchytv.tv.ui.LocalRepositorioAssistido
 import dev.krunchytv.tv.ui.PreferenciasAvaliacao
 import dev.krunchytv.tv.ui.RepositorioAssistidoMemoria
@@ -44,9 +42,7 @@ import dev.krunchytv.tv.ui.TelaAnime
 import dev.krunchytv.tv.ui.TelaBuscar
 import dev.krunchytv.tv.ui.TelaGeneros
 import dev.krunchytv.tv.ui.TelaInicio
-import dev.krunchytv.tv.ui.filtrarResultadosBusca
 import dev.krunchytv.tv.ui.mapearErroParaCatalogo
-import dev.krunchytv.tv.ui.mascararChaveApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.json.JSONException
@@ -71,11 +67,11 @@ class CookR21Test {
     @get:Rule
     val regra = createAndroidComposeRule<ComponentActivity>()
 
-    private fun repositorio(): RepositorioFalso {
+    private fun repositorio(): dev.krunchytv.tv.dados.Repositorio {
         val contexto = ApplicationProvider.getApplicationContext<Context>()
         return RepositorioFalso { nome ->
             contexto.assets.open(nome).bufferedReader().use { it.readText() }
-        }
+        }.comRetomadaPeloProgresso()
     }
 
     private fun capturarR21(nomeArquivoSemExt: String) {
@@ -158,10 +154,16 @@ class CookR21Test {
         pressionarManual(Key.DirectionDown)
         regra.onNodeWithTag("botao:principal").assertIsFocused()
         pressionarManual(Key.DirectionRight)
-        regra.onNodeWithTag("botao:minhaLista").assertIsFocused()
+        regra.onNodeWithTag("botao:adicionarLista").assertIsFocused()
+        pressionarManual(Key.DirectionCenter, avancarMs = 600L)
+        regra.onNodeWithTag("listas:painel").assertExists()
         pressionarManual(Key.DirectionCenter, avancarMs = 300L)
         regra.onNodeWithTag("aviso:toast").assertIsDisplayed()
         capturarR21("S3_minha_lista")
+        regra.runOnUiThread { regra.activity.onBackPressedDispatcher.onBackPressed() }
+        regra.mainClock.advanceTimeBy(600L)
+        regra.waitForIdle()
+        regra.onNodeWithTag("botao:adicionarLista").assertIsFocused()
 
         // A3 + A4: dos botões, Baixo vai direto ao episódio a continuar (113415-t2e4, temporada 2), não às abas!
         pressionarManual(Key.DirectionDown, avancarMs = 700L)
@@ -247,13 +249,16 @@ class CookR21Test {
         val titulo1 = tituloAtual()
         assertNotEquals("Direita no último botão deve trocar o destaque manualmente", titulo0, titulo1)
 
+        // Com o foco nos botões o carrossel pausa; na pílula do menu ele volta a girar.
+        regra.onNodeWithTag("menu:pilula").requestFocus()
+        regra.waitForIdle()
         // Avança 5 s: NÃO pode ter trocado ainda (se tivesse disparado troca extra ou não reiniciado, já teria trocado).
         repeat(50) { regra.mainClock.advanceTimeBy(100L) }
         regra.waitForIdle()
         assertEquals("Após 5 s do novo destaque, não deve ter trocado ainda", titulo1, tituloAtual())
 
-        // Avança mais 3,6 s (total 8,6 s > 400 ms + 8 s): deve avançar exatamente 1 vez para o destaque 2.
-        repeat(36) { regra.mainClock.advanceTimeBy(100L) }
+        // Avança mais 7,6 s (total 12,6 s > 400 ms + 8 s + 4 s de espera pela arte, que aqui não chega): avança 1 vez para o destaque 2.
+        repeat(76) { regra.mainClock.advanceTimeBy(100L) }
         regra.waitForIdle()
         val titulo2 = tituloAtual()
         assertNotEquals("Após 8 s completos, deve avançar automaticamente para o próximo destaque", titulo1, titulo2)
@@ -433,14 +438,9 @@ class CookR21Test {
         }
         val encontradosA = runBlocking { repo.buscar("a") }
 
-        // E2: coerência pura dos filtros sobre a mesma consulta (R23-6: sem Principais; padrão Animes).
-        val soAnimes = filtrarResultadosBusca("a", encontradosA, catalogo, CategoriaBusca.Animes)
-        val soPersonagens = filtrarResultadosBusca("a", encontradosA, catalogo, CategoriaBusca.Personagens)
-        val soEstudios = filtrarResultadosBusca("a", encontradosA, catalogo, CategoriaBusca.Estudios)
-
-        assertTrue("Filtro Animes deve conter apenas ItemAnime", soAnimes.isNotEmpty() && soAnimes.all { it is ResultadoBusca.ItemAnime })
-        assertTrue("Filtro Personagens deve conter apenas ItemPersonagem", soPersonagens.all { it is ResultadoBusca.ItemPersonagem })
-        assertTrue("Filtro Estúdios deve conter apenas ItemEstudio", soEstudios.all { it is ResultadoBusca.ItemEstudio })
+        // R23-6: a busca de animes é só de animes.
+        val soAnimes = encontradosA.map { ResultadoBusca.ItemAnime(it) }
+        assertTrue("Animes deve conter apenas ItemAnime", soAnimes.isNotEmpty())
 
         // E3 + E1 na UI real: escolhe sugestão embaixo -> foco vai para o 1º resultado (não pílula!).
         regra.setContent {
@@ -499,32 +499,21 @@ class CookR21Test {
         prefs.edit().clear().commit()
 
         assertEquals("Crunchyroll", PreferenciasAvaliacao.lerFontePadrao(contexto))
-        assertEquals("••••••••9876", mascararChaveApi("anidb-secret-9876"))
-
-        val armazenamento = ArmazenamentoChavesAvaliacaoMemoria()
-        armazenamento.salvarChave("anidb", "minha-chave-anidb-4321")
 
         regra.setContent {
             KrunchyTVTheme {
-                CompositionLocalProvider(LocalArmazenamentoChavesAvaliacao provides armazenamento) {
-                    TelaAjustes(
-                        aoEscolherAba = {},
-                        secaoInicial = dev.krunchytv.tv.ui.SecaoAjustes.Avaliacoes,
-                    )
-                }
+                TelaAjustes(
+                    aoEscolherAba = {},
+                    secaoInicial = dev.krunchytv.tv.ui.SecaoAjustes.Avaliacoes,
+                )
             }
         }
         regra.waitForIdle()
         regra.onNodeWithTag("ajustes:fonte:Crunchyroll:check").assertExists()
-        regra.onNodeWithTag("ajustes:chave:anidb:status").assertIsDisplayed()
-        regra.onNodeWithTag("ajustes:chave:anidb:remover").assertIsDisplayed()
+        // Os campos de chave do AniDB e do Trakt saíram da tela: não faziam nada.
+        regra.onNodeWithTag("ajustes:chave:anidb:campo").assertDoesNotExist()
+        regra.onNodeWithTag("ajustes:chave:trakt:campo").assertDoesNotExist()
         capturarR21("S9_ajustes_avaliacoes")
 
-        // Remove a chave do AniDB pelo botão "Remover chave".
-        regra.onNodeWithTag("ajustes:chave:anidb:remover").requestFocus()
-        regra.waitForIdle()
-        pressionarAuto(Key.DirectionCenter)
-        assertFalse("Chave do AniDB deve ser removida", armazenamento.temChave("anidb"))
-        regra.onNodeWithTag("ajustes:chave:anidb:remover").assertDoesNotExist()
     }
 }

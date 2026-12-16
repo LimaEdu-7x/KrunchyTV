@@ -33,7 +33,7 @@ import dev.krunchytv.tv.ui.avisarSemLetreiros
 import dev.krunchytv.tv.ui.PreferenciasAvaliacao
 import dev.krunchytv.tv.ui.TamanhoLegenda
 import dev.krunchytv.tv.ui.TelaAnime
-import dev.krunchytv.tv.ui.capaDoCartao
+import dev.krunchytv.tv.ui.capa16x9DoFundo
 import dev.krunchytv.tv.ui.estilosTemporariosLegenda
 import dev.krunchytv.tv.ui.mensagemLegendasVaziaDe
 import dev.krunchytv.tv.ui.primeiroDaJanela
@@ -148,8 +148,8 @@ class Aj11Test {
     }
 
     @Test
-    fun capaDoCartaoUsaAVersaoLeveDaMesmaArte() {
-        assertEquals("https://x/assets/wallpaper/720x180/a.jpg", capaDoCartao("https://x/assets/wallpaper/360x115/a.jpg"))
+    fun miniaturaDoFundoUsaAVersao16x9DaMesmaArte() {
+        assertEquals("https://x/assets/wallpaper/1920x1080/a.jpg", capa16x9DoFundo("https://x/assets/wallpaper/360x115/a.jpg"))
     }
 
     @Test

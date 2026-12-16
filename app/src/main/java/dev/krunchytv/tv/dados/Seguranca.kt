@@ -55,38 +55,22 @@ class AesGcmCriptografia(private val chave: SecretKey) : Criptografia {
 }
 
 /**
- * Cofre das chaves opcionais (AniDB, Trakt). O valor gravado é sempre cifrado;
- * [ler] só devolve a chave para quem vai usá-la na chamada. Nada é logado.
+ * Versões antigas podiam guardar aqui chaves opcionais de AniDB/Trakt (cifradas, em `chave.<fonte>`).
+ * Nada mais lê nem grava isso: apaga uma vez, e a marca evita repetir. Sem log: o app não diz que
+ * havia chave, nem de quem.
  */
-class CofreDeChaves(
-    private val armazenamento: ArmazenamentoSeguro,
-    private val criptografia: Criptografia,
-) {
-    fun guardar(fonte: FonteComChave, chave: String) {
-        require(chave.isNotBlank()) { "chave vazia" }
-        armazenamento.gravar(PREFIXO + fonte.id, criptografia.cifrar(chave))
-    }
-
-    fun ler(fonte: FonteComChave): String? {
-        val guardado = armazenamento.ler(PREFIXO + fonte.id) ?: return null
-        return runCatching { criptografia.decifrar(guardado) }.getOrElse {
-            // valor corrompido ou cifrado com outra chave: apaga para não parecer ativo
-            armazenamento.apagar(PREFIXO + fonte.id)
-            null
-        }
-    }
-
-    fun remover(fonte: FonteComChave) {
-        armazenamento.apagar(PREFIXO + fonte.id)
-    }
-
-    fun fontesComChave(): Set<FonteComChave> =
-        FonteComChave.entries.filter { armazenamento.ler(PREFIXO + it.id) != null }.toSet()
-
-    private companion object {
-        const val PREFIXO = "chave."
+fun apagarChavesAntigas(armazenamento: ArmazenamentoSeguro) {
+    // Qualquer falha é engolida (sem log, nem do erro): o app abre, e a marca só vem DEPOIS de apagar,
+    // então a próxima abertura tenta de novo.
+    try {
+        if (armazenamento.ler(MARCA_CHAVES_ANTIGAS) != null) return
+        listOf("chave.anidb", "chave.trakt").forEach { armazenamento.apagar(it) }
+        armazenamento.gravar(MARCA_CHAVES_ANTIGAS, "1")
+    } catch (_: Exception) {
     }
 }
+
+private const val MARCA_CHAVES_ANTIGAS = "limpeza.chaves-antigas"
 
 /**
  * Token da conta no mesmo esquema cifrado das chaves (AES-GCM + Android Keystore).

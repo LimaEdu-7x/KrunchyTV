@@ -124,15 +124,6 @@ class Aj12AjustesTest {
 
     // AvaliaÃ§Ãµes e Sobre passam da altura da tela: o foco rola a coluna; capturas do fim de cada uma.
     @Test
-    fun avaliacoesRolaAteAsChaves() {
-        montar(SecaoAjustes.Avaliacoes)
-        pressionar(Key.DirectionRight)
-        pressionar(Key.DirectionDown, 2)
-        regra.onNodeWithTag("ajustes:chave:trakt:campo").assertIsFocused()
-        capturar("ajustes_avaliacoes_chaves")
-    }
-
-    @Test
     fun sobreRolaAteAsLicencas() {
         montar(SecaoAjustes.Sobre)
         // Tecla real: Baixo no botão GitHub chega às Licenças (o cartão pai não pode interceptar).

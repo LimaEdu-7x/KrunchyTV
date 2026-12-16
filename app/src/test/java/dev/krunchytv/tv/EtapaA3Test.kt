@@ -10,6 +10,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -94,8 +95,13 @@ class EtapaA3Test {
         regra.waitForIdle()
         regra.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
         regra.waitForIdle()
+        // Só gira com o foco fora dos botões do destaque: pílula do menu durante os 4 s.
+        regra.onNodeWithTag("menu:pilula").requestFocus()
+        regra.waitForIdle()
         avancarRelogioMs(4_000L)
         capturar("a3_pontos_meio")
+        regra.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        regra.waitForIdle()
 
         // Vai ao botão ">" para disparar troca de anime e capturar o meio da transição de 400 ms.
         repeat(3) {
@@ -109,6 +115,11 @@ class EtapaA3Test {
             regra.onRoot().performKeyInput {
                 keyDown(Key.DirectionCenter)
                 keyUp(Key.DirectionCenter)
+            }
+            // O clique chega no próximo quadro: espera o 1º ponto virar ponto comum e conta os 120 ms daí.
+            var espera = 0
+            while (regra.onAllNodesWithTag("destaque:ponto:0").fetchSemanticsNodes().isEmpty() && espera++ < 60) {
+                regra.mainClock.advanceTimeBy(16L)
             }
             // Avança 120 ms (meio visual da curva de 400 ms): anterior encolhendo e nova crescendo juntas.
             var t = 0L

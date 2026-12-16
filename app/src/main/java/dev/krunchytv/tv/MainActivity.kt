@@ -24,6 +24,7 @@ import dev.krunchytv.tv.dados.RepositorioFalso
 import dev.krunchytv.tv.dados.SessaoCrunchyroll
 import dev.krunchytv.tv.dados.SessaoSegura
 import dev.krunchytv.tv.dados.SessoesAbertas
+import dev.krunchytv.tv.dados.apagarChavesAntigas
 import dev.krunchytv.tv.dados.baixarTextoDeLegenda
 import dev.krunchytv.tv.dados.TransporteHttp
 import dev.krunchytv.tv.dados.TransporteHttpUrlConnection
@@ -113,6 +114,7 @@ class MainActivity : ComponentActivity() {
                         null
                     } else {
                         val armazenamento = ArmazenamentoPreferencias(contexto)
+                        apagarChavesAntigas(armazenamento)
                         SessaoCrunchyroll(
                             transporte = TransporteHttpUrlConnection(),
                             sessaoSegura = SessaoSegura(armazenamento, AesGcmCriptografia(chaveDoKeystore())),

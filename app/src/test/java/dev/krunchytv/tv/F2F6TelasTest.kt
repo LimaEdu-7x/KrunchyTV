@@ -98,6 +98,9 @@ class F2F6TelasTest {
             override suspend fun alternarMinhaLista(animeId: String) {}
             override suspend fun crunchylistas() = emptyList<Fileira>()
             override suspend fun anime(id: String) = anime
+            override suspend fun temporadas(animeId: String) = temporadasDe(episodios(animeId))
+            override suspend fun episodiosDaTemporada(animeId: String, temporada: Int) = episodios(animeId).filter { it.temporada == temporada }
+            override suspend fun episodioPorId(animeId: String, episodioId: String) = episodios(animeId).firstOrNull { it.id == episodioId }
             override suspend fun episodios(animeId: String) = eps
             override suspend fun buscar(texto: String) = emptyList<Anime>()
         }
@@ -255,6 +258,9 @@ class F2F6TelasTest {
             override suspend fun crunchylistas() = emptyList<Fileira>()
             override suspend fun anime(id: String) = anime
             // Lista local tem só o ep1: o ep2 vem do up_next.
+            override suspend fun temporadas(animeId: String) = temporadasDe(episodios(animeId))
+            override suspend fun episodiosDaTemporada(animeId: String, temporada: Int) = episodios(animeId).filter { it.temporada == temporada }
+            override suspend fun episodioPorId(animeId: String, episodioId: String) = episodios(animeId).firstOrNull { it.id == episodioId }
             override suspend fun episodios(animeId: String) = listOf(ep1)
             override suspend fun buscar(texto: String) = emptyList<Anime>()
         }
@@ -298,11 +304,11 @@ class F2F6TelasTest {
         regra.onNodeWithText("Segundo", substring = true).assertExists()
     }
 
-    private fun repositorioFalso(): RepositorioFalso {
+    private fun repositorioFalso(): dev.krunchytv.tv.dados.Repositorio {
         val contexto = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         return RepositorioFalso { nome ->
             contexto.assets.open(nome).bufferedReader().use { it.readText() }
-        }
+        }.comRetomadaPeloProgresso()
     }
 
     @Test
@@ -372,6 +378,9 @@ class F2F6TelasTest {
     fun b_paginaDoAnimeMostraNotaDaSerieECapturaEpisodios() {
         val base = repositorioFalso()
         val repo = object : Repositorio by base {
+            override suspend fun temporadas(animeId: String) = temporadasDe(episodios(animeId))
+            override suspend fun episodiosDaTemporada(animeId: String, temporada: Int) = episodios(animeId).filter { it.temporada == temporada }
+            override suspend fun episodioPorId(animeId: String, episodioId: String) = episodios(animeId).firstOrNull { it.id == episodioId }
             override suspend fun episodios(animeId: String) = base.episodios(animeId).map {
                 it.copy(sinopse = it.sinopse ?: "Sinopse de teste do episódio ${it.numero}.")
             }
@@ -452,6 +461,9 @@ class F2F6TelasTest {
             override suspend fun alternarMinhaLista(animeId: String) {}
             override suspend fun crunchylistas() = emptyList<Fileira>()
             override suspend fun anime(id: String) = anime
+            override suspend fun temporadas(animeId: String) = temporadasDe(episodios(animeId))
+            override suspend fun episodiosDaTemporada(animeId: String, temporada: Int) = episodios(animeId).filter { it.temporada == temporada }
+            override suspend fun episodioPorId(animeId: String, episodioId: String) = episodios(animeId).firstOrNull { it.id == episodioId }
             override suspend fun episodios(animeId: String) = listOf(ep)
             override suspend fun buscar(texto: String) = emptyList<Anime>()
         }

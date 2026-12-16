@@ -20,17 +20,13 @@ The app uses three Android permissions, none of which shows a prompt: Internet, 
 
 ## Servers contacted
 
-- **Crunchyroll:** www.crunchyroll.com, beta-api.crunchyroll.com, cr-play-service.prd.crunchyrollsvc.com and static.crunchyroll.com. All requests use HTTPS and carry your session, except subtitle files, which are downloaded from crunchyrollcdn.com without any session header.
+- **Crunchyroll:** www.crunchyroll.com, beta-api.crunchyroll.com, cr-play-service.prd.crunchyrollsvc.com, static.crunchyroll.com and imgsrv.crunchyroll.com (artwork). All requests use HTTPS and carry your session, except subtitle files, which are downloaded from crunchyrollcdn.com without any session header.
 - **Hosts named by Crunchyroll responses:** cover images and the video stream (manifest and segments) are loaded from the addresses Crunchyroll returns. The app does not attach your session to requests to them.
-- **AniList:** graphql.anilist.co, only when you select AniList as the rating source (the default is Crunchyroll). The request is an anonymous search that sends the series title in English. It has no account or cookie, and the user agent is fixed to `KrunchyTV`.
+- **AniList:** graphql.anilist.co, only in two cases: when you select AniList as the rating source (the default is Crunchyroll), which sends the series title in English, and when you press "Buscar no AniList" in the Characters or Studios search, which sends only the text you typed. Both are anonymous searches. They have no account or cookie, and the user agent is fixed to `KrunchyTV`.
 
 The TV sign-in screen shows the Crunchyroll activation address (crunchyroll.com/activate) as text and as a QR code for your phone. The app itself does not open it. The same applies to the maintainer's GitHub link in Settings > About: it is shown as a QR code only.
 
 The app does not send data to any other server. It has no analytics, advertising, or crash-reporting service.
-
-## Optional rating keys (not active)
-
-Settings > Ratings has fields for optional AniDB and Trakt keys. In this version they are not connected to anything: the text is kept in memory only, is not written to storage, is never sent anywhere, and is lost when the app closes. The app does not contact api.trakt.tv or api.anidb.net.
 
 ## Account data
 

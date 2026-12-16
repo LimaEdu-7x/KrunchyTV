@@ -56,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
@@ -97,6 +98,8 @@ private val FAIXA_TOPO_DESTAQUE = 122.dp
 private const val INTERVALO_DESTAQUE_MS = 8_000L
 private const val DURACAO_TROCA_PONTOS_MS = 400L
 private const val JANELA_OK_POS_TROCA_MS = 500L
+/** Quanto o carrossel espera, além dos 8 s, pela arte seguinte antes de avançar com fundo liso. */
+private const val ESPERA_MAXIMA_ARTE_MS = 4_000L
 
 internal var contadorComposicaoBlocoDestaque: Int = 0
 internal var contadorDesenhoArteDestaque: Int = 0
@@ -222,17 +225,17 @@ fun TelaInicio(
             val fileirasNovas = async { runCatching { repositorio.fileirasInicio() } }
             val recomendadosNovos = async {
                 runCatching { repositorio.recomendacoes() }
-                    .onFailure { if (it is CancellationException) throw it }
+                    .onFailure { if (it.cancelamentoDeVerdade()) throw it }
                     .getOrDefault(emptyList())
             }
             val generosNovos = async {
                 runCatching { repositorio.generos() }
-                    .onFailure { if (it is CancellationException) throw it }
+                    .onFailure { if (it.cancelamentoDeVerdade()) throw it }
                     .getOrDefault(emptyList())
             }
             val minhaListaNova = async {
                 runCatching { repositorio.minhaLista().map { it.id }.toSet() }
-                    .onFailure { if (it is CancellationException) throw it }
+                    .onFailure { if (it.cancelamentoDeVerdade()) throw it }
                     .getOrDefault(emptySet())
             }
             continuar = continuarNovo.await().getOrThrow()
@@ -251,9 +254,8 @@ fun TelaInicio(
                 repositorio,
                 CacheTelas.Inicio(continuar, recomendados, fileiras, generos, nomesGeneros, idsMinhaLista),
             )
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            if (e.cancelamentoDeVerdade()) throw e
             android.util.Log.e("KrunchyTV", "Falha ao carregar o início", e)
             if (temConteudo) {
                 avisoToast = "Não foi possível atualizar."
@@ -276,9 +278,8 @@ fun TelaInicio(
                     nomesGeneros = lista.associate { it.id to it.nome }
                 }
                 generosCarregados = true
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                if (e.cancelamentoDeVerdade()) throw e
                 // Mantém o Início navegável mesmo se a última fileira falhar.
             } finally {
                 carregandoGenerosSobDemanda = false
@@ -343,13 +344,13 @@ fun TelaInicio(
             val adicionou = animeId !in idsMinhaLista
             escopo.launch {
                 try {
-                    repositorio.alternarMinhaLista(animeId)
+                    // Pela intenção do usuário (adicionar ou tirar), não pelo estado que o servidor tiver.
+                    if (adicionou) repositorio.adicionarNaMinhaLista(animeId) else repositorio.removerDaMinhaLista(animeId)
                     idsMinhaLista = if (adicionou) idsMinhaLista + animeId else idsMinhaLista - animeId
                     avisoToast = if (adicionou) "Adicionado à Minha lista" else "Removido da Minha lista"
                     avisoSeq++
-                } catch (e: CancellationException) {
-                    throw e
                 } catch (e: Exception) {
+                    if (e.cancelamentoDeVerdade()) throw e
                     avisoToast = avisoDeErro(e)
                     avisoSeq++
                 }
@@ -362,9 +363,9 @@ fun TelaInicio(
                 aoAbrirPlayer(destaque.anime.id, ep.id)
             } else {
                 escopo.launch {
-                    val primeiroEp = runCatching { repositorio.episodios(destaque.anime.id).firstOrNull() }.getOrNull()
+                    val primeiroEp = runCatching { episodioParaAssistir(repositorio, destaque.anime.id) }.getOrNull()
                     if (primeiroEp != null) {
-                        aoAbrirPlayer(destaque.anime.id, primeiroEp.id)
+                        aoAbrirPlayer(destaque.anime.id, primeiroEp)
                     } else {
                         aoAbrirAnime(destaque.anime.id)
                     }
@@ -385,9 +386,8 @@ fun TelaInicio(
                 continuar = repositorio.continuar().toList()
                 avisoToast = "Marcado como assistido"
                 avisoSeq++
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                if (e.cancelamentoDeVerdade()) throw e
                 avisoToast = avisoDeErro(e)
                 avisoSeq++
             }
@@ -445,6 +445,8 @@ fun TelaComFileiras(
     var menuAtivoFocado by remember { mutableStateOf(false) }
     var mudouNoMenu by remember { mutableStateOf(false) }
     var pilulaFocada by remember { mutableStateOf(false) }
+    // Foco em qualquer botão do destaque: o carrossel não gira (o OK cairia noutro anime).
+    var focoNosBotoesDestaque by remember { mutableStateOf(false) }
     val focoPilula = remember { FocusRequester() }
     val focoCarregando = remember { FocusRequester() }
     val registro = remember { RegistroFoco() }
@@ -461,13 +463,14 @@ fun TelaComFileiras(
     var ultimoAlvo by rememberSaveable(stateSaver = SaverAlvoFoco) { mutableStateOf<AlvoFoco?>(null) }
     var jobFocoVertical by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
-    // Carrossel automático de 8 s: pausa fora do destaque, menu aberto, outra tela ou app fora de cena.
+    // Carrossel automático de 8 s: pausa com o foco nos botões do destaque, fora do destaque, menu aberto, outra tela ou app fora de cena.
     val progressoDestaque = remember { mutableFloatStateOf(0f) }
     var acumuladoDestaqueMs by remember { mutableLongStateOf(0L) }
     var esperaCrescimentoPilulaMs by remember { mutableLongStateOf(0L) }
     var reinicioDestaque by remember { mutableIntStateOf(0) }
     var destaqueAntesTrocaAuto by remember { mutableStateOf<DestaqueInicio?>(null) }
     var trocaAutoEmMs by remember { mutableLongStateOf(0L) }
+    var arteProximaPronta by remember { mutableStateOf<String?>(null) }
 
     val contexto = LocalContext.current
     val escalaAnimacaoZero = remember(contexto) {
@@ -493,7 +496,7 @@ fun TelaComFileiras(
 
     val noDestaque by remember { derivedStateOf { blocoFocado == 0 } }
     val carrosselRodando = temDestaque && destaques.size > 1 && ativa && appEmCena &&
-        !carregando && erro == null && !menuAberto && !pilulaFocada && noDestaque && !escalaAnimacaoZero
+        !carregando && erro == null && !menuAberto && noDestaque && !focoNosBotoesDestaque && !escalaAnimacaoZero
 
     // R20 A1: Um único dono do carrossel automático de 8 s usando delay(32L) (não trava
     // ComposeIdlingResource em testes e avança exatamente com o relógio virtual e real).
@@ -511,6 +514,13 @@ fun TelaComFileiras(
             acumuladoDestaqueMs += passoMs
             if (acumuladoDestaqueMs >= INTERVALO_DESTAQUE_MS) {
                 val indiceSeguro = indiceDestaque.coerceIn(0, destaques.lastIndex)
+                val seguinte = destaques[(indiceSeguro + 1) % destaques.size].anime
+                val arteSeguinte = seguinte.arteSemLogo ?: seguinte.paisagem
+                // Texto e arte trocam juntos: espera a arte seguinte, com limite.
+                if (arteProximaPronta != arteSeguinte && acumuladoDestaqueMs < INTERVALO_DESTAQUE_MS + ESPERA_MAXIMA_ARTE_MS) {
+                    progressoDestaque.floatValue = 1f
+                    continue
+                }
                 destaqueAntesTrocaAuto = destaques[indiceSeguro]
                 trocaAutoEmMs = SystemClock.uptimeMillis()
                 acumuladoDestaqueMs = 0L
@@ -854,14 +864,15 @@ fun TelaComFileiras(
             }
     }
 
+    val reduzirMovimentoInicio = LocalReduzirMovimento.current
     LaunchedEffect(temDestaque) {
         snapshotFlow { blocoFocado }
             .distinctUntilChanged()
             .collectLatest { indice ->
                 when {
-                    indice == 0 -> listaVertical.rolarSuavePara(0, 0)
-                    temDestaque && indice == 1 -> listaVertical.rolarSuavePara(1, -margemTopoContinuarPx)
-                    else -> listaVertical.rolarSuavePara(indice, if (temDestaque) -margemTopoFileiraPx else 0)
+                    indice == 0 -> listaVertical.rolarSuavePara(0, 0, reduzirMovimentoInicio)
+                    temDestaque && indice == 1 -> listaVertical.rolarSuavePara(1, -margemTopoContinuarPx, reduzirMovimentoInicio)
+                    else -> listaVertical.rolarSuavePara(indice, if (temDestaque) -margemTopoFileiraPx else 0, reduzirMovimentoInicio)
                 }
             }
     }
@@ -1104,6 +1115,7 @@ fun TelaComFileiras(
                         listaVertical = listaVertical,
                         alturaTela = alturaTela,
                         alturaDestaquePx = alturaDestaquePx,
+                        aoProximaPronta = { arteProximaPronta = it },
                     )
                 }
 
@@ -1409,6 +1421,7 @@ fun TelaComFileiras(
                                 marcaRestauracao.desarmar()
                             }
                         },
+                        aoMudarFocoNosBotoes = { focoNosBotoesDestaque = it },
                         aoTeclaNoDestaque = { reiniciarCarrossel(aguardarPilula = false) },
                         aoIrParaPilula = { focoPilula.tentarFocar() },
                         aoDescerParaFileiras = {
@@ -1444,6 +1457,7 @@ private fun FundoDestaqueInicio(
     listaVertical: LazyListState,
     alturaTela: androidx.compose.ui.unit.Dp,
     alturaDestaquePx: Int,
+    aoProximaPronta: (String) -> Unit,
 ) {
     val indiceSeguro = indiceDestaque().coerceIn(0, destaques.lastIndex)
     val destaqueAtual = destaques[indiceSeguro]
@@ -1454,9 +1468,12 @@ private fun FundoDestaqueInicio(
     // alturaVisivelPx retorna 0 e o Canvas sai imediatamente (zero overdraw).
     val alturaTelaPx = with(LocalDensity.current) { alturaTela.roundToPx() }
     ArteDestaque(
-        url = destaqueAtual.anime.paisagem,
-        urlProximo = destaqueProximo.anime.paisagem,
+        url = destaqueAtual.anime.arteSemLogo ?: destaqueAtual.anime.paisagem,
+        urlProximo = destaqueProximo.anime.arteSemLogo ?: destaqueProximo.anime.paisagem,
+        urlReserva = destaqueAtual.anime.arteSemLogo?.let { destaqueAtual.anime.paisagem },
+        urlReservaProximo = destaqueProximo.anime.arteSemLogo?.let { destaqueProximo.anime.paisagem },
         altura = alturaTela,
+        aoProximaPronta = aoProximaPronta,
         modifier = Modifier.fillMaxSize(),
         deslocamentoY = {
             if (listaVertical.firstVisibleItemIndex > 0) alturaTelaPx else listaVertical.firstVisibleItemScrollOffset
@@ -1489,6 +1506,7 @@ private fun BlocoDestaque(
     naMinhaLista: Boolean,
     registro: RegistroFoco,
     aoFocarBotao: (String) -> Unit,
+    aoMudarFocoNosBotoes: (Boolean) -> Unit,
     aoTeclaNoDestaque: () -> Unit,
     aoIrParaPilula: () -> Unit,
     aoDescerParaFileiras: () -> Unit,
@@ -1510,10 +1528,10 @@ private fun BlocoDestaque(
         registro.registrar("destaque:info", focoInfo)
         registro.registrar("destaque:proximo", focoProximo)
         onDispose {
-            registro.remover("destaque:principal")
-            registro.remover("destaque:lista")
-            registro.remover("destaque:info")
-            registro.remover("destaque:proximo")
+            registro.remover("destaque:principal", focoPrincipal)
+            registro.remover("destaque:lista", focoLista)
+            registro.remover("destaque:info", focoInfo)
+            registro.remover("destaque:proximo", focoProximo)
         }
     }
 
@@ -1615,6 +1633,7 @@ private fun BlocoDestaque(
             )
             Spacer(Modifier.height(4.dp))
             Row(
+                Modifier.onFocusChanged { aoMudarFocoNosBotoes(it.hasFocus) },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -1693,7 +1712,7 @@ private fun BlocoDestaque(
                     val ativo = i == indiceAtual
                     val expansao by animateFloatAsState(
                         targetValue = if (ativo) 1f else 0f,
-                        animationSpec = tween(DURACAO_TROCA_PONTOS_MS.toInt(), easing = CurvaMovimento),
+                        animationSpec = tweenMov(DURACAO_TROCA_PONTOS_MS.toInt()),
                         label = "pontoExpansao$i",
                     )
                     val tamanhoBaseAlvo = when {
@@ -1706,12 +1725,12 @@ private fun BlocoDestaque(
                     }
                     val alturaPonto by animateDpAsState(
                         targetValue = tamanhoBaseAlvo,
-                        animationSpec = tween(DURACAO_TROCA_PONTOS_MS.toInt(), easing = CurvaMovimento),
+                        animationSpec = tweenMov(DURACAO_TROCA_PONTOS_MS.toInt()),
                         label = "pontoAltura$i",
                     )
                     val larguraPonto by animateDpAsState(
                         targetValue = if (ativo) 24.dp else tamanhoBaseAlvo,
-                        animationSpec = tween(DURACAO_TROCA_PONTOS_MS.toInt(), easing = CurvaMovimento),
+                        animationSpec = tweenMov(DURACAO_TROCA_PONTOS_MS.toInt()),
                         label = "pontoLargura$i",
                     )
                     // Pílula de 24 x 4 dp com trilho branco 0.30 e progresso em pílula branca
@@ -1750,8 +1769,10 @@ private fun BlocoDestaque(
 /**
  * Rola suavemente até (indiceAlvo, offsetAlvoPx) em [duracaoMs] com a curva do projeto,
  * sem a mola padrão de animateScrollToItem. Se cancelado por nova tecla, para na posição atual.
+ * Com [reduzir] (Reduzir movimento) a rolagem é imediata.
  */
-internal suspend fun LazyListState.rolarSuavePara(indiceAlvo: Int, offsetAlvoPx: Int, duracaoMs: Int = 650) {
+internal suspend fun LazyListState.rolarSuavePara(indiceAlvo: Int, offsetAlvoPx: Int, reduzir: Boolean, duracaoMs: Int = 650) {
+    if (reduzir) { scrollToItem(indiceAlvo, offsetAlvoPx); return }
     val visivel = layoutInfo.visibleItemsInfo.firstOrNull { it.index == indiceAlvo }
     val deltaPx = if (visivel != null) {
         visivel.offset + offsetAlvoPx
@@ -1771,7 +1792,7 @@ internal suspend fun LazyListState.rolarSuavePara(indiceAlvo: Int, offsetAlvoPx:
         }
     }
     if (deltaPx != 0) {
-        animateScrollBy(deltaPx.toFloat(), tween(duracaoMs, easing = CurvaMovimento))
+        animateScrollBy(deltaPx.toFloat(), tweenMov(duracaoMs, reduzir))
     }
     val depois = layoutInfo.visibleItemsInfo.firstOrNull { it.index == indiceAlvo }
     if (depois == null || kotlin.math.abs(depois.offset + offsetAlvoPx) > 2) {
@@ -1839,10 +1860,10 @@ fun CarregandoInicio(
         ) {
             // Nó neutro de foco enquanto carrega: invisível, sem contorno, só para o foco não ficar
             // na pílula do menu (que pareceria "aberta" com o foco). Ao carregar, o foco vai ao 1º card.
+            val aro = rememberAroCarregando()
             Box(
                 Modifier
                     .size(1.dp)
-                    .focusRequester(foco)
                     .testTag("inicio:focoCarregando")
                     .onPreviewKeyEvent { evento ->
                         if (evento.type == KeyEventType.KeyDown && evento.key == Key.DirectionUp) {
@@ -1852,13 +1873,14 @@ fun CarregandoInicio(
                             false
                         }
                     }
-                    .focusable(),
+                    .alvoDeFocoCarregando(foco, aro),
             )
             FileiraEsqueleto(
                 larguraCartao = LARGURA_CONTINUAR * ESCALA_CONTINUAR_INICIO,
                 alturaCartao = ALTURA_CONTINUAR * ESCALA_CONTINUAR_INICIO,
                 cartoes = 4,
                 tag = "esqueleto:fileira:continuar",
+                aroNoPrimeiro = aro,
             )
             Spacer(Modifier.height(Formas.espacoFileiras))
             FileiraEsqueleto(
@@ -1881,6 +1903,8 @@ private fun FileiraEsqueleto(
     alturaCartao: androidx.compose.ui.unit.Dp,
     cartoes: Int,
     tag: String? = null,
+    /** Aro do foco do esqueleto: só no primeiro cartão (onde o foco vai pousar ao carregar). */
+    aroNoPrimeiro: AroCarregando? = null,
 ) {
     BlocoEsqueleto(
         Modifier
@@ -1896,11 +1920,12 @@ private fun FileiraEsqueleto(
             .then(if (tag != null) Modifier.testTag(tag) else Modifier),
         horizontalArrangement = Arrangement.spacedBy(Formas.espacoCartoes),
     ) {
-        repeat(cartoes) {
+        repeat(cartoes) { i ->
             BlocoEsqueleto(
                 Modifier
                     .width(larguraCartao)
-                    .height(alturaCartao),
+                    .height(alturaCartao)
+                    .then(if (i == 0 && aroNoPrimeiro != null) Modifier.aroNoPrimeiroBloco(aroNoPrimeiro, Formas.cartao) else Modifier),
                 raio = Formas.cartao,
             )
         }
@@ -1910,4 +1935,14 @@ private fun FileiraEsqueleto(
 @Composable
 fun VazioTela(mensagem: String) {
     AvisoEstado(titulo = mensagem)
+}
+
+/**
+ * Id do episódio que o "Assistir" do destaque toca, sem ler a série inteira (One Piece tem mais de mil):
+ * onde o perfil parou ([Repositorio.retomada]) ou, sem isso, o 1º episódio da 1ª temporada.
+ */
+internal suspend fun episodioParaAssistir(repositorio: Repositorio, animeId: String): String? {
+    repositorio.retomada(animeId)?.let { return it.episodioId }
+    val primeira = repositorio.temporadas(animeId).minByOrNull { it.numero } ?: return null
+    return repositorio.episodiosDaTemporada(animeId, primeira.numero).minByOrNull { it.numero }?.id
 }

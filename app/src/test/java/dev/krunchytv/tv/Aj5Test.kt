@@ -58,9 +58,9 @@ class Aj5Test {
         regra.onRoot().captureRoboImage("${pasta.absolutePath}/$nome.png")
     }
 
-    private fun repoFalso(): RepositorioFalso {
+    private fun repoFalso(): dev.krunchytv.tv.dados.Repositorio {
         val contexto = ApplicationProvider.getApplicationContext<Context>()
-        return RepositorioFalso { nome -> contexto.assets.open(nome).bufferedReader().use { it.readText() } }
+        return RepositorioFalso { nome -> contexto.assets.open(nome).bufferedReader().use { it.readText() } }.comRetomadaPeloProgresso()
     }
 
     /** Dois episódios com abertura e créditos, para o card Próximo e o Pular créditos. */
@@ -100,6 +100,9 @@ class Aj5Test {
             override suspend fun alternarMinhaLista(animeId: String) {}
             override suspend fun crunchylistas() = emptyList<Fileira>()
             override suspend fun anime(id: String) = anime
+            override suspend fun temporadas(animeId: String) = temporadasDe(episodios(animeId))
+            override suspend fun episodiosDaTemporada(animeId: String, temporada: Int) = episodios(animeId).filter { it.temporada == temporada }
+            override suspend fun episodioPorId(animeId: String, episodioId: String) = episodios(animeId).firstOrNull { it.id == episodioId }
             override suspend fun episodios(animeId: String) = eps
             override suspend fun buscar(texto: String) = emptyList<Anime>()
         }
@@ -274,6 +277,9 @@ class Aj5Test {
     fun capturaIndicadorDeTemporadas() {
         val base = repoFalso()
         val muitos = object : dev.krunchytv.tv.dados.Repositorio by base {
+            override suspend fun temporadas(animeId: String) = temporadasDe(episodios(animeId))
+            override suspend fun episodiosDaTemporada(animeId: String, temporada: Int) = episodios(animeId).filter { it.temporada == temporada }
+            override suspend fun episodioPorId(animeId: String, episodioId: String) = episodios(animeId).firstOrNull { it.id == episodioId }
             override suspend fun episodios(animeId: String): List<dev.krunchytv.tv.dados.Episodio> {
                 val modelo = base.episodios(animeId).first()
                 return (1..12).flatMap { temp ->

@@ -186,33 +186,6 @@ class CookR21bTest {
     }
 
     @Test
-    fun r21b_1_pilulaDevolveFocoNoCampoAnidbEmAjustes() {
-        regra.setContent {
-            KrunchyTVTheme {
-                TelaAjustes(
-                    aoEscolherAba = {},
-                    secaoInicial = dev.krunchytv.tv.ui.SecaoAjustes.Avaliacoes,
-                )
-            }
-        }
-        regra.waitUntil(5_000) {
-            regra.onAllNodesWithTag("ajustes:chave:anidb:campo").fetchSemanticsNodes().isNotEmpty()
-        }
-        regra.waitForIdle()
-        // Move para o campo AniDB -> Cima vai para pílula -> Baixo/Direita volta para o MESMO campo AniDB.
-        pressionarAuto(Key.DirectionRight)
-        regra.onNodeWithTag("ajustes:chave:anidb:campo").assertIsFocused()
-        pressionarAuto(Key.DirectionUp)
-        regra.onNodeWithTag("menu:pilula").assertIsFocused()
-        pressionarAuto(Key.DirectionDown)
-        regra.onNodeWithTag("ajustes:chave:anidb:campo").assertIsFocused()
-        pressionarAuto(Key.DirectionUp)
-        regra.onNodeWithTag("menu:pilula").assertIsFocused()
-        pressionarAuto(Key.DirectionRight)
-        regra.onNodeWithTag("ajustes:chave:anidb:campo").assertIsFocused()
-    }
-
-    @Test
     fun r21b_1_pilulaDevolveFocoEmBuscar() {
         val repo = repositorio()
         regra.setContent {

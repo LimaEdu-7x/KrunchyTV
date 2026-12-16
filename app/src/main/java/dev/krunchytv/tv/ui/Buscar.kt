@@ -15,7 +15,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
-import dev.krunchytv.tv.dados.Pessoa
 import java.text.Normalizer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -94,6 +93,10 @@ import coil3.compose.AsyncImage
 import dev.krunchytv.tv.dados.Anime
 import dev.krunchytv.tv.dados.Genero
 import dev.krunchytv.tv.dados.Repositorio
+import dev.krunchytv.tv.dados.AnimeLigado
+import dev.krunchytv.tv.dados.ResultadoAniList
+import dev.krunchytv.tv.dados.TipoBuscaAniList
+import dev.krunchytv.tv.dados.classificar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -122,78 +125,23 @@ sealed interface ResultadoBusca {
         override val tagId: String get() = "bp:${anime.id}"
     }
 
-    data class ItemPersonagem(val id: String, val pessoa: Pessoa, val anime: Anime) : ResultadoBusca {
-        override val tagId: String get() = "bpers:$id"
-    }
-
-    data class ItemEstudio(val nome: String, val animes: List<Anime>) : ResultadoBusca {
-        override val tagId: String get() = "best:$nome"
+    /** Personagem ou estúdio vindo do AniList, só depois do clique no botão. Nome e imagem são os do AniList. */
+    data class ItemAniList(val indice: Int, val tipo: TipoBuscaAniList, val dado: ResultadoAniList) : ResultadoBusca {
+        override val tagId: String get() = "bal:$indice"
     }
 }
 
-private val MARCAS_BUSCA = Regex("\\p{M}+")
+/** Estado da consulta ao AniList numa categoria (Personagens ou Estúdios). Sem entrada = nada foi pedido. */
+internal sealed interface EstadoAniList {
+    data object Carregando : EstadoAniList
+    data class Ok(val itens: List<ResultadoAniList>) : EstadoAniList
+    data class Erro(val mensagem: String) : EstadoAniList
+}
 
-internal fun normalizarTextoBusca(texto: String): String =
-    Normalizer.normalize(texto, Normalizer.Form.NFD).replace(MARCAS_BUSCA, "").lowercase().trim()
-
-/**
- * R21 E2: Filtra resultados de forma coerente para a mesma consulta:
- * - Animes: apenas animes
- * - Personagens: apenas personagens/dubladores
- * - Estúdios: apenas estúdios
- * - Principais resultados: porção de cada tipo (até 6 animes, 3 personagens, 3 estúdios)
- */
-internal fun filtrarResultadosBusca(
-    termo: String,
-    animesEncontrados: List<Anime>,
-    catalogo: List<Anime>,
-    categoria: CategoriaBusca,
-): List<ResultadoBusca> {
-    val alvo = normalizarTextoBusca(termo)
-    if (alvo.isEmpty()) return emptyList()
-
-    val base = LinkedHashMap<String, Anime>().apply {
-        animesEncontrados.forEach { put(it.id, it) }
-        catalogo.forEach { putIfAbsent(it.id, it) }
-    }.values.toList()
-
-    val itensAnimes = animesEncontrados.map { ResultadoBusca.ItemAnime(it) }
-
-    val personagensVistos = LinkedHashSet<String>()
-    val itensPersonagens = buildList {
-        for (anime in base) {
-            val tituloBate = normalizarTextoBusca(anime.titulo).contains(alvo)
-            for (pessoa in anime.elenco) {
-                val persBate = normalizarTextoBusca(pessoa.personagem).contains(alvo)
-                val dublBate = pessoa.dublador?.let { normalizarTextoBusca(it).contains(alvo) } == true
-                if (persBate || dublBate || tituloBate) {
-                    val chave = "${anime.id}:${pessoa.personagem}"
-                    if (personagensVistos.add(chave)) {
-                        add(ResultadoBusca.ItemPersonagem(id = chave, pessoa = pessoa, anime = anime))
-                    }
-                }
-            }
-        }
-    }
-
-    val estudiosMapa = LinkedHashMap<String, MutableList<Anime>>()
-    for (anime in base) {
-        val est = anime.estudio?.takeIf { it.isNotBlank() } ?: continue
-        val estBate = normalizarTextoBusca(est).contains(alvo)
-        val tituloBate = normalizarTextoBusca(anime.titulo).contains(alvo)
-        if (estBate || tituloBate) {
-            estudiosMapa.getOrPut(est) { mutableListOf() }.add(anime)
-        }
-    }
-    val itensEstudios = estudiosMapa.entries.map { (nome, lista) ->
-        ResultadoBusca.ItemEstudio(nome = nome, animes = lista)
-    }
-
-    return when (categoria) {
-        CategoriaBusca.Animes -> itensAnimes
-        CategoriaBusca.Personagens -> itensPersonagens
-        CategoriaBusca.Estudios -> itensEstudios
-    }
+private fun CategoriaBusca.tipoAniList(): TipoBuscaAniList? = when (this) {
+    CategoriaBusca.Personagens -> TipoBuscaAniList.PERSONAGEM
+    CategoriaBusca.Estudios -> TipoBuscaAniList.ESTUDIO
+    CategoriaBusca.Animes -> null
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -215,6 +163,9 @@ fun TelaBuscar(
         ),
     ) { EstadoTeclado() }
     var categoriaAtiva by rememberSaveable { mutableStateOf(CategoriaBusca.Animes) }
+    // Trocar de categoria (ou o painel do AniList mudar de estado) entra com fade curto, sem troca seca.
+    val alfaConteudo = remember { androidx.compose.animation.core.Animatable(1f) }
+    val reduzirMovimentoBusca = LocalReduzirMovimento.current
     var carregandoGeneros by remember { mutableStateOf(true) }
     var buscando by remember { mutableStateOf(false) }
     var erroGeneros by remember { mutableStateOf<String?>(null) }
@@ -237,6 +188,11 @@ fun TelaBuscar(
     var focarPrimeiroResultadoAposBusca by remember { mutableStateOf(false) }
     // Termo cuja busca já terminou: o foco só vai ao 1º resultado quando os resultados são do termo atual.
     var termoConcluido by remember { mutableStateOf("") }
+    // AniList: nada é consultado até o usuário apertar o botão; cada categoria guarda o seu estado.
+    // Voltar de um anime aberto por Personagem/Estúdio devolve a lista guardada do mesmo texto, sem tocar de novo.
+    var aniList by remember { mutableStateOf<Map<CategoriaBusca, EstadoAniList>>(CacheTelas.aniListDe(consulta.trim())) }
+    val focoBotaoAniList = remember { FocusRequester() }
+    LaunchedEffect(consulta) { aniList = CacheTelas.aniListDe(consulta.trim()) }
 
     var focoId by rememberSaveable { mutableStateOf<String?>(null) }
     var focoAntesPilula by rememberSaveable { mutableStateOf<String?>(null) }
@@ -280,9 +236,9 @@ fun TelaBuscar(
         erroGeneros = null
         try {
             val fileirasResult = runCatching { repositorio.fileirasInicio() }
-                .onFailure { if (it is CancellationException) throw it }
+                .onFailure { if (it.cancelamentoDeVerdade()) throw it }
             val generosResult = runCatching { repositorio.generos() }
-                .onFailure { if (it is CancellationException) throw it }
+                .onFailure { if (it.cancelamentoDeVerdade()) throw it }
 
             val gs = generosResult.getOrDefault(emptyList())
             val fileiras = fileirasResult.getOrDefault(emptyList())
@@ -306,9 +262,8 @@ fun TelaBuscar(
             }
             catalogoAnimes = todos.values.toList()
             emAlta = catalogoAnimes.take(24)
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            if (e.cancelamentoDeVerdade()) throw e
             android.util.Log.e("KrunchyTV", "Falha ao carregar o catálogo na busca", e)
             erroGeneros = "Não foi possível carregar os gêneros."
         }
@@ -330,9 +285,8 @@ fun TelaBuscar(
             } else {
                 doServidor
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            if (e.cancelamentoDeVerdade()) throw e
             // Sugestões são auxiliares; não travam a tela.
         }
     }
@@ -360,9 +314,8 @@ fun TelaBuscar(
             resultados = encontrados
             termoConcluido = termo
             buscando = false
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            if (e.cancelamentoDeVerdade()) throw e
             android.util.Log.e("KrunchyTV", "Falha ao buscar (${e.javaClass.simpleName})")
             erroBusca = "Não foi possível buscar."
             termoConcluido = termo
@@ -370,13 +323,122 @@ fun TelaBuscar(
         }
     }
 
-    val resultadosFiltrados = remember(resultados, catalogoAnimes, categoriaAtiva, consulta) {
-        filtrarResultadosBusca(
-            termo = consulta,
-            animesEncontrados = resultados,
-            catalogo = catalogoAnimes,
-            categoria = categoriaAtiva,
+    LaunchedEffect(categoriaAtiva, aniList[categoriaAtiva]?.let { it::class }) {
+        if (reduzirMovimentoBusca) {
+            alfaConteudo.snapTo(1f)
+        } else {
+            alfaConteudo.snapTo(0.25f)
+            alfaConteudo.animateTo(1f, tweenMov(180, reduzirMovimentoBusca))
+        }
+    }
+    val resultadosFiltrados = remember(resultados, categoriaAtiva, aniList) {
+        val tipo = categoriaAtiva.tipoAniList()
+        if (tipo == null) {
+            resultados.map { ResultadoBusca.ItemAnime(it) }
+        } else {
+            // Personagens e Estúdios só existem com a resposta real do AniList (nunca inventados).
+            (aniList[categoriaAtiva] as? EstadoAniList.Ok)?.itens.orEmpty()
+                .mapIndexed { i, r -> ResultadoBusca.ItemAniList(i, tipo, r) }
+        }
+    }
+
+    // Resultado do AniList chegou com itens: se o foco ainda está no botão (teclas consumidas não o tiram de lá) ou vazio, vai ao 1º cartão; se o usuário saiu dali, não rouba.
+    var focarResultadoAniList by remember { mutableStateOf(false) }
+    // Foco real: o botão "Buscar no AniList" ainda o tem, ou a coluna da tela e o menu não têm foco nenhum.
+    var botaoAniListFocado by remember { mutableStateOf(false) }
+    var colunaComFoco by remember { mutableStateOf(false) }
+    // Aviso curto no padrão do app (AvisoToastTV); o foco fica no cartão.
+    var avisoToast by remember { mutableStateOf<String?>(null) }
+    var avisoSeq by remember { mutableIntStateOf(0) }
+    LaunchedEffect(avisoSeq) {
+        if (avisoSeq > 0) {
+            delay(2400L)
+            avisoToast = null
+        }
+    }
+    fun mostrarAvisoBusca(mensagem: String) {
+        avisoToast = mensagem
+        avisoSeq++
+    }
+    // Cartões com a procura na Crunchyroll em andamento (um pedido por cartão; o repositório serializa).
+    var procurando by remember { mutableStateOf(setOf<String>()) }
+    fun guardarObra(categoria: CategoriaBusca, termo: String, indice: Int, nome: String, j: Int, nova: AnimeLigado) {
+        val ok = aniList[categoria] as? EstadoAniList.Ok ?: return
+        val r = ok.itens.getOrNull(indice)?.takeIf { it.nome == nome && j in it.animes.indices } ?: return
+        val novo = EstadoAniList.Ok(
+            ok.itens.toMutableList().also { it[indice] = r.copy(animes = r.animes.toMutableList().also { a -> a[j] = nova }) },
         )
+        aniList = aniList + (categoria to novo)
+        CacheTelas.guardarAniList(termo, categoria, novo)
+    }
+    // OK no cartão do AniList: abre o anime achado; senão procura na hora só as obras ainda não procuradas.
+    fun aoConfirmarEntidade(id: String, item: ResultadoBusca.ItemAniList) {
+        focoId = id
+        item.dado.animes.firstOrNull { it.animeId != null }?.animeId?.let { aoAbrirAnime(it); return }
+        if (id in procurando) return
+        if (item.dado.animes.isEmpty()) {
+            mostrarAvisoBusca("Nenhum anime ligado a " + if (item.tipo == TipoBuscaAniList.ESTUDIO) "este estúdio" else "este personagem")
+            return
+        }
+        val pendentes = item.dado.animes.withIndex().filter { !it.value.procurado }
+        if (pendentes.isEmpty()) { mostrarAvisoBusca("Não encontrado na Crunchyroll"); return }
+        val categoria = categoriaAtiva
+        val termo = consulta.trim()
+        procurando = procurando + id
+        escopo.launch {
+            var achado: String? = null
+            var falha: String? = null
+            try {
+                for ((j, obra) in pendentes) {
+                    val nova = repositorio.procurarObraAniList(obra)
+                    guardarObra(categoria, termo, item.indice, item.dado.nome, j, nova)
+                    if (nova.animeId != null) { achado = nova.animeId; break }
+                }
+            } catch (e: Exception) {
+                if (e.cancelamentoDeVerdade()) throw e
+                falha = e.message?.takeIf { it.isNotBlank() } ?: classificar(e).mensagem
+            } finally {
+                procurando = procurando - id
+            }
+            // Saiu do cartão ou da tela durante a procura: o resultado fica guardado, mas nada abre sozinho.
+            if (!ativa || focadoAgora != id || categoriaAtiva != categoria || menuAberto || pilulaFocada) return@launch
+            when {
+                falha != null -> mostrarAvisoBusca(falha)
+                achado != null -> aoAbrirAnime(achado)
+                else -> mostrarAvisoBusca("Não encontrado na Crunchyroll")
+            }
+        }
+    }
+    fun buscarNoAniList() {
+        val tipo = categoriaAtiva.tipoAniList() ?: return
+        val categoria = categoriaAtiva
+        val termo = consulta.trim()
+        if (termo.isEmpty() || aniList[categoria] is EstadoAniList.Carregando) return
+        aniList = aniList + (categoria to EstadoAniList.Carregando)
+        escopo.launch {
+            val novo = try {
+                EstadoAniList.Ok(repositorio.buscarNoAniList(termo, tipo))
+            } catch (e: Exception) {
+                if (e.cancelamentoDeVerdade()) throw e
+                EstadoAniList.Erro(e.message?.takeIf { it.isNotBlank() } ?: classificar(e).mensagem)
+            }
+            // Se o texto mudou no caminho, a resposta é de outra busca: o efeito da consulta já limpou o estado.
+            if (consulta.trim() == termo) {
+                aniList = aniList + (categoria to novo)
+                if (novo is EstadoAniList.Ok) CacheTelas.guardarAniList(termo, categoria, novo)
+                if (novo is EstadoAniList.Ok && novo.itens.isNotEmpty() && categoria == categoriaAtiva &&
+                    (botaoAniListFocado || (!colunaComFoco && !menuAtivoFocado && !mudouNoMenu))
+                ) {
+                    focarResultadoAniList = true
+                }
+            }
+        }
+    }
+    LaunchedEffect(focarResultadoAniList) {
+        if (!focarResultadoAniList) return@LaunchedEffect
+        listaResultados.scrollToItem(0, 0)
+        tentarFocarRepetindo(8) { registro.focar("bal:0") }
+        focarResultadoAniList = false
     }
 
     // R21 E3: ao escolher uma sugestão pré-preenchida, move o foco para o 1º resultado
@@ -493,7 +555,7 @@ fun TelaBuscar(
             } else if (id.startsWith("g:") && consulta.trim().isEmpty()) {
                 val indice = generos.indexOfFirst { "g:${it.id}" == id }.coerceAtLeast(0)
                 gradeExplorar.scrollToItem(indice)
-            } else if ((id.startsWith("bp:") || id.startsWith("bpers:") || id.startsWith("best:")) && consulta.trim().isNotEmpty()) {
+            } else if ((id.startsWith("bp:") || id.startsWith("bal:")) && consulta.trim().isNotEmpty()) {
                 val indice = resultadosFiltrados.indexOfFirst { it.tagId == id }.coerceAtLeast(0)
                 listaResultados.scrollToItem(indice / COLUNAS_RESULTADOS)
             }
@@ -635,6 +697,7 @@ fun TelaBuscar(
             }
         },
     ) {
+        Box(Modifier.fillMaxSize()) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -642,7 +705,8 @@ fun TelaBuscar(
                 .onPreviewKeyEvent { evento ->
                     if (evento.type == KeyEventType.KeyDown) teclaEm = System.currentTimeMillis()
                     false
-                },
+                }
+                .onFocusChanged { colunaComFoco = it.hasFocus },
         ) {
             // Campo de texto no topo (x=84 px = 42 dp, y~180 px = 90 dp): lupa + texto 36 px (18 sp).
             // Aceita teclado físico / voz e performTextInput em testes, sem abrir teclado do sistema.
@@ -790,7 +854,7 @@ fun TelaBuscar(
                                 val focoEmAlta = focadoAgora?.startsWith("emAlta:") == true
                                 val subidaEmAlta by animateDpAsState(
                                     targetValue = if (focoEmAlta) deslocamentoTituloFileiraDp(195f, 1.10f).dp else 0.dp,
-                                    animationSpec = tween(180, easing = CurvaMovimento),
+                                    animationSpec = tweenMov(180),
                                     label = "subidaTituloEmAlta",
                                 )
                                 Texto(
@@ -857,7 +921,7 @@ fun TelaBuscar(
                                 val focoNoExplorar = focadoAgora?.startsWith("g:") == true
                                 val subidaExplorar by animateDpAsState(
                                     targetValue = if (focoNoExplorar) deslocamentoTituloFileiraDp(165f, 1.10f).dp else 0.dp,
-                                    animationSpec = tween(180, easing = CurvaMovimento),
+                                    animationSpec = tweenMov(180),
                                     label = "subidaTituloExplorar",
                                 )
                                 Texto(
@@ -926,9 +990,9 @@ fun TelaBuscar(
                                         },
                                         aoSubir = { focoPilula.tentarFocar() },
                                         aoDescer = {
-                                            resultadosFiltrados.firstOrNull()?.let {
-                                                registro.focar(it.tagId)
-                                            }
+                                            val primeiro = resultadosFiltrados.firstOrNull()
+                                            if (primeiro != null) registro.focar(primeiro.tagId)
+                                            else if (categoria != CategoriaBusca.Animes) focoBotaoAniList.tentarFocar()
                                         },
                                         aoEsquerda = {
                                             if (idxCat == 0) {
@@ -953,7 +1017,20 @@ fun TelaBuscar(
                             Spacer(Modifier.height(18.dp))
 
                             when {
-                                buscando && resultados.isEmpty() -> {
+                                categoriaAtiva != CategoriaBusca.Animes && resultadosFiltrados.isEmpty() -> {
+                                    PainelAniList(
+                                        categoria = categoriaAtiva,
+                                        termo = termo,
+                                        estado = aniList[categoriaAtiva],
+                                        foco = focoBotaoAniList,
+                                        aoBuscar = ::buscarNoAniList,
+                                        aoSubir = { focosCategorias.getValue(categoriaAtiva).tentarFocar() },
+                                        aoEsquerda = { voltarParaTecladoNaLinha(0) },
+                                        aoFocoNoBotao = { botaoAniListFocado = it },
+                                        alfa = { alfaConteudo.value },
+                                    )
+                                }
+                                categoriaAtiva == CategoriaBusca.Animes && buscando && resultados.isEmpty() -> {
                                     CarregandoGrade(colunas = COLUNAS_RESULTADOS, proporcao = 280f / 80f, topo = 4.dp)
                                 }
                                 resultadosFiltrados.isEmpty() -> {
@@ -988,11 +1065,7 @@ fun TelaBuscar(
                                         }
                                         if (novoTopo != primeiroVisivel || listaResultados.firstVisibleItemScrollOffset != 0) {
                                             escopo.launch {
-                                                if (reduzirMovimento) {
-                                                    listaResultados.scrollToItem(novoTopo, 0)
-                                                } else {
-                                                    listaResultados.rolarSuavePara(novoTopo, 0)
-                                                }
+                                                listaResultados.rolarSuavePara(novoTopo, 0, reduzirMovimento)
                                             }
                                         }
                                     }
@@ -1014,6 +1087,7 @@ fun TelaBuscar(
                                                 state = listaResultados,
                                                 modifier = Modifier
                                                     .fillMaxSize()
+                                                    .graphicsLayer { alpha = alfaConteudo.value }
                                                     .testTag("buscar:resultados"),
                                                 contentPadding = PaddingValues(
                                                     start = 14.dp,
@@ -1085,16 +1159,15 @@ fun TelaBuscar(
                                                                         },
                                                                     )
                                                                 }
-                                                                is ResultadoBusca.ItemPersonagem -> {
+                                                                is ResultadoBusca.ItemAniList -> {
+                                                                    val ehEstudio = item.tipo == TipoBuscaAniList.ESTUDIO
                                                                     CartaoResultadoEntidade(
-                                                                        titulo = item.pessoa.personagem,
-                                                                        subtitulo = listOfNotNull(
-                                                                            "Personagem",
-                                                                            item.pessoa.dublador,
-                                                                            item.anime.titulo,
-                                                                        ).joinToString(" · "),
-                                                                        imagem = item.pessoa.imagem,
-                                                                        circular = true,
+                                                                        titulo = item.dado.nome,
+                                                                        subtitulo = (if (ehEstudio) "Estúdio" else "Personagem") + " · " +
+                                                                            item.dado.animes.take(2).joinToString(", ") { it.titulo }
+                                                                                .ifBlank { "sem obras listadas" },
+                                                                        imagem = item.dado.imagem,
+                                                                        circular = !ehEstudio,
                                                                         foco = foco,
                                                                         registro = registro,
                                                                         tag = id,
@@ -1103,31 +1176,9 @@ fun TelaBuscar(
                                                                         aoDireita = aoDireitaItem,
                                                                         aoSubir = aoSubirItem,
                                                                         aoDescer = aoDescerItem,
-                                                                        aoClicar = {
-                                                                            focoId = id
-                                                                            aoAbrirAnime(item.anime.id)
-                                                                        },
-                                                                    )
-                                                                }
-                                                                is ResultadoBusca.ItemEstudio -> {
-                                                                    val qtd = item.animes.size
-                                                                    CartaoResultadoEntidade(
-                                                                        titulo = item.nome,
-                                                                        subtitulo = "Estúdio · $qtd ${if (qtd == 1) "anime" else "animes"}",
-                                                                        imagem = item.animes.firstOrNull()?.paisagem,
-                                                                        circular = false,
-                                                                        foco = foco,
-                                                                        registro = registro,
-                                                                        tag = id,
-                                                                        aoFocar = aoFocarItem,
-                                                                        aoEsquerda = aoEsquerdaItem,
-                                                                        aoDireita = aoDireitaItem,
-                                                                        aoSubir = aoSubirItem,
-                                                                        aoDescer = aoDescerItem,
-                                                                        aoClicar = {
-                                                                            focoId = id
-                                                                            item.animes.firstOrNull()?.let { aoAbrirAnime(it.id) }
-                                                                        },
+                                                                        // Sem animeId seguro (a procura no catálogo já terminou com a busca) não há o que abrir: avisa, sem sugerir outro anime.
+                                                                        carregando = id in procurando,
+                                                                        aoClicar = { aoConfirmarEntidade(id, item) },
                                                                     )
                                                                 }
                                                             }
@@ -1143,6 +1194,11 @@ fun TelaBuscar(
                     }
                 }
             }
+        }
+        AvisoToastTV(
+            mensagem = avisoToast,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp),
+        )
         }
     }
 }
@@ -1294,7 +1350,7 @@ private fun AbaCategoriaBusca(
             ativa -> Color.White.copy(alpha = 0.22f)
             else -> Color.Transparent
         },
-        animationSpec = tween(160, easing = CurvaMovimento),
+        animationSpec = tweenMov(160),
         label = "fundoCatBusca",
     )
     val corTexto by animateColorAsState(
@@ -1303,7 +1359,7 @@ private fun AbaCategoriaBusca(
             ativa -> Cores.texto
             else -> Cores.texto72
         },
-        animationSpec = tween(160, easing = CurvaMovimento),
+        animationSpec = tweenMov(160),
         label = "textoCatBusca",
     )
     Box(
@@ -1363,12 +1419,12 @@ private fun CartaoResultadoHorizontal(
     }
     val escalaState = animateFloatAsState(
         targetValue = if (focado) 1.05f else 1f,
-        animationSpec = tween(180, easing = CurvaMovimento),
+        animationSpec = tweenMov(180),
         label = "escalaResBusca",
     )
     val alfaContornoState = animateFloatAsState(
         targetValue = if (focado) 1f else 0f,
-        animationSpec = tween(150, easing = CurvaMovimento),
+        animationSpec = tweenMov(150),
         label = "contornoResBusca",
     )
     val forma = RoundedCornerShape(10.dp)
@@ -1479,6 +1535,7 @@ private fun CartaoResultadoEntidade(
     aoSubir: (() -> Unit)?,
     aoDescer: (() -> Unit)? = null,
     aoClicar: () -> Unit,
+    carregando: Boolean = false,
 ) {
     var focado by remember { mutableStateOf(false) }
     DisposableEffect(tag) {
@@ -1487,12 +1544,12 @@ private fun CartaoResultadoEntidade(
     }
     val escalaState = animateFloatAsState(
         targetValue = if (focado) 1.05f else 1f,
-        animationSpec = tween(180, easing = CurvaMovimento),
+        animationSpec = tweenMov(180),
         label = "escalaResEntidade",
     )
     val alfaContornoState = animateFloatAsState(
         targetValue = if (focado) 1f else 0f,
-        animationSpec = tween(150, easing = CurvaMovimento),
+        animationSpec = tweenMov(150),
         label = "contornoResEntidade",
     )
     val forma = RoundedCornerShape(10.dp)
@@ -1569,11 +1626,12 @@ private fun CartaoResultadoEntidade(
                 overflow = TextOverflow.Ellipsis,
             )
             Texto(
-                texto = subtitulo,
+                texto = if (carregando) "Procurando na Crunchyroll…" else subtitulo,
                 estilo = Textos.metaDestaque.copy(fontSize = 10.sp, lineHeight = 13.sp),
                 cor = if (focado) Cores.focoTexto.copy(alpha = 0.72f) else Cores.texto72,
                 maxLinhas = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = if (carregando) Modifier.testTag("$tag:procurando") else Modifier,
             )
         }
     }
@@ -1613,17 +1671,17 @@ private fun CartaoGeneroExplorar(
     }
     val escalaState = animateFloatAsState(
         targetValue = if (focado) 1.10f else 1f,
-        animationSpec = tween(180, easing = CurvaMovimento),
+        animationSpec = tweenMov(180),
         label = "escalaExplorar",
     )
     val alfaSombraState = animateFloatAsState(
         targetValue = if (focado) 0.65f else 0.42f,
-        animationSpec = tween(180, easing = CurvaMovimento),
+        animationSpec = tweenMov(180),
         label = "alfaSombraExplorar",
     )
     val offsetYSombraState = animateDpAsState(
         targetValue = if (focado) 12.dp else 6.dp,
-        animationSpec = tween(180, easing = CurvaMovimento),
+        animationSpec = tweenMov(180),
         label = "offsetYSombraExplorar",
     )
     val corLavagem = remember(genero.id, indice) {
@@ -1737,5 +1795,107 @@ private fun CartaoGeneroExplorar(
                 .align(Alignment.BottomStart)
                 .padding(horizontal = 10.dp, vertical = 10.dp),
         )
+    }
+}
+
+/**
+ * Personagens e Estúdios: o app não consulta nada até o botão ser apertado. Mostra a origem dos dados,
+ * o carregamento, o vazio e a mensagem de erro de verdade.
+ */
+@Composable
+private fun PainelAniList(
+    categoria: CategoriaBusca,
+    termo: String,
+    estado: EstadoAniList?,
+    foco: FocusRequester,
+    aoBuscar: () -> Unit,
+    aoSubir: () -> Unit,
+    aoEsquerda: () -> Unit,
+    aoFocoNoBotao: (Boolean) -> Unit = {},
+    alfa: () -> Float = { 1f },
+) {
+    val carregando = estado is EstadoAniList.Carregando
+    val tipoTexto = if (categoria == CategoriaBusca.Estudios) "estúdios" else "personagens"
+    var focado by remember { mutableStateOf(false) }
+    val forma = RoundedCornerShape(999.dp)
+    LaunchedEffect(estado) {
+        // Depois da resposta (vazio ou erro) o foco continua no botão para tentar de novo.
+        if (estado is EstadoAniList.Erro || estado is EstadoAniList.Ok) tentarFocarRepetindo(6) { foco.tentarFocar() }
+    }
+    Column(
+        Modifier.fillMaxSize().graphicsLayer { this.alpha = alfa() }
+            .padding(start = 14.dp, top = 20.dp, end = 14.dp).testTag("buscar:anilist:painel"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Texto(
+            texto = "Dados do AniList",
+            estilo = Textos.tituloFileira.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+            modifier = Modifier.testTag("buscar:anilist:origem"),
+        )
+        Texto(
+            texto = "O app só consulta o AniList quando você apertar o botão, e envia apenas o texto digitado: “$termo”.",
+            estilo = Textos.metaDestaque.copy(fontSize = 12.sp, lineHeight = 16.sp),
+            cor = Cores.texto72,
+        )
+        when (estado) {
+            is EstadoAniList.Carregando -> Texto(
+                texto = "Buscando $tipoTexto no AniList…",
+                estilo = Textos.metaDestaque.copy(fontSize = 12.sp),
+                cor = Cores.texto,
+                modifier = Modifier.testTag("buscar:anilist:carregando"),
+            )
+            is EstadoAniList.Erro -> Texto(
+                texto = estado.mensagem,
+                estilo = Textos.metaDestaque.copy(fontSize = 12.sp),
+                cor = Color(0xFFFFB4A9),
+                modifier = Modifier.testTag("buscar:anilist:erro"),
+            )
+            is EstadoAniList.Ok -> Texto(
+                texto = "Nenhum resultado no AniList para “$termo”.",
+                estilo = Textos.metaDestaque.copy(fontSize = 12.sp),
+                cor = Cores.texto,
+                modifier = Modifier.testTag("buscar:anilist:vazio"),
+            )
+            null -> Unit
+        }
+        run {
+            Box(
+                Modifier
+                    .padding(top = 4.dp)
+                    .height(36.dp)
+                    .clip(forma)
+                    .background(if (focado) Cores.focoFundo else Color.White.copy(alpha = 0.12f))
+                    .testTag("buscar:anilist:botao")
+                    .focusRequester(foco)
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown) {
+                            when (e.key) {
+                                Key.DirectionUp -> { aoSubir(); true }
+                                Key.DirectionLeft -> { aoEsquerda(); true }
+                                Key.DirectionRight, Key.DirectionDown -> true
+                                else -> false
+                            }
+                        } else false
+                    }
+                    .onFocusChanged { focado = it.isFocused; aoFocoNoBotao(it.isFocused) }
+                    .focusable()
+                    .aoConfirmar(aoBuscar)
+                    .padding(horizontal = 18.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Texto(
+                    texto = when (estado) {
+                        is EstadoAniList.Erro -> "Tentar de novo"
+                        is EstadoAniList.Ok -> "Buscar de novo no AniList"
+                        is EstadoAniList.Carregando -> "Buscando…"
+                        else -> "Buscar no AniList"
+                    },
+                    estilo = Textos.botao.copy(fontSize = 13.sp),
+                    cor = if (focado) Cores.focoTexto else Cores.texto,
+                )
+            }
+        }
+        // O botão fica no lugar durante a busca (é o alvo do foco); o clique é ignorado em buscarNoAniList.
+        if (carregando) CarregandoGrade(colunas = COLUNAS_RESULTADOS, proporcao = 280f / 80f, topo = 4.dp)
     }
 }

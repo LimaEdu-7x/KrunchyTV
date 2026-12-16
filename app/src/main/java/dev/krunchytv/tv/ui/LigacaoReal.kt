@@ -80,9 +80,8 @@ class PerfisReais(
             selecionado = lista.firstOrNull { it.id == perfis.firstOrNull { p -> p.selecionado }?.id }
                 ?: lista.firstOrNull()
             erro = null
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            if (e.cancelamentoDeVerdade()) throw e
             registrar(e)
             lista = emptyList()
             selecionado = null
@@ -114,9 +113,8 @@ class PerfisReais(
             selecionado = lista.firstOrNull { it.id == id } ?: selecionado
             erro = null
             true
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            if (e.cancelamentoDeVerdade()) throw e
             registrar(e)
             false
         }
