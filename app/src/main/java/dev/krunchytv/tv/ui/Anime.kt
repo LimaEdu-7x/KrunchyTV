@@ -6,6 +6,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.draw.rotate
 import kotlinx.coroutines.Job
+import dev.krunchytv.tv.dados.chaveDeTitulo
+import dev.krunchytv.tv.dados.runCatchingSemCancelamento
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -128,6 +130,8 @@ import dev.krunchytv.tv.dados.Episodio
 import dev.krunchytv.tv.dados.NotaSerie
 import dev.krunchytv.tv.dados.Pessoa
 import dev.krunchytv.tv.dados.Repositorio
+import dev.krunchytv.tv.dados.Retomada
+import dev.krunchytv.tv.dados.Visto
 import dev.krunchytv.tv.dados.avisoDeErro
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -160,6 +164,8 @@ fun TelaAnime(
     var temporadasProntas by remember { mutableStateOf(cacheInicial?.episodios?.map { it.temporada }?.toSet() ?: emptySet()) }
     var temporadasCarregando by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var temporadasComErro by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var retomadaAnime by remember(animeId) { mutableStateOf<Retomada?>(null) }
+    var retomadaCarregada by remember(animeId) { mutableStateOf(false) }
     // Temporadas em que o usuário apertou "Tentar de novo": o botão mostra "Carregando…" só nelas, até a carga acabar.
     var temporadasTentando by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var focoPendenteTemporada by remember { mutableStateOf<Int?>(null) }
@@ -241,6 +247,9 @@ fun TelaAnime(
     var ultimoFocoAntesDetalhes by remember { mutableStateOf<FocusRequester?>(null) }
     var ultimoFocoAntesEpDetalhe by remember { mutableStateOf<FocusRequester?>(null) }
     var ultimoFocoAntesPopup by remember { mutableStateOf<FocusRequester?>(null) }
+    var ultimoFocoAntesGithub by remember { mutableStateOf<FocusRequester?>(null) }
+    var ultimoFocoAntesListas by remember { mutableStateOf<FocusRequester?>(null) }
+    var interacaoFocoSeq by remember { mutableIntStateOf(0) }
     val escopo = rememberCoroutineScope()
     val fonteAvaliacaoPadrao = PreferenciasAvaliacao.lerFontePadrao(LocalContext.current)
 
@@ -291,6 +300,8 @@ fun TelaAnime(
             val a = animeNovo.await().getOrThrow()
             val tl = temporadasNovas.await().getOrThrow()
             val retomada = retomadaNova.await().getOrNull()
+            retomadaAnime = retomada
+            retomadaCarregada = true
             val gs = generosNovos.await().getOrDefault(emptyList())
             // Abre na temporada em que o perfil parou; só ela vem agora (a vizinha chega em segundo plano).
             val alvo = retomada?.temporada?.takeIf { t -> tl.any { it.numero == t } }
@@ -461,18 +472,29 @@ fun TelaAnime(
     var animandoTemporada by remember { mutableStateOf(false) }
 
     val listaEpisodios = rememberLazyListState()
+    var episodioFocadoNaFileira by remember { mutableStateOf(false) }
     val larguraCartaoEpPx = with(densidade) { 205.dp.roundToPx() }
     val margemHorizPx = with(densidade) { Formas.margemHorizontal.roundToPx() }
-    var posicionouEpisodioInicial by remember(animeId) { mutableStateOf(false) }
-    LaunchedEffect(animeId, todosEpisodios) {
-        if (todosEpisodios.isEmpty() || posicionouEpisodioInicial) return@LaunchedEffect
-        val idxAlvo = todosEpisodios.indexOfFirst { it.id == episodioGeralAtual?.id }.coerceAtLeast(0)
-        posicionouEpisodioInicial = true
-        if (idxAlvo > 0) {
-            // R21 A4: Centraliza/mantém visível o episódio a continuar logo ao abrir o anime.
-            val offsetCentral = -(((larguraTelaPx - larguraCartaoEpPx) / 2) - margemHorizPx).coerceAtLeast(0)
-            listaEpisodios.scrollToItem(idxAlvo, offsetCentral)
-        }
+    var posicionamentoInicialFeito by remember(animeId) { mutableStateOf(false) }
+    val episodioDeRetomada = remember(todosEpisodios, retomadaAnime) {
+        val retomada = retomadaAnime ?: return@remember episodioGeralAtual
+        todosEpisodios.firstOrNull { it.id == retomada.episodioId }
+            ?.let { if (retomada.terminado) todosEpisodios.getOrNull(todosEpisodios.indexOf(it) + 1) ?: it else it }
+            ?: episodioGeralAtual
+    }
+    LaunchedEffect(animeId, retomadaCarregada, temporadasProntas, todosEpisodios, episodioDeRetomada?.id) {
+        if (!retomadaCarregada || posicionamentoInicialFeito || episodioFocadoNaFileira || temporadaAtiva !in temporadasProntas) return@LaunchedEffect
+        if (todosEpisodios.isEmpty()) return@LaunchedEffect
+        val alvoId = episodioDeRetomada?.id ?: return@LaunchedEffect
+        val idxAlvo = todosEpisodios.indexOfFirst { it.id == alvoId }
+        if (idxAlvo < 0) return@LaunchedEffect
+        // Armamos antes de suspender: atualizações posteriores de episódios/progresso jamais podem
+        // sobrescrever a posição inicial. Os demais scrolls da fileira são ações explícitas do usuário.
+        posicionamentoInicialFeito = true
+        val offsetCentral = if (idxAlvo > 0) {
+            -(((larguraTelaPx - larguraCartaoEpPx) / 2) - margemHorizPx).coerceAtLeast(0)
+        } else 0
+        listaEpisodios.scrollToItem(idxAlvo, offsetCentral)
     }
 
     val deslocamentoEpisodiosPx = with(densidade) { (-90).dp.roundToPx() }
@@ -581,6 +603,14 @@ fun TelaAnime(
         val indice = todosEpisodios.indexOfFirst { it.id == alvoId }.coerceAtLeast(0)
         rolarParaBloco(1)
         escopo.launch {
+            val info = listaEpisodios.layoutInfo
+            val itemVisivel = info.visibleItemsInfo.firstOrNull { it.index == indice }
+            val totalmenteVisivel = itemVisivel != null &&
+                itemVisivel.offset >= 0 &&
+                itemVisivel.offset + itemVisivel.size <= info.viewportEndOffset
+            if (!totalmenteVisivel) {
+                listaEpisodios.scrollToItem(indice)
+            }
             if (!registroEpisodios.focar(alvoId)) {
                 listaEpisodios.scrollToItem(indice)
                 tentarFocarRepetindo(tentativas = 8) { registroEpisodios.focar(alvoId) }
@@ -663,6 +693,7 @@ fun TelaAnime(
         // O usuário foi para outra aba: o pedido de foco morre (senão roubaria o foco quando a temporada chegasse).
         if (pendente != temporadaAtiva) { focoPendenteTemporada = null; return@LaunchedEffect }
         if (pendente in temporadasProntas) {
+            withFrameNanos { }
             // Os episódios novos entram antes dos atuais: sem isto a fileira ficaria no meio deles.
             val primeiro = todosEpisodios.indexOfFirst { it.temporada == pendente }
             if (primeiro >= 0) listaEpisodios.scrollToItem(primeiro)
@@ -672,7 +703,6 @@ fun TelaAnime(
             focoPendenteTemporada = null
         }
     }
-
     fun abrirDetalheEpisodio(ep: Episodio, origem: FocusRequester) {
         ultimoFocoAntesEpDetalhe = origem
         episodioDetalhe = ep
@@ -738,28 +768,66 @@ fun TelaAnime(
     fun fecharPopupOpcoesEVoltarFoco() {
         popupEpisodio = null
         popupTemporada = null
-        val destino = ultimoFocoAntesPopup ?: focoPrincipal
+        val destino = ultimoFocoAntesPopup
+        val seqInicio = interacaoFocoSeq
         escopo.launch {
-            tentarFocarRepetindo(tentativas = 6, continuar = { popupEpisodio == null && popupTemporada == null }) {
+            val voltou = destino != null && tentarFocarRepetindo(
+                tentativas = 6,
+                continuar = { popupEpisodio == null && popupTemporada == null && interacaoFocoSeq == seqInicio },
+            ) {
+                destino.tentarFocar()
+            }
+            if (!voltou && interacaoFocoSeq == seqInicio) {
+                val daTemp = todosEpisodios.filter { it.temporada == temporadaAtiva }
+                val sobrevivente = daTemp.firstOrNull { it.id == ultimoEpisodioPorTemporada[temporadaAtiva] }
+                    ?: daTemp.firstOrNull()
+                if (sobrevivente != null) {
+                    tentarFocarRepetindo(
+                        tentativas = 6,
+                        continuar = { popupEpisodio == null && popupTemporada == null && interacaoFocoSeq == seqInicio },
+                    ) {
+                        registroEpisodios.focar(sobrevivente.id)
+                    }
+                } else {
+                    tentarFocarRepetindo(
+                        tentativas = 6,
+                        continuar = { popupEpisodio == null && popupTemporada == null && interacaoFocoSeq == seqInicio },
+                    ) {
+                        focoAbaAtiva.tentarFocar()
+                    }
+                }
+            }
+        }
+    }
+
+    fun abrirPopupGithub(origem: FocusRequester) {
+        ultimoFocoAntesGithub = origem
+        popupGithubAberto = true
+    }
+
+    fun fecharPopupGithubEVoltarFoco() {
+        popupGithubAberto = false
+        val destino = ultimoFocoAntesGithub ?: focoRodapeGithub
+        val seqInicio = interacaoFocoSeq
+        escopo.launch {
+            tentarFocarRepetindo(tentativas = 6, continuar = { !popupGithubAberto && interacaoFocoSeq == seqInicio }) {
                 destino.tentarFocar()
             }
         }
     }
 
-    fun fecharPopupGithubEVoltarFoco() {
-        popupGithubAberto = false
-        escopo.launch {
-            tentarFocarRepetindo(tentativas = 6, continuar = { !popupGithubAberto }) {
-                focoRodapeGithub.tentarFocar()
-            }
-        }
+    fun abrirListas(origem: FocusRequester) {
+        ultimoFocoAntesListas = origem
+        popupListas = true
     }
 
     fun fecharListasEVoltarFoco() {
         popupListas = false
+        val destino = ultimoFocoAntesListas ?: focoListasBtn
+        val seqInicio = interacaoFocoSeq
         escopo.launch {
-            tentarFocarRepetindo(tentativas = 6, continuar = { !popupListas }) {
-                focoListasBtn.tentarFocar()
+            tentarFocarRepetindo(tentativas = 6, continuar = { !popupListas && interacaoFocoSeq == seqInicio }) {
+                destino.tentarFocar()
             }
         }
     }
@@ -808,6 +876,7 @@ fun TelaAnime(
     val aoNavegarBotaoTopo = { _: FocusRequester ->
         Modifier.onPreviewKeyEvent { evento ->
             if (evento.type == KeyEventType.KeyDown) {
+                interacaoFocoSeq++
                 when (evento.key) {
                     Key.DirectionDown -> {
                         irParaEpisodioAlvo()
@@ -857,6 +926,7 @@ fun TelaAnime(
         focoAbaAtiva = focosMenu.getValue(abaAtiva),
         focoPilula = focoPilula,
         pilulaVisivel = { ativa && !algumCardAberto },
+        pilulaFocavel = { !algumCardAberto },
         // Fora do Início a pílula é só a seta de voltar + o ícone do local atual.
         pilulaCompacta = true,
         // R23-1: remove a faixa preta no topo da página do anime; usa blur progressivo abaixo.
@@ -1010,13 +1080,12 @@ fun TelaAnime(
                                 },
                                 aoAbrirSinopse = ::abrirSinopse,
                                 aoAbrirDetalhes = ::abrirDetalhes,
-                                aoAbrirListas = { popupListas = true },
+                                aoAbrirListas = { abrirListas(focoListasBtn) },
                             )
                         }
 
                         // Bloco 1: Abas de temporada + Fileira de episódios (estilo Apple TV R09)
                         item(key = "episodios") {
-                            var episodioFocadoNaFileira by remember { mutableStateOf(false) }
                             val subidaAbasEpisodios by animateDpAsState(
                                 targetValue = if (episodioFocadoNaFileira) deslocamentoTituloFileiraDp(115.5f, 1.08f).dp else 0.dp,
                                 animationSpec = tweenMov(180),
@@ -1331,7 +1400,7 @@ fun TelaAnime(
                                     aoSubir = { focoSobre.tentarFocar() },
                                     aoDescer = {},
                                     aoEsquerda = { focoSobre.tentarFocar() },
-                                    aoClicar = { popupGithubAberto = true },
+                                    aoClicar = { abrirPopupGithub(focoRodapeGithub) },
                                 )
                             }
                             Spacer(Modifier.height(120.dp))
@@ -1372,6 +1441,7 @@ fun TelaAnime(
                         nomesGeneros = nomesGeneros,
                         imagemDesfocada = imagemDesfocada,
                         foco = focoPainelDetalhes,
+                        buscarNomeOriginal = { id, titulo, ano -> repositorio.nomeOriginal(id, titulo, ano) },
                         aoFechar = ::fecharDetalhesEVoltarFoco,
                     )
                 }
@@ -1621,12 +1691,18 @@ private fun TopoAnime(
                     altura = 33.dp,
                     modifier = aoNavegarBotaoTopo(focoEpisodiosBtn),
                 )
-                BotaoTV(
-                    texto = if (episodioAtual != null && episodioAtual.progressoSeg > 0) {
+                val visto = lembrarVisto(anime)
+                val textoPrincipal = when (visto) {
+                    Visto.EM_DIA -> "Em dia"
+                    Visto.COMPLETO -> "Completo"
+                    null -> if (episodioAtual != null && episodioAtual.progressoSeg > 0) {
                         "Continuar T${episodioAtual.temporada} E${episodioAtual.numero}"
                     } else {
                         "Assistir T${episodioAtual?.temporada ?: 1} E${episodioAtual?.numero ?: 1}"
-                    },
+                    }
+                }
+                BotaoTV(
+                    texto = textoPrincipal,
                     aoClicar = aoAbrirPlayer,
                     foco = focoPrincipal,
                     testTag = "botao:principal",
@@ -2732,22 +2808,39 @@ private fun CardSinopseAnime(
     primeiroEpisodio: Episodio?,
     imagemDesfocada: ImageBitmap?,
     foco: FocusRequester,
+    buscarNomeOriginal: suspend (String, String, Int) -> String? = { _, _, _ -> null },
     aoFechar: () -> Unit,
 ) {
+    var nomeOriginal by remember(anime.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(anime.id) {
+        nomeOriginal = runCatchingSemCancelamento {
+            buscarNomeOriginal(anime.id, anime.titulo, anime.ano)
+        }.getOrNull()
+    }
     val reduzirMovimento = LocalReduzirMovimento.current
     val progresso = remember { Animatable(if (reduzirMovimento) 1f else 0f) }
+    var fechando by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        progresso.animateTo(1f, tweenMov(240, reduzirMovimento))
+        progresso.animateTo(1f, tweenMov(220, reduzirMovimento))
     }
     val scroll = rememberScrollState()
     val escopo = rememberCoroutineScope()
-    val passoPx = with(LocalDensity.current) { 56.dp.roundToPx() }
+    fun sairAnimado() {
+        if (fechando) return
+        fechando = true
+        escopo.launch {
+            progresso.animateTo(0f, tweenMov(160, reduzirMovimento))
+            aoFechar()
+        }
+    }
+    BackHandler(enabled = !fechando) { sairAnimado() }
+    val passoPx = with(LocalDensity.current) { 36.dp.roundToPx() }
     val forma = RoundedCornerShape(20.dp)
 
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.70f * progresso.value)),
+            .background(Color.Black.copy(alpha = 0.62f * progresso.value)),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -2757,35 +2850,43 @@ private fun CardSinopseAnime(
                 .graphicsLayer {
                     val p = progresso.value
                     alpha = p
-                    scaleX = 0.96f + 0.04f * p
-                    scaleY = 0.96f + 0.04f * p
+                    scaleX = 0.98f + 0.02f * p
+                    scaleY = 0.98f + 0.02f * p
                 }
                 .testTag("anime:sinopseCard")
                 .focusRequester(foco)
                 .onPreviewKeyEvent { evento ->
+                    if (fechando) return@onPreviewKeyEvent true
                     if (evento.type == KeyEventType.KeyDown) {
                         when (evento.key) {
                             Key.DirectionDown -> {
-                                // R20 B5: scroll suave (tween da curva do projeto; imediato com Reduzir movimento).
-                                escopo.launch {
-                                    scroll.animateScrollTo(
-                                        (scroll.value + passoPx).coerceAtMost(scroll.maxValue),
-                                        tweenMov(300, reduzirMovimento),
-                                    )
+                                if (scroll.value >= scroll.maxValue) {
+                                    false
+                                } else {
+                                    escopo.launch {
+                                        scroll.animateScrollTo(
+                                            (scroll.value + passoPx).coerceAtMost(scroll.maxValue),
+                                            tweenMov(260, reduzirMovimento),
+                                        )
+                                    }
+                                    true
                                 }
-                                true
                             }
                             Key.DirectionUp -> {
-                                escopo.launch {
-                                    scroll.animateScrollTo(
-                                        (scroll.value - passoPx).coerceAtLeast(0),
-                                        tweenMov(300, reduzirMovimento),
-                                    )
+                                if (scroll.value <= 0) {
+                                    false
+                                } else {
+                                    escopo.launch {
+                                        scroll.animateScrollTo(
+                                            (scroll.value - passoPx).coerceAtLeast(0),
+                                            tweenMov(260, reduzirMovimento),
+                                        )
+                                    }
+                                    true
                                 }
-                                true
                             }
                             Key.Back, Key.Escape -> {
-                                aoFechar()
+                                sairAnimado()
                                 true
                             }
                             else -> true
@@ -2813,11 +2914,11 @@ private fun CardSinopseAnime(
             Texto(
                 texto = "SINOPSE",
                 estilo = Textos.metaDestaque.copy(
-                    fontSize = 10.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.12.em,
+                    letterSpacing = 0.08.em,
                 ),
-                cor = Color.White.copy(alpha = 0.55f),
+                cor = Color.White.copy(alpha = 0.65f),
             )
             Texto(
                 texto = anime.titulo,
@@ -2830,15 +2931,22 @@ private fun CardSinopseAnime(
                 maxLinhas = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Box(
-                Modifier
-                    .weight(1f, fill = false)
-                    .verticalScroll(scroll),
-            ) {
-                Texto(
-                    texto = anime.sinopse.ifBlank { "Sem sinopse disponível." },
-                    estilo = Textos.sinopseDestaque.copy(fontSize = 14.sp, lineHeight = 21.sp),
-                    cor = Color.White.copy(alpha = 0.90f),
+            Box(Modifier.weight(1f, fill = false).fillMaxWidth()) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(end = if (scroll.maxValue > 0) 10.dp else 0.dp)
+                        .verticalScroll(scroll),
+                ) {
+                    Texto(
+                        texto = anime.sinopse.ifBlank { "Sem sinopse disponível." },
+                        estilo = Textos.sinopseDestaque.copy(fontSize = 14.sp, lineHeight = 21.sp),
+                        cor = Color.White.copy(alpha = 0.90f),
+                    )
+                }
+                BarraRolagemFina(
+                    scroll = scroll,
+                    modifier = Modifier.align(Alignment.CenterEnd).testTag("anime:sinopseCard:barra"),
                 )
             }
             Box(
@@ -2865,8 +2973,15 @@ private fun CardDetalheEpisodio(
     episodio: Episodio,
     imagemDesfocada: ImageBitmap?,
     foco: FocusRequester,
+    buscarNomeOriginal: suspend (String, String, Int) -> String? = { _, _, _ -> null },
     aoFechar: () -> Unit,
 ) {
+    var nomeOriginal by remember(anime.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(anime.id) {
+        nomeOriginal = runCatchingSemCancelamento {
+            buscarNomeOriginal(anime.id, anime.titulo, anime.ano)
+        }.getOrNull()
+    }
     val reduzirMovimento = LocalReduzirMovimento.current
     val progresso = remember { Animatable(if (reduzirMovimento) 1f else 0f) }
     LaunchedEffect(Unit) {
@@ -3066,16 +3181,33 @@ private fun PainelDetalhesAnime(
     nomesGeneros: Map<String, String>,
     imagemDesfocada: ImageBitmap?,
     foco: FocusRequester,
+    buscarNomeOriginal: suspend (String, String, Int) -> String? = { _, _, _ -> null },
     aoFechar: () -> Unit,
 ) {
+    var nomeOriginal by remember(anime.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(anime.id) {
+        nomeOriginal = runCatchingSemCancelamento {
+            buscarNomeOriginal(anime.id, anime.titulo, anime.ano)
+        }.getOrNull()
+    }
     val reduzirMovimento = LocalReduzirMovimento.current
     val progresso = remember { Animatable(if (reduzirMovimento) 1f else 0f) }
+    var fechando by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        progresso.animateTo(1f, tweenMov(240, reduzirMovimento))
+        progresso.animateTo(1f, tweenMov(220, reduzirMovimento))
     }
     val scroll = rememberScrollState()
     val escopo = rememberCoroutineScope()
-    val passoPx = with(LocalDensity.current) { 56.dp.roundToPx() }
+    fun sairAnimado() {
+        if (fechando) return
+        fechando = true
+        escopo.launch {
+            progresso.animateTo(0f, tweenMov(160, reduzirMovimento))
+            aoFechar()
+        }
+    }
+    BackHandler(enabled = !fechando) { sairAnimado() }
+    val passoPx = with(LocalDensity.current) { 36.dp.roundToPx() }
     val generos = remember(anime.generos, nomesGeneros) {
         anime.generos.mapNotNull { nomesGeneros[it] }.joinToString(" · ")
     }
@@ -3086,7 +3218,7 @@ private fun PainelDetalhesAnime(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f * progresso.value)),
+            .background(Color.Black.copy(alpha = 0.56f * progresso.value)),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -3096,35 +3228,43 @@ private fun PainelDetalhesAnime(
                 .graphicsLayer {
                     val p = progresso.value
                     alpha = p
-                    scaleX = 0.96f + 0.04f * p
-                    scaleY = 0.96f + 0.04f * p
+                    scaleX = 0.98f + 0.02f * p
+                    scaleY = 0.98f + 0.02f * p
                 }
                 .testTag("anime:detalhes")
                 .focusRequester(foco)
                 .onPreviewKeyEvent { evento ->
+                    if (fechando) return@onPreviewKeyEvent true
                     if (evento.type == KeyEventType.KeyDown) {
                         when (evento.key) {
                             Key.DirectionDown -> {
-                                // R20 B5: scroll suave (tween da curva do projeto; imediato com Reduzir movimento).
-                                escopo.launch {
-                                    scroll.animateScrollTo(
-                                        (scroll.value + passoPx).coerceAtMost(scroll.maxValue),
-                                        tweenMov(300, reduzirMovimento),
-                                    )
+                                if (scroll.value >= scroll.maxValue) {
+                                    false
+                                } else {
+                                    escopo.launch {
+                                        scroll.animateScrollTo(
+                                            (scroll.value + passoPx).coerceAtMost(scroll.maxValue),
+                                            tweenMov(260, reduzirMovimento),
+                                        )
+                                    }
+                                    true
                                 }
-                                true
                             }
                             Key.DirectionUp -> {
-                                escopo.launch {
-                                    scroll.animateScrollTo(
-                                        (scroll.value - passoPx).coerceAtLeast(0),
-                                        tweenMov(300, reduzirMovimento),
-                                    )
+                                if (scroll.value <= 0) {
+                                    false
+                                } else {
+                                    escopo.launch {
+                                        scroll.animateScrollTo(
+                                            (scroll.value - passoPx).coerceAtLeast(0),
+                                            tweenMov(260, reduzirMovimento),
+                                        )
+                                    }
+                                    true
                                 }
-                                true
                             }
                             Key.Back, Key.Escape -> {
-                                aoFechar()
+                                sairAnimado()
                                 true
                             }
                             else -> true
@@ -3154,7 +3294,7 @@ private fun PainelDetalhesAnime(
                     .border(1.dp, Cores.bordaVidro, forma)
                     .padding(horizontal = 24.dp, vertical = 20.dp),
             ) {
-                // Cabeçalho fixo: título + gêneros.
+                // Cabeçalho fixo: título + nome original (romaji) + gêneros.
                 Texto(
                     texto = anime.titulo,
                     estilo = Textos.tituloTela.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
@@ -3162,6 +3302,19 @@ private fun PainelDetalhesAnime(
                     maxLinhas = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                nomeOriginal
+                    ?.takeIf { it.isNotBlank() && chaveDeTitulo(it) != chaveDeTitulo(anime.titulo) }
+                    ?.let { romaji ->
+                        Spacer(Modifier.height(2.dp))
+                        Texto(
+                            texto = romaji,
+                            estilo = Textos.metaDestaque.copy(fontSize = 14.sp),
+                            cor = Cores.texto60,
+                            maxLinhas = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("anime:detalhes:nome_original"),
+                        )
+                    }
                 if (generos.isNotEmpty()) {
                     Spacer(Modifier.height(3.dp))
                     Texto(
@@ -3186,25 +3339,11 @@ private fun PainelDetalhesAnime(
                             .verticalScroll(scroll),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        val sinopseEpisodio = episodioAtual?.sinopse?.takeIf { it.isNotBlank() }
-                        if (episodioAtual != null && sinopseEpisodio != null) {
-                            Texto(
-                                texto = "Temporada ${episodioAtual.temporada}, Episódio ${episodioAtual.numero}",
-                                estilo = Textos.botao.copy(fontSize = 13.5.sp),
-                                cor = Cores.texto,
-                            )
-                            Texto(
-                                texto = sinopseEpisodio,
-                                estilo = Textos.sinopseDestaque.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
-                                cor = Color.White.copy(alpha = 0.88f),
-                            )
-                        } else {
-                            Texto(
-                                texto = anime.sinopse,
-                                estilo = Textos.sinopseDestaque.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
-                                cor = Color.White.copy(alpha = 0.88f),
-                            )
-                        }
+                        Texto(
+                            texto = anime.sinopse.ifBlank { "Sem sinopse disponível." },
+                            estilo = Textos.sinopseDestaque.copy(fontSize = 14.sp, lineHeight = 20.sp),
+                            cor = Color.White.copy(alpha = 0.88f),
+                        )
                         LinhaDadosAnime(anime = anime, primeiroEpisodio = episodios.firstOrNull())
 
                         Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
@@ -3240,27 +3379,11 @@ private fun PainelDetalhesAnime(
                         Spacer(Modifier.height(6.dp))
                     }
 
-                    // Barra fina de rolagem à direita.
-                    if (scroll.maxValue > 0) {
-                        Box(
-                            Modifier
-                                .align(Alignment.CenterEnd)
-                                .width(3.dp)
-                                .fillMaxHeight()
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.14f)),
-                        ) {
-                            val fracao = (scroll.value.toFloat() / scroll.maxValue).coerceIn(0f, 1f)
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .fillMaxHeight(0.35f)
-                                    .align(if (fracao < 0.5f) Alignment.TopCenter else Alignment.BottomCenter)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.55f)),
-                            )
-                        }
-                    }
+                    // Barra fina de rolagem proporcional à direita (some 700 ms após parar).
+                    BarraRolagemFina(
+                        scroll = scroll,
+                        modifier = Modifier.align(Alignment.CenterEnd).testTag("anime:detalhes:barra"),
+                    )
                 }
             }
         }
@@ -3273,11 +3396,11 @@ private fun LinhaInfoDetalhe(rotulo: String, valor: String) {
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Texto(rotulo, Textos.metaDestaque.copy(fontSize = 12.sp), Cores.texto60)
+        Texto(rotulo, Textos.metaDestaque.copy(fontSize = 14.sp), Cores.texto60)
         Spacer(Modifier.width(12.dp))
         Texto(
             texto = valor,
-            estilo = Textos.metaDestaque.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+            estilo = Textos.metaDestaque.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
             cor = Cores.texto,
             maxLinhas = 2,
             overflow = TextOverflow.Ellipsis,

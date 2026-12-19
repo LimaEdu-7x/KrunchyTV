@@ -4,7 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.krunchytv.tv.dados.AesGcmCriptografia
 import dev.krunchytv.tv.dados.ArmazenamentoSeguro
 import dev.krunchytv.tv.dados.ClienteCrunchyroll
-import dev.krunchytv.tv.dados.MAX_CONFIRMACOES_VISTO
+import dev.krunchytv.tv.dados.MAX_PEDIDOS_VISTO
 import dev.krunchytv.tv.dados.RepositorioCrunchyroll
 import dev.krunchytv.tv.dados.RespostaHttpCrua
 import dev.krunchytv.tv.dados.SessaoCrunchyroll
@@ -61,6 +61,9 @@ class VistoTest {
     private var temporadasEmVoo = 0
     private var maxTemporadasEmVoo = 0
     private var especialSemNumero = false
+    private var comDublagem = false
+    private var dataLancamentoE2: String? = null
+    private var dataLancamentoFuturoE2: String? = null
     private var displayDaT2: Int? = null
     private var atrasoPlayheadsMs = 0L
     private var playheadsEmVoo = 0
@@ -123,9 +126,17 @@ class VistoTest {
                 } else if (t in episodiosFalham) {
                     RespostaHttpCrua(500, ByteArray(0))
                 } else {
-                    RespostaHttpCrua(200, """{"data":[{"id":"$t-e1","episode_number":1,"season_number":${t.last()}},{"id":"$t-e2","episode_number":2,"season_number":${t.last()}}${if (especialSemNumero && t == "t2") """,{"id":"t2-sp","season_number":2}""" else ""}],"total":${if (especialSemNumero && t == "t2") 3 else 2}}""".toByteArray())
+                    val versoes = if (comDublagem && t == "t1") ""","versions":[{"audio_locale":"pt-BR","guid":"$t-e1-dub"}]""" else ""
+                    val airE1 = dataLancamentoE2?.let { ""","episode_air_date":"$it"""" }.orEmpty()
+                    val airE2 = (if (t == "t2") dataLancamentoFuturoE2 else null)?.let { ""","episode_air_date":"$it"""" } ?: airE1
+                    RespostaHttpCrua(200, """{"data":[{"id":"$t-e1","episode_number":1,"season_number":${t.last()},"duration_ms":1440000$airE1$versoes},{"id":"$t-e2","episode_number":2,"season_number":${t.last()},"duration_ms":1440000$airE2}${if (especialSemNumero && t == "t2") """,{"id":"t2-sp","season_number":2}""" else ""}],"total":${if (especialSemNumero && t == "t2") 3 else 2}}""".toByteArray())
                 }
             }
+            url.contains("/cms/episodes/") -> {
+                val id = url.substringAfter("/cms/episodes/").substringBefore("?")
+                RespostaHttpCrua(200, """{"data":[{"id":"$id","duration_ms":1440000,"episode_metadata":{"series_id":"SERIE1"}}]}""".toByteArray())
+            }
+            url.contains("/playheads") && r.metodo == "POST" -> RespostaHttpCrua(200, "{}".toByteArray())
             url.contains("/playheads?") -> {
                 playheadsEmVoo++
                 maxPlayheadsEmVoo = maxOf(maxPlayheadsEmVoo, playheadsEmVoo)
@@ -166,16 +177,15 @@ class VistoTest {
     // ---------------------------------------------------------------- up_next
 
     @Test
-    fun upNextDoEpisodioEDaSerieVaziosESerieTerminadaViraCompleto() = runBlocking {
+    fun serieTerminadaGanhaSeloSemChamarUpNextEUsaCacheNaSegundaVez() = runBlocking {
         noHistorico("SERIEAAA" to "EPAAA")
-        upNext["EPAAA"] = vazio
-        upNext["SERIEAAA"] = vazio
         val repo = repositorio()
         repo.historico(1)
         pedidos.clear()
 
         assertEquals(Visto.COMPLETO, repo.visto("SERIEAAA"))
-        assertEquals(2, chamadas("/up_next/"))
+        assertEquals(0, chamadas("/up_next/"))
+        assertTrue(chamadas("/playheads?") in 1..2)
         assertEquals(1, chamadasDaSerie())
         val depois = pedidos.size
         assertEquals(Visto.COMPLETO, repo.visto("SERIEAAA"))
@@ -205,30 +215,17 @@ class VistoTest {
     }
 
     @Test
-    fun episodioPendenteNaoMostraSeloENemChamaOUpNextDaSerie() = runBlocking {
+    fun episodioPendenteNaoMostraSeloEGuardaNoCache() = runBlocking {
         noHistorico("SERIEAAA" to "EPAAA")
-        upNext["EPAAA"] = pendente
-        upNext["SERIEAAA"] = vazio
+        progressoDosEpisodios = """{"data":[{"content_id":"t1-e1","playhead":1,"fully_watched":true}]}"""
         val repo = repositorio()
         repo.historico(1)
         pedidos.clear()
 
         assertNull(repo.visto("SERIEAAA"))
-        assertEquals(1, chamadas("/up_next/"))
+        val depois = pedidos.size
         assertNull(repo.visto("SERIEAAA"))
-        assertEquals(1, pedidos.size) // "ainda falta" também fica guardado, por menos tempo
-    }
-
-    @Test
-    fun upNextDaSerieQueDiscordaOuNaoExisteNaoDaSelo() = runBlocking {
-        noHistorico("SERIE1" to "EP1", "SERIE2" to "EP2")
-        upNext["EP1"] = vazio
-        upNext["SERIE1"] = pendente // a série ainda tem o que ver
-        upNext["EP2"] = vazio // SERIE2: rota da série não existe (404)
-        val repo = repositorio()
-        repo.historico(1)
-        assertNull(repo.visto("SERIE1"))
-        assertNull(repo.visto("SERIE2"))
+        assertEquals(depois, pedidos.size) // "ainda falta" também fica guardado, por menos tempo
     }
 
     @Test
@@ -254,20 +251,17 @@ class VistoTest {
     @Test
     fun paraNo429EVoltaDepoisDeUmMinuto() = runBlocking {
         noHistorico("SERIE1" to "EP1", "SERIE2" to "EP2", "SERIE3" to "EP3")
-        upNext["EP1"] = RespostaHttpCrua(429, ByteArray(0))
-        upNext["EP2"] = vazio
-        upNext["SERIE2"] = vazio
-        upNext["EP3"] = vazio
-        upNext["SERIE3"] = vazio
+        temporadas429 = true
         val repo = repositorio()
         repo.historico(1)
         pedidos.clear()
 
         assertNull(repo.visto("SERIE1"))
-        val depoisDoLimite = chamadas("/up_next/")
+        val depoisDoLimite = chamadas("/seasons")
         assertNull(repo.visto("SERIE2")) // pausado: nada vai para a rede
-        assertEquals(depoisDoLimite, chamadas("/up_next/"))
+        assertEquals(depoisDoLimite, chamadas("/seasons"))
 
+        temporadas429 = false
         agora += 61_000
         assertEquals(Visto.COMPLETO, repo.visto("SERIE2"))
     }
@@ -276,27 +270,24 @@ class VistoTest {
     fun noMaximoDuasLeiturasAoMesmoTempo() = runBlocking {
         val series = (1..6).map { "SERIE$it" to "EP$it" }
         noHistorico(*series.toTypedArray())
-        series.forEach { (s, e) -> upNext[e] = vazio; upNext[s] = vazio }
-        atrasoUpNextMs = 5
+        atrasoTemporadasMs = 5
         val repo = repositorio()
         repo.historico(1)
 
         val r = series.map { (s, _) -> async { repo.visto(s) } }.awaitAll()
 
         assertTrue(r.all { it == Visto.COMPLETO })
-        assertTrue("em voo: $maxEmVoo", maxEmVoo in 1..2)
+        assertTrue("em voo: $maxTemporadasEmVoo", maxTemporadasEmVoo in 1..2)
     }
 
     @Test
     fun logDoSeloNaoTemIdNemCorpo() = runBlocking {
         noHistorico("SERIESECRETA" to "EPSECRETO")
-        upNext["EPSECRETO"] = vazio
-        upNext["SERIESECRETA"] = vazio
         val repo = repositorio()
         repo.historico(1)
         repo.visto("SERIESECRETA")
         val log = ShadowLog.getLogs().joinToString("\n") { it.msg }
-        assertTrue(log, "selo via=up_next upNextEpisodio=vazio upNextSerie=vazio emLancamento=false -> COMPLETO" in log)
+        assertTrue(log, Regex("selo via=progresso episodios=4 vistos=4 pedidos=\\d+ simulcast=false recente=(\\?|false) -> COMPLETO").containsMatchIn(log))
         assertTrue("selo lista series=1 painelEpisodio=1" in log)
         listOf("SERIESECRETA", "EPSECRETO", "conta-ficticia", "example.com").forEach { assertFalse(it, it in log) }
     }
@@ -332,18 +323,20 @@ class VistoTest {
     }
 
     @Test
-    fun soUmaTemporadaCarregadaNaoBastaEVaiParaOUpNext() = runBlocking {
+    fun soUmaTemporadaCarregadaNaoBastaEConfirmaPeloProgresso() = runBlocking {
         noHistorico("SERIEAAA" to "EPAAA")
-        progressoDosEpisodios = todosTerminados
-        upNext["EPAAA"] = pendente
+        progressoDosEpisodios = """{"data":[
+            {"content_id":"t1-e1","playhead":1,"fully_watched":true},
+            {"content_id":"t1-e2","playhead":1,"fully_watched":true}]}"""
         val repo = repositorio()
         repo.historico(1)
         repo.episodiosDaTemporada("SERIEAAA", 1)
         pedidos.clear()
 
         assertNull(repo.visto("SERIEAAA"))
-        assertEquals(1, chamadas("/up_next/"))
-        // Carregando a outra temporada também, o app já sabe: nada de up_next.
+        assertEquals(1, chamadas("/playheads?"))
+        // Carregando a outra temporada também com tudo terminado, o app já sabe sem chamar playheads.
+        progressoDosEpisodios = todosTerminados
         repo.episodiosDaTemporada("SERIEAAA", 2)
         val comTudo = repositorio2(repo)
         assertEquals(1, comTudo)
@@ -365,14 +358,13 @@ class VistoTest {
         noHistorico("SERIEAAA" to "EPAAA")
         progressoDosEpisodios = todosTerminados
         episodiosFalham = setOf("t2")
-        upNext["EPAAA"] = pendente
         val repo = repositorio()
         repo.historico(1)
         assertEquals(2, repo.episodios("SERIEAAA").size) // só a temporada que veio
         pedidos.clear()
 
         assertNull(repo.visto("SERIEAAA"))
-        assertEquals(1, chamadas("/up_next/")) // não confiou na lista incompleta
+        assertEquals(0, chamadas("/up_next/"))
     }
 
     // ---------------------------------------------------------------- do item da lista, de graça
@@ -472,9 +464,9 @@ class VistoTest {
         val repo = repositorio()
         repo.historico(1)
         assertEquals(Visto.COMPLETO, repo.visto("SERIEAAA"))
-        // Saiu um episódio novo: a série passa a ter 3 por temporada e o up_next já não está vazio.
+        // Saiu um episódio novo: a série passa a ter 3 por temporada e falta progresso.
         totalPorTemporada = 3
-        upNext["EPAAA"] = pendente
+        progressoDosEpisodios = """{"data":[{"content_id":"t1-e1","playhead":1,"fully_watched":true}]}"""
         agora += 11 * 60_000
         assertNull(repo.visto("SERIEAAA"))
     }
@@ -543,7 +535,7 @@ class VistoTest {
         repo.historico(1)
         assertEquals(Visto.COMPLETO, repo.visto("SERIE1"))
         // Saiu episódio novo, mas a API não informa o total: 0 == 0 não pode manter o selo além do cache comum.
-        upNext["EP1"] = pendente
+        progressoDosEpisodios = """{"data":[{"content_id":"t1-e1","playhead":1,"fully_watched":true}]}"""
         agora += 11 * 60_000
         assertNull(repo.visto("SERIE1"))
     }
@@ -571,16 +563,18 @@ class VistoTest {
 
     @Test
     fun confirmacoesCompletasPorHoraTemTeto() = runBlocking {
-        val series = duasSeriesCompletas(MAX_CONFIRMACOES_VISTO + 5)
+        // Cada série sem cache consome 6 pedidos (1 seasons + 2 episodes + 2 playheads + 1 series)
+        val total = MAX_PEDIDOS_VISTO / 6
+        val series = duasSeriesCompletas(total + 5)
         val repo = repositorio()
         repo.historico(1)
 
         val r = series.map { repo.visto(it.first) }
 
-        assertEquals(MAX_CONFIRMACOES_VISTO, r.count { it == Visto.COMPLETO })
+        assertEquals(total, r.count { it == Visto.COMPLETO })
         assertEquals(5, r.count { it == null })
         pedidos.clear()
-        assertNull(repo.visto(series.last().first)) // acima do teto: nada vai para a rede
+        assertNull(repo.visto(series.last().first)) // acima do teto: nada vai para a rede, e negar não incrementa
         assertTrue(pedidos.isEmpty())
         agora += 61 * 60_000
         assertEquals(Visto.COMPLETO, repo.visto(series.last().first)) // a janela de 1 h renovou
@@ -590,17 +584,17 @@ class VistoTest {
     @Test
     fun cartoesQueSairamDaTelaCancelamEDevolvemOsDoisLugares() = runBlocking {
         duasSeriesCompletas(4)
-        atrasoUpNextMs = 60_000
+        atrasoTemporadasMs = 60_000
         val repo = repositorio()
         repo.historico(1)
         val saindo = (1..3).map { n -> async { repo.visto("SERIE$n") } }
-        while (emVoo < 2) kotlinx.coroutines.yield() // os 2 lugares ocupados, o terceiro cartão na fila
+        while (temporadasEmVoo < 1) kotlinx.coroutines.yield() // 1 lugar ocupado em voo, os outros na fila
         saindo.forEach { it.cancel() }
         saindo.forEach { it.join() }
         assertTrue(saindo.all { it.isCancelled })
-        assertEquals(0, emVoo) // as leituras em voo pararam
+        assertEquals(0, temporadasEmVoo) // as leituras em voo pararam
         val pedidosAoSair = pedidos.size
-        atrasoUpNextMs = 0
+        atrasoTemporadasMs = 0
 
         // Se um lugar tivesse vazado, estes dois (que cabem nos 2 lugares) esperariam para sempre.
         val novos = kotlinx.coroutines.withTimeout(10_000) {
@@ -640,5 +634,187 @@ class VistoTest {
 
         assertEquals(5, repo.retomada("SERIEAAA")?.temporada)
         assertEquals(0, chamadas("/seasons"))
+    }
+
+    @Test
+    fun serieTerminadaGanhaSeloMesmoQuandoUpNextDevolvePrimeiroEpisodio() = runBlocking {
+        noHistorico("SERIEAAA" to "EPAAA")
+        upNext["EPAAA"] = pendente
+        upNext["SERIEAAA"] = pendente
+        val repo = repositorio()
+        repo.historico(1)
+        pedidos.clear()
+
+        assertEquals(Visto.COMPLETO, repo.visto("SERIEAAA"))
+        assertEquals(0, chamadas("/up_next/"))
+        assertTrue(chamadas("/playheads?") in 1..2)
+    }
+
+    @Test
+    fun episodioVistoEmOutraDublagemContaMesmoComOutraAbertaMaisRecente() = runBlocking {
+        comDublagem = true
+        noHistorico("SERIEAAA" to "EPAAA")
+        progressoDosEpisodios = """{"data":[
+            {"content_id":"t1-e1","playhead":1440,"fully_watched":true,"last_modified":"2026-01-01T00:00:00Z"},
+            {"content_id":"t1-e1-dub","playhead":5,"fully_watched":false,"last_modified":"2026-02-01T00:00:00Z"},
+            {"content_id":"t1-e2","playhead":1440,"fully_watched":true},
+            {"content_id":"t2-e1","playhead":1440,"fully_watched":true},
+            {"content_id":"t2-e2","playhead":1440,"fully_watched":true}]}"""
+        val repo = repositorio()
+        repo.historico(1)
+
+        assertEquals(Visto.COMPLETO, repo.visto("SERIEAAA"))
+    }
+
+    @Test
+    fun marcarAssistidoInvalidaSeloGuardadoDaSerie() = runBlocking {
+        noHistorico("SERIE1" to "EP1")
+        progressoDosEpisodios = """{"data":[
+            {"content_id":"t1-e1","playhead":1,"fully_watched":true},
+            {"content_id":"t1-e2","playhead":1,"fully_watched":true},
+            {"content_id":"t2-e1","playhead":1,"fully_watched":true}]}"""
+        val repo = repositorio()
+        repo.historico(1)
+        assertNull(repo.visto("SERIE1"))
+
+        progressoDosEpisodios = todosTerminados
+        repo.marcarAssistido("t2-e2")
+
+        assertEquals(Visto.COMPLETO, repo.visto("SERIE1"))
+    }
+
+    @Test
+    fun vinteSeriesCompletasGanhamSeloSemTravarEmQuinze() = runBlocking {
+        val series = duasSeriesCompletas(20)
+        val repo = repositorio()
+        repo.historico(1)
+
+        val r = series.map { repo.visto(it.first) }
+
+        assertEquals(20, r.count { it == Visto.COMPLETO })
+    }
+
+    @Test
+    fun salvarProgressoNoPlayerInvalidaSeloGuardado() = runBlocking {
+        noHistorico("SERIE1" to "EP1")
+        progressoDosEpisodios = """{"data":[
+            {"content_id":"t1-e1","playhead":1,"fully_watched":true},
+            {"content_id":"t1-e2","playhead":1,"fully_watched":true},
+            {"content_id":"t2-e1","playhead":1,"fully_watched":true}]}"""
+        val cliente = ClienteCrunchyroll(transporte, sessao)
+        val repo = repositorio()
+        val fonte = dev.krunchytv.tv.dados.FonteStreamCrunchyroll(cliente, sessao)
+        repo.historico(1)
+        assertNull(repo.visto("SERIE1"))
+
+        progressoDosEpisodios = todosTerminados
+        fonte.salvarProgresso("t2-e2", 1440)
+
+        assertEquals(Visto.COMPLETO, repo.visto("SERIE1"))
+    }
+
+    @Test
+    fun playheadNoFimSemFullyWatchedContaComoTerminado() = runBlocking {
+        noHistorico("SERIE1" to "EP1")
+        progressoDosEpisodios = """{"data":[
+            {"content_id":"t1-e1","playhead":1440,"fully_watched":false},
+            {"content_id":"t1-e2","playhead":1440,"fully_watched":false},
+            {"content_id":"t2-e1","playhead":1440,"fully_watched":false},
+            {"content_id":"t2-e2","playhead":1440,"fully_watched":false}]}"""
+        val repo = repositorio()
+        repo.historico(1)
+
+        assertEquals(Visto.COMPLETO, repo.visto("SERIE1"))
+    }
+
+    @Test
+    fun episodioRecenteComSimulcastFalsoViraEmDiaEFuturoNaoImpedeSelo() = runBlocking {
+        // agora = 1_000_000L (1970-01-01): define uma data real para agora.
+        agora = java.time.Instant.parse("2026-12-16T12:00:00Z").toEpochMilli()
+        simulcast = "false"
+        dataLancamentoE2 = "2026-12-10" // 6 dias atrás (< 30 dias) -> EM_DIA mesmo com simulcast=false
+        dataLancamentoFuturoE2 = "2026-12-25" // futuro -> não conta como faltando
+        progressoDosEpisodios = """{"data":[
+            {"content_id":"t1-e1","playhead":1440,"fully_watched":true},
+            {"content_id":"t1-e2","playhead":1440,"fully_watched":true},
+            {"content_id":"t2-e1","playhead":1440,"fully_watched":true}]}"""
+        noHistorico("SERIE1" to "EP1")
+        val repo = repositorio()
+        repo.historico(1)
+
+        assertEquals(Visto.EM_DIA, repo.visto("SERIE1"))
+    }
+
+    @Test
+    fun salvarProgressoNoMeioDoEpisodioOuEmOutraSerieNaoLimpaSeloGuardado() = runBlocking {
+        noHistorico("SERIE1" to "EP1", "SERIE2" to "EP2")
+        val cliente = ClienteCrunchyroll(transporte, sessao)
+        val repo = repositorio()
+        val fonte = dev.krunchytv.tv.dados.FonteStreamCrunchyroll(cliente, sessao)
+        repo.historico(1)
+        assertEquals(Visto.COMPLETO, repo.visto("SERIE1"))
+        pedidos.clear()
+
+        // Progresso no meio do episódio não invalida nada; progresso terminado em SERIE2 não invalida SERIE1.
+        fonte.salvarProgresso("t1-e1", 30)
+        assertEquals(Visto.COMPLETO, repo.visto("SERIE1"))
+        assertEquals(0, chamadas("/playheads?"))
+    }
+
+    @Test
+    fun medicaoDePedidosPorSerieCurtaELonga() = runBlocking {
+        suspend fun medir(totalEps: Int, vista: Boolean): Int {
+            val pedidosLocais = mutableListOf<String>()
+            val tr = dev.krunchytv.tv.dados.TransporteHttp { r ->
+                val url = r.url
+                if (url.contains("/auth/v1/token")) {
+                    return@TransporteHttp RespostaHttpCrua(200, """{"access_token":"a","refresh_token":"r","expires_in":600,"account_id":"conta-ficticia"}""".toByteArray())
+                }
+                pedidosLocais += url
+                when {
+                    url.contains("/watch-history") -> RespostaHttpCrua(200, """{"data":[{"panel":{"id":"ep-1","title":"x","episode_metadata":{"series_id":"SERIE","season_number":1,"episode_number":1,"duration_ms":1440000}},"playhead":10,"fully_watched":false}],"total":1}""".toByteArray())
+                    url.contains("/cms/series/") && url.contains("/seasons") -> RespostaHttpCrua(200, """{"data":[{"id":"t1","season_number":1,"number_of_episodes":$totalEps}],"total":1}""".toByteArray())
+                    url.contains("/cms/seasons/t1/episodes") -> {
+                        val inicio = Regex("start=(\\d+)").find(url)!!.groupValues[1].toInt()
+                        val itens = org.json.JSONArray()
+                        for (n in inicio until minOf(inicio + 100, totalEps)) {
+                            val versoes = org.json.JSONArray()
+                            for (d in 1..3) versoes.put(org.json.JSONObject().put("guid", "ep-${n + 1}-dub$d").put("audio_locale", "D$d"))
+                            itens.put(org.json.JSONObject().put("id", "ep-${n + 1}").put("episode_number", n + 1).put("season_number", 1).put("versions", versoes))
+                        }
+                        RespostaHttpCrua(200, org.json.JSONObject().put("data", itens).put("total", totalEps).toString().toByteArray())
+                    }
+                    url.contains("/playheads?") -> {
+                        val ids = url.substringAfter("content_ids=").substringBefore("&").split(",").filter { it.isNotBlank() }
+                        val data = org.json.JSONArray()
+                        if (vista) {
+                            ids.forEach { id -> data.put(org.json.JSONObject().put("content_id", id).put("playhead", 1440).put("fully_watched", true)) }
+                        }
+                        RespostaHttpCrua(200, org.json.JSONObject().put("data", data).toString().toByteArray())
+                    }
+                    url.contains("/cms/series/") -> RespostaHttpCrua(200, """{"data":[{"id":"SERIE","title":"Serie","series_metadata":{"is_simulcast":false}}]}""".toByteArray())
+                    else -> RespostaHttpCrua(404, ByteArray(0))
+                }
+            }
+            val mem = ArmazenamentoMemoria()
+            val s = SessaoCrunchyroll(tr, SessaoSegura(mem, AesGcmCriptografia(SecretKeySpec(ByteArray(16) { (it + 1).toByte() }, "AES"))), "cred", "dev", { 1_000_000L }, userAgent = "Teste/1.0")
+            s.entrarComSenha("p@example.com", "senha")
+            val r = RepositorioCrunchyroll(ClienteCrunchyroll(tr, s), s, relogio = { 1_000_000L }, audioDoApp = { "ja-JP" })
+            r.historico(1)
+            pedidosLocais.clear()
+            val resultado = r.visto("SERIE")
+            assertEquals(if (vista) Visto.COMPLETO else null, resultado)
+            return pedidosLocais.size
+        }
+
+        val p24Vista = medir(24, true)
+        val p24NaoVista = medir(24, false)
+        val p1100Vista = medir(1100, true)
+        val p1100NaoVista = medir(1100, false)
+        println("MEDICAO_PEDIDOS 24_vista=$p24Vista 24_nao_vista=$p24NaoVista 1100_vista=$p1100Vista 1100_nao_vista=$p1100NaoVista")
+        assertTrue("24 vista=$p24Vista", p24Vista <= 5)
+        assertTrue("24 nao vista=$p24NaoVista", p24NaoVista <= 5)
+        assertTrue("1100 vista=$p1100Vista", p1100Vista <= 40)
+        assertTrue("1100 nao vista=$p1100NaoVista", p1100NaoVista <= 20)
     }
 }

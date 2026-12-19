@@ -205,7 +205,7 @@ fun mapearErroParaCatalogo(erro: Throwable): ErroCatalogo {
     val cadeia = generateSequence(erro) { it.cause }.take(6).toList()
 
     for (e in cadeia) {
-        if (e is ErroDados && e.codigo == CodigoErro.PERFIL_TRAVADO) return CatalogoErros.PerfilTravado
+        if (e is ErroDados) return erroDadosParaCatalogo(e)
         when (e) {
             is TimeoutCancellationException,
             is SocketTimeoutException,
@@ -239,6 +239,103 @@ fun mapearErroParaCatalogo(erro: Throwable): ErroCatalogo {
         cadeia.any { it is IOException } -> CatalogoErros.SemInternet
         else -> CatalogoErros.ErroInterno
     }
+}
+
+private fun erroDadosParaCatalogo(erro: ErroDados): ErroCatalogo = when (erro.codigo) {
+    CodigoErro.PERFIL_TRAVADO -> CatalogoErros.PerfilTravado
+    CodigoErro.LOGIN_INVALIDO -> CatalogoErros.CredenciaisInvalidas
+    CodigoErro.CODIGO_EXPIRADO -> CatalogoErros.CodigoExpirado
+    else -> {
+        val statusTexto = erro.status?.let { " (HTTP $it)" }.orEmpty()
+        ErroCatalogo(
+            id = erro.codigo.id,
+            titulo = tituloDeCodigoErro(erro.codigo, erro.status),
+            oQueAconteceu = "${erro.codigo.mensagem}$statusTexto",
+            causas = causasDeCodigoErro(erro.codigo, erro.status),
+        )
+    }
+}
+
+private fun tituloDeCodigoErro(codigo: CodigoErro, status: Int?): String = when (codigo) {
+    CodigoErro.SEM_CONEXAO -> "Sem conexão com a internet"
+    CodigoErro.TEMPO_ESGOTADO, CodigoErro.ANILIST_TEMPO -> "Tempo limite esgotado"
+    CodigoErro.FALHA_REDE, CodigoErro.ANILIST_INDISPONIVEL -> "Falha de conexão"
+    CodigoErro.SESSAO -> "Sessão expirada"
+    CodigoErro.NAO_ENCONTRADO -> "Conteúdo não encontrado"
+    CodigoErro.LIMITE, CodigoErro.ANILIST_LIMITE -> "Muitos pedidos seguidos"
+    CodigoErro.LIMITE_TELAS -> "Limite de telas atingido"
+    CodigoErro.SERVIDOR -> "Servidor da Crunchyroll indisponível"
+    CodigoErro.RESPOSTA_INVALIDA, CodigoErro.ANILIST_RESPOSTA -> "Resposta inesperada"
+    CodigoErro.CLIENTE -> "Falha ao abrir login por código"
+    CodigoErro.DADOS_LOCAIS, CodigoErro.CHAVE_INVALIDA -> "Dados inválidos"
+    CodigoErro.PERFIL_ATIVO -> "Perfil em uso"
+    CodigoErro.DISPOSITIVO_ATUAL -> "Aparelho em uso"
+    CodigoErro.LIMITE_LISTAS -> "Limite de listas atingido"
+    CodigoErro.LIMITE_SERIES_LISTA -> "Limite de séries na lista"
+    CodigoErro.LIMITE_PERFIS -> "Limite de perfis atingido"
+    CodigoErro.ERRO_INTERNO -> if (status != null) "Pedido recusado pelo servidor" else "Falha ao processar ação"
+    CodigoErro.PERFIL_TRAVADO, CodigoErro.LOGIN_INVALIDO, CodigoErro.CODIGO_EXPIRADO -> codigo.mensagem
+}
+
+private fun causasDeCodigoErro(codigo: CodigoErro, status: Int?): List<String> = when (codigo) {
+    CodigoErro.SEM_CONEXAO, CodigoErro.FALHA_REDE, CodigoErro.ANILIST_INDISPONIVEL ->
+        CatalogoErros.SemInternet.causas
+    CodigoErro.TEMPO_ESGOTADO, CodigoErro.ANILIST_TEMPO ->
+        CatalogoErros.TempoEsgotado.causas
+    CodigoErro.SESSAO -> CatalogoErros.SessaoExpirada.causas
+    CodigoErro.NAO_ENCONTRADO -> listOf(
+        "O item foi removido ou mudou de endereço na Crunchyroll.",
+        "O conteúdo não está mais disponível na sua região.",
+    )
+    CodigoErro.LIMITE, CodigoErro.ANILIST_LIMITE -> listOf(
+        "Muitas solicitações foram enviadas em um curto intervalo.",
+        "Aguarde alguns segundos antes de tentar novamente.",
+    )
+    CodigoErro.LIMITE_TELAS -> listOf(
+        "O número máximo de reproduções simultâneas do plano foi atingido.",
+        "Feche o vídeo em outro aparelho e tente de novo.",
+    )
+    CodigoErro.SERVIDOR -> CatalogoErros.ServidorCrunchyroll.causas
+    CodigoErro.RESPOSTA_INVALIDA, CodigoErro.ANILIST_RESPOSTA ->
+        CatalogoErros.DadosInvalidos.causas
+    CodigoErro.CLIENTE -> listOf(
+        "A configuração de autenticação do aplicativo está incompleta.",
+        "Use a opção de entrar com e-mail e senha.",
+    )
+    CodigoErro.DADOS_LOCAIS, CodigoErro.CHAVE_INVALIDA -> listOf(
+        "Algum campo obrigatório ficou vazio ou em formato inválido.",
+        "Confira os dados informados e tente novamente.",
+    )
+    CodigoErro.PERFIL_ATIVO -> listOf(
+        "O perfil selecionado no momento não pode ser apagado.",
+        "Entre em outro perfil antes de excluir este.",
+    )
+    CodigoErro.DISPOSITIVO_ATUAL -> listOf(
+        "Não é possível desativar o aparelho que está em uso.",
+        "Use outro aparelho ou encerre a sessão antes.",
+    )
+    CodigoErro.LIMITE_LISTAS -> listOf(
+        "A conta atingiu o máximo de listas personalizadas permitidas.",
+        "Apague uma lista antiga para criar outra.",
+    )
+    CodigoErro.LIMITE_SERIES_LISTA -> listOf(
+        "Esta lista atingiu o máximo de séries permitidas.",
+        "Remova uma série antes de adicionar outra.",
+    )
+    CodigoErro.LIMITE_PERFIS -> listOf(
+        "Todos os espaços de perfil da assinatura já estão ocupados.",
+        "Apague um perfil existente para liberar espaço.",
+    )
+    CodigoErro.ERRO_INTERNO -> if (status != null) {
+        listOf(
+            "A Crunchyroll recusou a operação com o código HTTP $status.",
+            "Os dados enviados podem estar em conflito ou fora do padrão aceito.",
+        )
+    } else {
+        CatalogoErros.ErroInterno.causas
+    }
+    CodigoErro.PERFIL_TRAVADO, CodigoErro.LOGIN_INVALIDO, CodigoErro.CODIGO_EXPIRADO ->
+        CatalogoErros.ErroInterno.causas
 }
 
 /**

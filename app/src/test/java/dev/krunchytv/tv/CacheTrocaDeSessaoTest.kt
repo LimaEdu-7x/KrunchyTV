@@ -98,7 +98,7 @@ class CacheTrocaDeSessaoTest {
 
     /** Troca de conta e perfil com a leitura segurada em voo; depois solta. */
     private suspend fun trocarEmVoo() {
-        entrou.await()
+        kotlinx.coroutines.withTimeout(5_000) { entrou.await() }
         sessao.sair()
         conta = "conta-b"
         sessao.entrarComSenha("outra@example.com", "senha-ficticia")
@@ -163,15 +163,15 @@ class CacheTrocaDeSessaoTest {
     fun vistoDoPerfilAnteriorNaoVaiParaOCacheDoNovo() = runBlocking {
         val repo = repositorio()
         repo.historico(1)
-        segurar("/up_next/")
+        segurar("/playheads?")
         val voo = async { repo.visto("SERIES") }
         trocarEmVoo()
         voo.await()
         // O perfil novo também vê a série no histórico: o selo dele é lido de novo.
         repo.historico(1)
-        val antes = chamadas("/up_next/")
+        val antes = chamadas("/playheads?")
         repo.visto("SERIES")
-        assertEquals(true, chamadas("/up_next/") > antes)
+        assertEquals(true, chamadas("/playheads?") > antes)
     }
 
     @Test
@@ -184,6 +184,6 @@ class CacheTrocaDeSessaoTest {
         // O perfil novo nunca listou a série: sem último episódio conhecido, nenhuma consulta.
         pedidos.clear()
         assertNull(repo.visto("SERIES"))
-        assertEquals(0, chamadas("/up_next/"))
+        assertEquals(0, chamadas("/playheads?"))
     }
 }

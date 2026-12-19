@@ -423,6 +423,7 @@ fun TelaComFileiras(
     sinalVoltarAoTopo: Int = 0,
     sinalDeFoco: Int = 0,
     conteudoFocavel: Boolean = true,
+    aoClicarTituloFileira: Map<String, () -> Unit> = emptyMap(),
 ) {
     var menuContinuarAberto by remember { mutableStateOf(false) }
     val temDestaque = destaques.isNotEmpty()
@@ -445,9 +446,16 @@ fun TelaComFileiras(
     var menuAtivoFocado by remember { mutableStateOf(false) }
     var mudouNoMenu by remember { mutableStateOf(false) }
     var pilulaFocada by remember { mutableStateOf(false) }
+    var pedidoPilulaAtivo by remember { mutableStateOf(false) }
     // Foco em qualquer botão do destaque: o carrossel não gira (o OK cairia noutro anime).
     var focoNosBotoesDestaque by remember { mutableStateOf(false) }
     val focoPilula = remember { FocusRequester() }
+    fun focarPilula() {
+        pedidoPilulaAtivo = true
+        if (!focoPilula.tentarFocar()) {
+            pedidoPilulaAtivo = false
+        }
+    }
     val focoCarregando = remember { FocusRequester() }
     val registro = remember { RegistroFoco() }
     val listasRegistradas = remember { mutableMapOf<String, LazyListState>() }
@@ -455,11 +463,19 @@ fun TelaComFileiras(
     val focosMenu = remember { Aba.entries.associateWith { FocusRequester() } }
     val focoErro = remember { FocusRequester() }
     var blocoFocado by rememberSaveable { mutableIntStateOf(0) }
+    var secoesAnteriores by remember { mutableStateOf(secoes) }
+    var secoesMudaramNesteFrame by remember { mutableStateOf(false) }
+    if (secoes != secoesAnteriores) {
+        secoesAnteriores = secoes
+        if (!pilulaFocada && blocoFocado > 0 && focoId != null) {
+            secoesMudaramNesteFrame = true
+        }
+    }
     var pedidoFocoConteudo by remember { mutableIntStateOf(0) }
     var ultimaTeclaEm by remember { mutableLongStateOf(0L) }
     var ultimoSinalTopoProcessado by rememberSaveable { mutableIntStateOf(sinalVoltarAoTopo) }
     val escopoVoltarTopo = rememberCoroutineScope()
-    val ultimoFocoPorSecao = remember { mutableMapOf<Int, String>() }
+    val ultimoFocoPorSecao = remember { mutableMapOf<String, String>() }
     var ultimoAlvo by rememberSaveable(stateSaver = SaverAlvoFoco) { mutableStateOf<AlvoFoco?>(null) }
     var jobFocoVertical by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
@@ -586,6 +602,11 @@ fun TelaComFileiras(
             val indice = generos.indexOfFirst { "g:${it.id}" == id }
             return if (indice >= 0) AlvoFoco(secao + offsetSecao, indice, "generos") else null
         }
+        if (id.startsWith("titulo:")) {
+            val fileiraId = id.removePrefix("titulo:")
+            val secao = secoes.indexOfFirst { it is SecaoFileira.Animes && it.fileira.id == fileiraId }
+            return if (secao >= 0) AlvoFoco(secao + offsetSecao, 0, fileiraId) else null
+        }
         if (id.startsWith("acao:")) {
             // O id da seção de ações pode ter ":" no meio (ex.: acao:minhaArea:acoes:listas).
             val partes = id.removePrefix("acao:").split(":")
@@ -656,8 +677,8 @@ fun TelaComFileiras(
             for (indice in listOf(secaoAntiga - passo, secaoAntiga + passo)) {
                 val secao = secoes.getOrNull(indice) ?: continue
                 if (tamanhoDaSecao(secao) == 0) continue
-                val lembrado = ultimoFocoPorSecao[indice]
-                if (lembrado != null && descrever(lembrado) != null) return lembrado
+                val lembrado = ultimoFocoPorSecao[chaveDe(secao)]
+                if (lembrado != null && descrever(lembrado)?.indiceListaVertical == indice + offsetSecao) return lembrado
                 return idDaSecao(secao, 0)
             }
         }
@@ -689,7 +710,8 @@ fun TelaComFileiras(
         if (indiceSecaoDestino >= secoes.lastIndex - 1) {
             aoAproximarDoFim()
         }
-        val idAlvo = ultimoFocoPorSecao[indiceSecaoDestino]?.takeIf { descrever(it) != null }
+        val idAlvo = ultimoFocoPorSecao[chaveDe(secao)]
+            ?.takeIf { descrever(it)?.indiceListaVertical == indiceSecaoDestino + offsetSecao }
             ?: primeiroIdDaSecao(secao)
             ?: return
         val alvo = descrever(idAlvo)
@@ -785,6 +807,26 @@ fun TelaComFileiras(
         }
     }
 
+    var estavaBloqueado by remember { mutableStateOf(!conteudoFocavel || carregando) }
+    LaunchedEffect(conteudoFocavel, sinalDeFoco, carregando) {
+        if (!conteudoFocavel || carregando) {
+            estavaBloqueado = true
+        } else if (estavaBloqueado) {
+            estavaBloqueado = false
+            pilulaFocada = false
+            withFrameNanos { }
+            if (!menuAberto && !mudouNoMenu) {
+                pilulaFocada = false
+            }
+        }
+    }
+
+    LaunchedEffect(secoes) {
+        secoesMudaramNesteFrame = false
+        val alvoAtual = focoId?.let { descrever(it) } ?: return@LaunchedEffect
+        blocoFocado = alvoAtual.indiceListaVertical
+    }
+
     // Sempre que a tela está ativa com conteúdo e menu fechado, devolve o foco ao mesmo item.
     // A marca é desarmada em QUALQUER saída (inclusive cancelamento): as saídas antecipadas
     // ficam dentro do try, e a geração impede que o finally de um efeito antigo desarme a
@@ -812,6 +854,7 @@ fun TelaComFileiras(
                 val necessario = (secaoAlvo + 2).coerceAtMost(secoes.size)
                 if (necessario > limiteSecoesVisiveis) {
                     limiteSecoesVisiveis = necessario
+                    withFrameNanos { }
                 }
                 blocoFocado = alvo.indiceListaVertical
                 if (temDestaque && alvo.indiceListaVertical == 1) {
@@ -822,7 +865,7 @@ fun TelaComFileiras(
                     listaVertical.scrollToItem(alvo.indiceListaVertical, if (temDestaque) -margemTopoFileiraPx else 0)
                 }
                 withFrameNanos { }
-                if (alvo.chaveLista.isNotEmpty()) {
+                if (alvo.chaveLista.isNotEmpty() && !id.startsWith("titulo:")) {
                     // Só rola se o card não estiver visível: scrollToItem o jogaria para a borda esquerda
                     // e Voltar não cairia exatamente onde estava (a posição da fileira já foi restaurada).
                     listasRegistradas[alvo.chaveLista]?.let { lista ->
@@ -834,7 +877,8 @@ fun TelaComFileiras(
             }
             val teclaNoInicio = ultimaTeclaEm
             tentarFocarRepetindo(
-                tentativas = 6,
+                tentativas = 12,
+                intervaloMs = 16L,
                 continuar = { !menuAberto && !mudouNoMenu && ultimaTeclaEm == teclaNoInicio },
             ) {
                 registro.focar(id)
@@ -935,7 +979,7 @@ fun TelaComFileiras(
     // R23-7: Voltar no conteúdo do Início (e de Minha área) leva o foco à pílula e a expande;
     // Voltar com o menu aberto fecha e devolve o foco ao mesmo item. Nunca fecha o app.
     BackHandler(
-        enabled = ativa && !menuAberto && !pilulaFocada && !carregando && erro == null && !semConteudo,
+        enabled = ativa && !menuAberto && !pilulaFocada && !carregando && erro == null && !semConteudo && conteudoFocavel,
     ) {
         abrirMenu()
     }
@@ -1074,16 +1118,24 @@ fun TelaComFileiras(
         focoAbaAtiva = focosMenu.getValue(abaAtiva),
         focoPilula = focoPilula,
         pilulaVisivel = { ativa },
-        // Com o menu de um card aberto, a pílula não pode roubar o foco (pisca).
-        pilulaFocavel = { !menuContinuarAberto },
+        // Com o menu de um card ou popup aberto, a pílula não pode roubar o foco.
+        pilulaFocavel = { !menuContinuarAberto && conteudoFocavel },
         veuTopoVisivel = { ativa && listaRolada },
         aoFocarPilula = {
-            if (!pilulaFocada) {
-                focoAntesPilula = focoId ?: idInicial()
+            val pedidoExplicito = pedidoPilulaAtivo
+            pedidoPilulaAtivo = false
+            if (!pedidoExplicito && !pilulaFocada && secoesMudaramNesteFrame && blocoFocado > 0 && focoId != null) {
+                // Recomposição/inserção de fileira (ex.: Histórico sob demanda) empurrou o item
+                // focado para fora da janela e o sistema jogou o foco na pílula: devolve ao item.
+                pedidoFocoConteudo++
+            } else {
+                if (!pilulaFocada) {
+                    focoAntesPilula = focoId ?: idInicial()
+                }
+                pilulaFocada = true
+                menuAtivoFocado = false
+                mudouNoMenu = false
             }
-            pilulaFocada = true
-            menuAtivoFocado = false
-            mudouNoMenu = false
         },
         aoAbrirMenu = abrirMenu,
         aoSairPilula = sairPilula,
@@ -1101,7 +1153,7 @@ fun TelaComFileiras(
         when {
             carregando -> CarregandoInicio(
                 foco = focoCarregando,
-                aoSubir = { focoPilula.tentarFocar() },
+                aoSubir = { focarPilula() },
                 comDestaque = abaAtiva == Aba.Inicio,
             )
             erro != null -> ErroTelaComFoco(erro, foco = focoErro, aoTentar = aoTentar)
@@ -1141,46 +1193,76 @@ fun TelaComFileiras(
                                     ultimaTeclaEm = System.currentTimeMillis()
                                 }
                                 if (evento.type == KeyEventType.KeyDown && evento.key == Key.DirectionUp) {
+                                    val blocoAtual = focoId?.let { descrever(it)?.indiceListaVertical } ?: blocoFocado
                                     when {
-                                        !temDestaque && blocoFocado == 0 -> {
-                                            focoPilula.tentarFocar()
-                                            true
+                                        !temDestaque && blocoAtual == 0 -> {
+                                            val secao0 = secoes.getOrNull(0)
+                                            if (secao0 is SecaoFileira.Animes &&
+                                                secao0.fileira.id in aoClicarTituloFileira &&
+                                                focoId != "titulo:${secao0.fileira.id}"
+                                            ) {
+                                                val idTitulo = "titulo:${secao0.fileira.id}"
+                                                focoId = idTitulo
+                                                registro.focar(idTitulo)
+                                                true
+                                            } else {
+                                                focarPilula()
+                                                true
+                                            }
                                         }
-                                        temDestaque && blocoFocado == 1 -> {
+                                        temDestaque && blocoAtual == 1 -> {
                                             registro.focar("destaque:principal")
                                             true
                                         }
-                                        blocoFocado > offsetSecao -> {
-                                            val secaoAtual = blocoFocado - offsetSecao
-                                            val anterior = (secaoAtual - 1 downTo 0)
-                                                .firstOrNull { primeiroIdDaSecao(secoes[it]) != null }
-                                            when {
-                                                anterior != null -> {
-                                                    irParaSecaoVertical(anterior)
-                                                    true
-                                                }
-                                                temDestaque -> {
-                                                    registro.focar("destaque:principal")
-                                                    true
-                                                }
-                                                else -> {
-                                                    focoPilula.tentarFocar()
-                                                    true
+                                        blocoAtual > offsetSecao -> {
+                                            val secaoAtual = blocoAtual - offsetSecao
+                                            val secaoObj = secoes.getOrNull(secaoAtual)
+                                            if (secaoObj is SecaoFileira.Animes &&
+                                                secaoObj.fileira.id in aoClicarTituloFileira &&
+                                                focoId != "titulo:${secaoObj.fileira.id}"
+                                            ) {
+                                                val idTitulo = "titulo:${secaoObj.fileira.id}"
+                                                focoId = idTitulo
+                                                registro.focar(idTitulo)
+                                                true
+                                            } else {
+                                                val anterior = (secaoAtual - 1 downTo 0)
+                                                    .firstOrNull { primeiroIdDaSecao(secoes[it]) != null }
+                                                when {
+                                                    anterior != null -> {
+                                                        irParaSecaoVertical(anterior)
+                                                        true
+                                                    }
+                                                    temDestaque -> {
+                                                        registro.focar("destaque:principal")
+                                                        true
+                                                    }
+                                                    else -> {
+                                                        focarPilula()
+                                                        true
+                                                    }
                                                 }
                                             }
                                         }
                                         else -> false
                                     }
                                 } else if (evento.type == KeyEventType.KeyDown && evento.key == Key.DirectionDown) {
-                                    val secaoAtual = blocoFocado - offsetSecao
-                                    val proxima = ((secaoAtual + 1).coerceAtLeast(0) until secoes.size)
-                                        .firstOrNull { primeiroIdDaSecao(secoes[it]) != null }
-                                    if (proxima != null) {
-                                        irParaSecaoVertical(proxima)
+                                    val blocoAtual = focoId?.let { descrever(it)?.indiceListaVertical } ?: blocoFocado
+                                    val secaoAtual = blocoAtual - offsetSecao
+                                    val secaoObj = secoes.getOrNull(secaoAtual)
+                                    if (secaoObj is SecaoFileira.Animes && focoId == "titulo:${secaoObj.fileira.id}") {
+                                        irParaSecaoVertical(secaoAtual)
                                         true
                                     } else {
-                                        // Fim da lista: consome a tecla para manter o foco firme no último item.
-                                        true
+                                        val proxima = ((secaoAtual + 1).coerceAtLeast(0) until secoes.size)
+                                            .firstOrNull { primeiroIdDaSecao(secoes[it]) != null }
+                                        if (proxima != null) {
+                                            irParaSecaoVertical(proxima)
+                                            true
+                                        } else {
+                                            // Fim da lista: consome a tecla para manter o foco firme no último item.
+                                            true
+                                        }
                                     }
                                 } else {
                                     false
@@ -1223,7 +1305,7 @@ fun TelaComFileiras(
                                                 if (marcaRestauracao.aceita(id, focoId)) {
                                                     val alvoMudou = id != focoId
                                                     focoId = id
-                                                    ultimoFocoPorSecao[indiceSecao] = id
+                                                    ultimoFocoPorSecao[chaveDe(secao)] = id
                                                     if (alvoMudou) ultimoAlvo = focoReal
                                                     marcaRestauracao.desarmar()
                                                 }
@@ -1270,7 +1352,7 @@ fun TelaComFileiras(
                                                 if (marcaRestauracao.aceita(id, focoId)) {
                                                     val alvoMudou = id != focoId
                                                     focoId = id
-                                                    ultimoFocoPorSecao[indiceSecao] = id
+                                                    ultimoFocoPorSecao[chaveDe(secao)] = id
                                                     if (alvoMudou) ultimoAlvo = focoReal
                                                     marcaRestauracao.desarmar()
                                                 }
@@ -1288,6 +1370,18 @@ fun TelaComFileiras(
                                             },
                                             aoClicar = { aoAbrirAnime(it.id) },
                                             aoAbrirMenu = abrirMenu,
+                                            aoClicarTitulo = aoClicarTituloFileira[fileira.id],
+                                            tituloFocavel = focoId?.startsWith("a:${fileira.id}:") == true || focoId == "titulo:${fileira.id}",
+                                            aoFocarTitulo = {
+                                                val idTitulo = "titulo:${fileira.id}"
+                                                focoReal = AlvoFoco(indiceVertical, 0, fileira.id)
+                                                if (marcaRestauracao.aceita(idTitulo, focoId)) {
+                                                    val alvoMudou = idTitulo != focoId
+                                                    focoId = idTitulo
+                                                    if (alvoMudou) ultimoAlvo = focoReal
+                                                    marcaRestauracao.desarmar()
+                                                }
+                                            },
                                         )
                                     }
 
@@ -1310,7 +1404,7 @@ fun TelaComFileiras(
                                                 if (marcaRestauracao.aceita(id, focoId)) {
                                                     val alvoMudou = id != focoId
                                                     focoId = id
-                                                    ultimoFocoPorSecao[indiceSecao] = id
+                                                    ultimoFocoPorSecao[chaveDe(secao)] = id
                                                     if (alvoMudou) ultimoAlvo = focoReal
                                                     marcaRestauracao.desarmar()
                                                 }
@@ -1355,7 +1449,7 @@ fun TelaComFileiras(
                                                 if (marcaRestauracao.aceita(id, focoId)) {
                                                     val alvoMudou = id != focoId
                                                     focoId = id
-                                                    ultimoFocoPorSecao[indiceSecao] = id
+                                                    ultimoFocoPorSecao[chaveDe(secao)] = id
                                                     if (alvoMudou) ultimoAlvo = focoReal
                                                     marcaRestauracao.desarmar()
                                                 }
@@ -1423,7 +1517,7 @@ fun TelaComFileiras(
                         },
                         aoMudarFocoNosBotoes = { focoNosBotoesDestaque = it },
                         aoTeclaNoDestaque = { reiniciarCarrossel(aguardarPilula = false) },
-                        aoIrParaPilula = { focoPilula.tentarFocar() },
+                        aoIrParaPilula = { focarPilula() },
                         aoDescerParaFileiras = {
                             irParaSecaoVertical(0)
                         },

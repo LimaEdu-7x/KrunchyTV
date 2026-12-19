@@ -360,7 +360,9 @@ class CookR21bTest {
         regra.onNodeWithTag("ajustes:fonte:AniList").assertExists()
         capturarR21b("ajustes_avaliacoes_padrao")
 
-        // Escolhe AniList e confirma persistência.
+        // Escolhe AniList (abre focado na opção atual, Crunchyroll; sobe para AniList) e confirma persistência.
+        regra.onNodeWithTag("ajustes:fonte:Crunchyroll").assertIsFocused()
+        pressionarAuto(Key.DirectionUp)
         regra.onNodeWithTag("ajustes:fonte:AniList").assertIsFocused()
         pressionarAuto(Key.DirectionCenter)
         regra.onNodeWithTag("ajustes:fonte:AniList:check").assertExists()

@@ -1,9 +1,16 @@
 package dev.krunchytv.tv
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.krunchytv.tv.dados.ClienteCrunchyroll
+import dev.krunchytv.tv.dados.CodigoErro
+import dev.krunchytv.tv.dados.ErroDados
 import dev.krunchytv.tv.dados.PerfisGerenciamentoCrunchyroll
+import dev.krunchytv.tv.dados.RespostaHttpCrua
+import dev.krunchytv.tv.dados.TransporteHttp
 import dev.krunchytv.tv.ui.DadosPerfilEdicao
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -134,5 +141,88 @@ class PerfisCriarTest {
         gerenciamento.criarPerfil(dados("Um"))
 
         assertEquals(1, conta.contar("POST", "/me/multiprofile"))
+    }
+
+    @Test
+    fun aceitaDataComoArrayAoCriarEAoEditar() = runBlocking {
+        conta.entrar()
+        val transporte = TransporteHttp { r ->
+            when {
+                r.url.contains("/accounts/v1/me/multiprofile") && r.metodo == "POST" -> {
+                    val obj = JSONObject().put("profile_id", "p-arr").put("profile_name", "Array").put("is_primary", false)
+                    RespostaHttpCrua(200, JSONObject().put("data", JSONArray().put(obj)).toString().toByteArray())
+                }
+                r.url.contains("/accounts/v1/me/multiprofile/") && r.metodo == "PATCH" -> {
+                    val obj = JSONObject().put("profile_id", "p-arr").put("profile_name", "Editado").put("is_primary", false)
+                    RespostaHttpCrua(200, JSONObject().put("data", JSONArray().put(obj)).toString().toByteArray())
+                }
+                else -> conta.executar(r)
+            }
+        }
+        val gerenciamento = PerfisGerenciamentoCrunchyroll(ClienteCrunchyroll(transporte, conta.sessao), relogio = { conta.agora })
+
+        val criado = gerenciamento.criarPerfil(DadosPerfilEdicao("Array", null, null))
+        assertEquals("p-arr", criado.id)
+        val editado = gerenciamento.editarPerfil("p-arr", DadosPerfilEdicao("Editado", null, null))
+        assertEquals("Editado", editado.nome)
+    }
+
+    @Test
+    fun postSemIdLegivelReleListaEAchaNovoSemRepetirPost() = runBlocking {
+        conta.entrar()
+        var posts = 0
+        val transporte = TransporteHttp { r ->
+            if (r.url.endsWith("/accounts/v1/me/multiprofile") && r.metodo == "POST") {
+                posts++
+                conta.executar(r)
+                RespostaHttpCrua(200, "{}".toByteArray())
+            } else {
+                conta.executar(r)
+            }
+        }
+        val gerenciamento = PerfisGerenciamentoCrunchyroll(ClienteCrunchyroll(transporte, conta.sessao), relogio = { conta.agora })
+
+        val salvo = gerenciamento.criarPerfil(dados("SemId"))
+
+        assertEquals(1, posts)
+        assertEquals(conta.perfis.keys.single(), salvo.id)
+        assertEquals("hime-1.png", conta.perfis.values.single().getString("avatar"))
+    }
+
+    @Test
+    fun limiteDePerfisAtingidoDaErroProprioSemEnviarPost() = runBlocking {
+        conta.entrar()
+        repeat(5) { i ->
+            conta.perfis["p-$i"] = JSONObject().put("profile_id", "p-$i").put("profile_name", "P$i").put("is_primary", i == 0)
+        }
+        val gerenciamento = gerenciamento()
+
+        val erro = runCatching { gerenciamento.criarPerfil(dados("Sexto")) }.exceptionOrNull() as? ErroDados
+
+        assertEquals(CodigoErro.LIMITE_PERFIS, erro?.codigo)
+        assertEquals(0, conta.contar("POST", "/me/multiprofile"))
+    }
+
+    @Test
+    fun usernameDuplicadoNoPostTentaComSufixoUnico() = runBlocking {
+        conta.entrar()
+        val usernames = mutableListOf<String>()
+        val transporte = TransporteHttp { r ->
+            if (r.url.endsWith("/accounts/v1/me/multiprofile") && r.metodo == "POST") {
+                val u = JSONObject(String(r.corpo!!)).getString("username")
+                usernames += u
+                if (u == "joao") RespostaHttpCrua(409, ByteArray(0)) else conta.executar(r)
+            } else {
+                conta.executar(r)
+            }
+        }
+        val gerenciamento = PerfisGerenciamentoCrunchyroll(ClienteCrunchyroll(transporte, conta.sessao), relogio = { conta.agora })
+
+        val salvo = gerenciamento.criarPerfil(DadosPerfilEdicao("Joao", null, null))
+
+        assertTrue(salvo.id.isNotBlank())
+        assertEquals(2, usernames.size)
+        assertEquals("joao", usernames[0])
+        assertTrue(usernames[1].startsWith("joao") && usernames[1].length > "joao".length)
     }
 }

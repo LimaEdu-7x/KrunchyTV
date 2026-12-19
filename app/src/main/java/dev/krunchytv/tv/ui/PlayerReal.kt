@@ -387,6 +387,8 @@ internal interface MotorPlayer {
     val infoReproducao: InfoReproducaoPlayer
     /** Posição já baixada (buffer) em segundos; 0 quando o motor não informa. */
     val posicaoBufferSeg: Int get() = 0
+    /** True quando o vídeo já entregou o primeiro quadro (ou pronto no motor simulado). */
+    val primeiroQuadroRenderizado: Boolean get() = true
     /** Avisa quando as faixas (Tracks) mudam; o controlador usa para recompor o menu de Qualidade. */
     var aoMudarFaixas: (() -> Unit)?
         get() = null
@@ -420,6 +422,9 @@ internal class MotorExoPlayerReal(
 
     private var listenerAtual: Player.Listener? = null
 
+    override var primeiroQuadroRenderizado by mutableStateOf(false)
+        private set
+
     override val posicaoAtualSeg: Int
         get() = (exoPlayer.currentPosition.coerceAtLeast(0L) / 1000L).toInt()
 
@@ -446,10 +451,25 @@ internal class MotorExoPlayerReal(
         aoErro: (Throwable) -> Unit,
     ) {
         Log.i("KrunchyTVLegenda", "preparar inicio rotulos=${stream.legendas.size}")
+        primeiroQuadroRenderizado = false
         listenerAtual?.let { exoPlayer.removeListener(it) }
         val novoListener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 aoErro(error)
+            }
+
+            override fun onRenderedFirstFrame() {
+                primeiroQuadroRenderizado = true
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                val grupos = exoPlayer.currentTracks.groups
+                if (playbackState == Player.STATE_READY &&
+                    grupos.isNotEmpty() &&
+                    grupos.none { it.type == C.TRACK_TYPE_VIDEO }
+                ) {
+                    primeiroQuadroRenderizado = true
+                }
             }
 
             override fun onTracksChanged(tracks: Tracks) {

@@ -14,7 +14,9 @@ import dev.krunchytv.tv.dados.AutenticacaoCrunchyroll
 import dev.krunchytv.tv.dados.ClienteCrunchyroll
 import dev.krunchytv.tv.dados.CrunchyrollReproducao
 import dev.krunchytv.tv.dados.ExtrasReproducao
+import dev.krunchytv.tv.dados.CacheNomeOriginalPrefs
 import dev.krunchytv.tv.dados.FonteAniList
+import dev.krunchytv.tv.dados.NomeOriginalAniList
 import dev.krunchytv.tv.dados.FonteStreamCrunchyroll
 import dev.krunchytv.tv.dados.PerfisCrunchyroll
 import dev.krunchytv.tv.dados.PerfisGerenciamentoCrunchyroll
@@ -136,6 +138,9 @@ class MainActivity : ComponentActivity() {
                             sessao,
                             audioDoApp = { PreferenciasApp.localeAudioSalvo(contexto) },
                             aniListLigado = { PreferenciasAvaliacao.lerFontePadrao(contexto) == "AniList" },
+                            nomeOriginalAniList = NomeOriginalAniList(
+                                cache = CacheNomeOriginalPrefs(contexto),
+                            ),
                         )
                     }
                 }

@@ -70,6 +70,9 @@ class RepositorioFalso(private val lerAsset: (String) -> String) : Repositorio {
 
     override suspend fun continuar(): List<Continuar> = continuarJson
 
+    override suspend fun historicoEpisodios(pagina: Int): List<ItemHistoricoEpisodio> =
+        if (pagina <= 1) continuarJson.map { ItemHistoricoEpisodio(it.anime, it.episodio) } else emptyList()
+
     override suspend fun fileirasInicio(): List<Fileira> = fileirasInicioJson
 
     override suspend fun generos(): List<Genero> = listaGeneros

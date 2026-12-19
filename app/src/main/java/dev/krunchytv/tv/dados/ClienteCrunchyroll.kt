@@ -247,6 +247,10 @@ class SessaoCrunchyroll(
 
     /** Episódios cujo progresso não foi lido: antes de gravar neles, confere o que está salvo. */
     internal val progressoNaoLido: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    internal val duracaoConhecida = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    internal val serieDoEpisodio = java.util.concurrent.ConcurrentHashMap<String, String>()
+    internal val seriesAlteradas = java.util.concurrent.ConcurrentHashMap<String, MutableSet<String>>()
+    internal val versaoSelo = java.util.concurrent.atomic.AtomicInteger(0)
 
     internal fun chaveDoProgresso(episodioId: String) = "$contaId/$perfilDoToken/$episodioId"
 
@@ -463,6 +467,7 @@ class SessaoCrunchyroll(
         perfilAtual = null
         perfilDoToken = null
         progressoNaoLido.clear()
+        seriesAlteradas.clear()
         contadorGeracao.incrementAndGet()
     }
 
@@ -517,6 +522,7 @@ class SessaoCrunchyroll(
             if (novo != contaId) {
                 contaId = novo
                 progressoNaoLido.clear()
+        seriesAlteradas.clear()
                 contadorGeracao.incrementAndGet()
             }
         }
@@ -624,6 +630,8 @@ class ClienteCrunchyroll(
 
     /** POST em caminho da API principal (corpo vazio por padrão). */
     suspend fun postPrincipal(caminho: String, corpo: String = "{}"): String = post(base + caminho, corpo)
+
+    internal fun conferirTravaPost(url: String) = sessao.conferirTrava("POST", url)
 
     private suspend fun requisitar(
         metodo: String,

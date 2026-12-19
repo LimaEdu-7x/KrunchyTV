@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.input.key.Key
@@ -335,8 +336,13 @@ fun TelaMinhasListas(
                             },
                             aoRenomear = { rota = Rota.NomeRenomear(lista.id) },
                             aoApagar = {
+                                val todasAntes = comCriadas(listas.orEmpty())
+                                val idxApagada = todasAntes.indexOfFirst { it.id == lista.id }
+                                val restantes = todasAntes.filterNot { it.id == lista.id }
                                 criadas = criadas.filterNot { it.id == lista.id }
-                                ultimoCartao = ID_MINHA_LISTA
+                                ultimoCartao = restantes.getOrNull(idxApagada - 1)?.id
+                                    ?: restantes.getOrNull(idxApagada)?.id
+                                    ?: ID_MINHA_LISTA
                                 rota = Rota.Hub
                                 mutar(
                                     listaId = lista.id,
@@ -725,11 +731,24 @@ private fun VistaDeLista(
         if (exibidos.isEmpty()) tentarFocarRepetindo(tentativas = 12) { focoVazio.tentarFocar() }
     }
 
-    // Fechar uma janela devolve o foco a quem a abriu (a janela some e leva o foco junto).
+    // Fechar uma janela devolve o foco a quem a abriu; se o alvo sumiu, cai no vizinho ou barra/vazio (nunca na pílula).
     val escopoFoco = rememberCoroutineScope()
     fun fecharJanela(alvo: FocusRequester?) {
         janela = null
-        if (alvo != null) escopoFoco.launch { tentarFocarRepetindo(tentativas = 12) { alvo.tentarFocar() } }
+        escopoFoco.launch {
+            val voltou = alvo != null && tentarFocarRepetindo(tentativas = 12) { alvo.tentarFocar() }
+            if (!voltou) {
+                val posterAtual = ultimoPoster?.takeIf { id -> exibidos.any { it.id == id } }
+                    ?: exibidos.firstOrNull()?.id
+                tentarFocarRepetindo(tentativas = 12) {
+                    when {
+                        posterAtual != null -> focoDe(posterAtual).tentarFocar()
+                        exibidos.isEmpty() -> focoVazio.tentarFocar()
+                        else -> focoOrdenar.tentarFocar()
+                    }
+                }
+            }
+        }
     }
 
     BackHandler { aoVoltar() }
@@ -812,7 +831,7 @@ private fun VistaDeLista(
                         modifier = Modifier.animateItem(
                             fadeInSpec = null,
                             fadeOutSpec = tweenOuSnap(reduzir, 180),
-                            placementSpec = tweenOuSnap(reduzir, 320),
+                            placementSpec = tweenOuSnap(reduzir, 240),
                         ),
                         aoFocar = {
                             // O usuário mexeu no foco: um pedido de foco ainda pendente morre.
@@ -847,6 +866,7 @@ private fun VistaDeLista(
     }
 
     val alvoDoPoster = voltarAoPoster?.let { focoDe(it) }
+    var focoInicialEditar by remember { mutableStateOf<String?>(null) }
     when (val j = janela) {
         null -> Unit
         Janela.Ordenar -> JanelaOpcoes(
@@ -870,17 +890,32 @@ private fun VistaDeLista(
             tag = "listas:janela:editar",
             opcoes = listOf("renomear" to "Renomear", "apagar" to "Apagar lista"),
             selecionada = null,
+            focoInicialId = focoInicialEditar,
             aoEscolher = { id ->
-                if (id == "renomear") { janela = null; aoRenomear() } else janela = Janela.ApagarLista
+                if (id == "renomear") {
+                    focoInicialEditar = null
+                    janela = null
+                    aoRenomear()
+                } else {
+                    focoInicialEditar = "apagar"
+                    janela = Janela.ApagarLista
+                }
             },
-            aoFechar = { fecharJanela(focoEditar) },
+            aoFechar = {
+                focoInicialEditar = null
+                fecharJanela(focoEditar)
+            },
         )
         Janela.ApagarLista -> JanelaConfirmar(
             titulo = "Apagar lista?",
             mensagem = "\"${lista.titulo}\" será apagada. Os animes continuam nas outras listas.",
             rotuloConfirmar = "Apagar",
             tag = "listas:janela:apagar",
-            aoConfirmar = { janela = null; aoApagar() },
+            aoConfirmar = {
+                focoInicialEditar = null
+                janela = null
+                aoApagar()
+            },
             aoCancelar = { janela = Janela.Editar },
         )
         is Janela.Acoes -> JanelaOpcoes(
@@ -1037,19 +1072,33 @@ private fun EstadoVazioLista(especial: Boolean, porFiltro: Boolean, foco: FocusR
 // Janelas de vidro (ordenar, filtrar, editar, ações, confirmar)
 // ---------------------------------------------------------------------------------------------
 
-/** Moldura das janelas: fundo escurecido, painel de vidro, entrada em 240 ms, foco preso dentro. */
+/** Moldura das janelas: fundo escurecido, painel de vidro, entrada 220 ms, saída 160 ms, foco preso até sair. */
 @Composable
 private fun JanelaVidro(
     largura: Dp,
     tag: String,
     aoFechar: () -> Unit,
-    conteudo: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+    conteudo: @Composable androidx.compose.foundation.layout.ColumnScope.(sair: (() -> Unit) -> Unit) -> Unit,
 ) {
     val reduzir = LocalReduzirMovimento.current
-    BackHandler(onBack = aoFechar)
+    val escopo = rememberCoroutineScope()
     val progresso = remember { Animatable(if (reduzir) 1f else 0f) }
-    LaunchedEffect(Unit) { if (!reduzir) progresso.animateTo(1f, tween(240, easing = CurvaMovimento)) }
+    var fechando by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (!reduzir) progresso.animateTo(1f, tween(220, easing = CurvaMovimento)) }
+
+    val sair: (() -> Unit) -> Unit = { acao ->
+        if (!fechando) {
+            fechando = true
+            escopo.launch {
+                if (!reduzir) progresso.animateTo(0f, tween(160, easing = CurvaMovimento))
+                acao()
+            }
+        }
+    }
+
+    BackHandler(enabled = !fechando) { sair(aoFechar) }
     val forma = RoundedCornerShape(Formas.painel)
+    val alturaMax = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.70f).dp
     Box(
         Modifier
             .fillMaxSize()
@@ -1059,9 +1108,10 @@ private fun JanelaVidro(
     ) {
         Column(
             Modifier
-                .width(largura)
+                .widthIn(min = largura, max = 480.dp)
+                .heightIn(max = alturaMax)
                 .graphicsLayer {
-                    val s = 0.96f + 0.04f * progresso.value
+                    val s = 0.98f + 0.02f * progresso.value
                     scaleX = s
                     scaleY = s
                 }
@@ -1072,9 +1122,10 @@ private fun JanelaVidro(
                 .focusProperties { exit = { FocusRequester.Cancel } }
                 .focusGroup()
                 .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            content = conteudo,
-        )
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            conteudo(sair)
+        }
     }
 }
 
@@ -1088,12 +1139,21 @@ private fun LinhaOpcao(
     aoClicar: () -> Unit,
 ) {
     var focado by remember { mutableStateOf(false) }
+    val escala by animateFloatAsState(
+        targetValue = if (focado) 1.03f else 1f,
+        animationSpec = tweenMov(180),
+        label = "escalaOpcaoJanela",
+    )
     val forma = RoundedCornerShape(12.dp)
     val cor = if (focado) Cores.focoTexto else Cores.texto
     Row(
         Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .heightIn(min = 56.dp)
+            .graphicsLayer {
+                scaleX = escala
+                scaleY = escala
+            }
             .clip(forma)
             .background(if (focado) Cores.focoFundo else Color.White.copy(alpha = 0.06f))
             .testTag(tag)
@@ -1101,11 +1161,18 @@ private fun LinhaOpcao(
             .onFocusChanged { focado = it.isFocused }
             .focusable()
             .aoConfirmar(aoClicar)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Texto(rotulo, Textos.corpo.copy(fontWeight = FontWeight.SemiBold), cor, Modifier.weight(1f), 1, TextOverflow.Ellipsis)
+        Texto(
+            rotulo,
+            Textos.corpo.copy(fontSize = 16.sp, fontWeight = if (focado) FontWeight.SemiBold else FontWeight.Medium),
+            cor,
+            Modifier.weight(1f),
+            1,
+            TextOverflow.Ellipsis,
+        )
         if (comMais) IconeMais(cor)
         if (marcado) IconeConfirmado(cor, Modifier.testTag("$tag:marca"))
     }
@@ -1126,22 +1193,29 @@ private fun JanelaOpcoes(
         val inicial = opcoes.indexOfFirst { it.first == (focoInicialId ?: selecionada) }.coerceAtLeast(0)
         tentarFocarRepetindo(tentativas = 12) { focos[inicial].tentarFocar() }
     }
-    JanelaVidro(largura = 380.dp, tag = tag, aoFechar = aoFechar) {
+    val scroll = rememberScrollState()
+    JanelaVidro(largura = 420.dp, tag = tag, aoFechar = aoFechar) { sair ->
         Texto(titulo, Textos.tituloTela.copy(fontSize = 22.sp), maxLinhas = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(6.dp))
-        Column(
-            Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            opcoes.forEachIndexed { i, (id, rotulo) ->
-                LinhaOpcao(
-                    rotulo = rotulo,
-                    tag = "$tag:${id.ifEmpty { "todos" }}",
-                    foco = focos[i],
-                    marcado = id == selecionada,
-                    aoClicar = { aoEscolher(id) },
-                )
+        Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(end = if (scroll.maxValue > 0) 10.dp else 0.dp)
+                    .verticalScroll(scroll),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                opcoes.forEachIndexed { i, (id, rotulo) ->
+                    LinhaOpcao(
+                        rotulo = rotulo,
+                        tag = "$tag:${id.ifEmpty { "todos" }}",
+                        foco = focos[i],
+                        marcado = id == selecionada,
+                        aoClicar = { sair { aoEscolher(id) } },
+                    )
+                }
             }
+            BarraRolagemFina(scroll = scroll, modifier = Modifier.align(Alignment.CenterEnd))
         }
     }
 }
@@ -1159,14 +1233,14 @@ private fun JanelaConfirmar(
     val focoConfirmar = remember { FocusRequester() }
     // Padrão seguro: o foco nasce no Cancelar.
     LaunchedEffect(Unit) { tentarFocarRepetindo(tentativas = 12) { focoCancelar.tentarFocar() } }
-    JanelaVidro(largura = 420.dp, tag = tag, aoFechar = aoCancelar) {
+    JanelaVidro(largura = 420.dp, tag = tag, aoFechar = aoCancelar) { sair ->
         Texto(titulo, Textos.tituloTela.copy(fontSize = 22.sp))
-        Texto(mensagem, Textos.corpo, Cores.texto72)
+        Texto(mensagem, Textos.corpo.copy(fontSize = 16.sp), Cores.texto72)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             BotaoTV(
                 texto = "Cancelar",
-                aoClicar = aoCancelar,
+                aoClicar = { sair(aoCancelar) },
                 foco = focoCancelar,
                 testTag = "$tag:nao",
                 larguraMinima = 150.dp,
@@ -1174,7 +1248,7 @@ private fun JanelaConfirmar(
             )
             BotaoTV(
                 texto = rotuloConfirmar,
-                aoClicar = aoConfirmar,
+                aoClicar = { sair(aoConfirmar) },
                 foco = focoConfirmar,
                 testTag = "$tag:sim",
                 larguraMinima = 150.dp,

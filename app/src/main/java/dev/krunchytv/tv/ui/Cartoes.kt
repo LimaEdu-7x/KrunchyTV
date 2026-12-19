@@ -618,9 +618,10 @@ fun CartaoContinuar(
                 Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .height(92.dp)
+                    .height(74.dp)
                     .background(DegradeBaseContinuar),
             )
+            val estiloTextoContinuar = Textos.apoio.copy(fontSize = 10.08.sp)
             Column(
                 Modifier
                     .align(Alignment.BottomStart)
@@ -630,21 +631,21 @@ fun CartaoContinuar(
             ) {
                 Texto(
                     continuar.anime.titulo,
-                    Textos.apoio.copy(fontWeight = FontWeight.Bold),
+                    estiloTextoContinuar.copy(fontWeight = FontWeight.Bold),
                     Cores.texto,
                     maxLinhas = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Texto(
                     "T${episodio.temporada} E${episodio.numero} · ${episodio.titulo}",
-                    Textos.apoio,
+                    estiloTextoContinuar,
                     Cores.texto,
                     maxLinhas = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Texto(
                     "$faltam min restantes",
-                    Textos.apoio,
+                    estiloTextoContinuar,
                     Cores.texto72,
                     maxLinhas = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -929,6 +930,70 @@ private fun TituloFileiraAnimado(
     )
 }
 
+@Composable
+private fun TituloFileiraClicavel(
+    texto: String,
+    ativo: () -> Boolean,
+    focado: Boolean,
+    focavel: Boolean,
+    foco: FocusRequester,
+    alturaCartaoDp: Float,
+    escalaFoco: Float,
+    tag: String,
+    aoMudarFoco: (Boolean) -> Unit,
+    aoClicar: () -> Unit,
+) {
+    val dentro = ativo()
+    val corTitulo by animateColorAsState(
+        targetValue = when {
+            focado -> Cores.focoTexto
+            dentro -> Cores.tituloFileiraAtiva
+            else -> Cores.tituloFileiraInativa
+        },
+        animationSpec = tweenMov(180),
+        label = "corTituloClicavel",
+    )
+    val subidaState = animateDpAsState(
+        targetValue = if (dentro && !focado) deslocamentoTituloFileiraDp(alturaCartaoDp, escalaFoco).dp else 0.dp,
+        animationSpec = tweenMov(180),
+        label = "subidaTituloClicavel",
+    )
+    val escala by animateFloatAsState(
+        targetValue = if (focado) 1.03f else 1f,
+        animationSpec = tweenMov(180),
+        label = "escalaTituloClicavel",
+    )
+    Row(
+        Modifier
+            .padding(start = Formas.margemHorizontal, bottom = 4.dp)
+            .graphicsLayer {
+                translationY = -subidaState.value.toPx()
+                scaleX = escala
+                scaleY = escala
+            }
+            .testTag(tag)
+            .focusRequester(foco)
+            .focusProperties {
+                canFocus = focavel
+                left = FocusRequester.Cancel
+                right = FocusRequester.Cancel
+                up = FocusRequester.Cancel
+                down = FocusRequester.Cancel
+            }
+            .onFocusChanged { aoMudarFoco(it.isFocused) }
+            .clip(CircleShape)
+            .background(if (focado) Cores.focoFundo else Color.White.copy(alpha = if (dentro) 0.08f else 0.04f))
+            .focusable()
+            .aoConfirmar(aoClicar)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Texto(texto, Textos.tituloFileira, cor = corTitulo)
+        IconeChevronDireita(corTitulo, Modifier.padding(top = 1.dp).width(14.dp).height(14.dp))
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FileiraAnime(
@@ -943,12 +1008,23 @@ fun FileiraAnime(
     aoFocarNaFileira: () -> Unit,
     aoClicar: (Anime) -> Unit,
     aoAbrirMenu: () -> Unit = {},
+    aoClicarTitulo: (() -> Unit)? = null,
+    aoFocarTitulo: (() -> Unit)? = null,
+    tituloFocavel: Boolean = false,
 ) {
     contadorComposicaoFileiraAnime++
     var indiceLembrado by rememberSaveable { mutableIntStateOf(0) }
     val memoria = remember { MemoriaFocoDoGrupo() }
+    val focoTitulo = remember(fileiraId) { FocusRequester() }
+    var tituloFocado by remember { mutableStateOf(false) }
 
     EfeitoDeAjuste(memoria, animes.size, { "a:$fileiraId:${animes[it].id}" }, registro)
+    if (aoClicarTitulo != null) {
+        DisposableEffect(fileiraId, focoTitulo) {
+            registro.registrar("titulo:$fileiraId", focoTitulo)
+            onDispose { registro.remover("titulo:$fileiraId", focoTitulo) }
+        }
+    }
 
     Column(
         Modifier
@@ -962,13 +1038,34 @@ fun FileiraAnime(
                 )
             },
     ) {
-        TituloFileiraAnimado(
-            texto = titulo,
-            ativo = { memoria.dentro },
-            alturaCartaoDp = 195f,
-            escalaFoco = 1.1f,
-            tag = "titulo:$fileiraId",
-        )
+        if (aoClicarTitulo != null) {
+            TituloFileiraClicavel(
+                texto = titulo,
+                ativo = { memoria.dentro || tituloFocado },
+                focado = tituloFocado,
+                focavel = tituloFocavel || tituloFocado,
+                foco = focoTitulo,
+                alturaCartaoDp = 195f,
+                escalaFoco = 1.1f,
+                tag = "titulo:$fileiraId",
+                aoMudarFoco = {
+                    tituloFocado = it
+                    if (it) {
+                        aoFocarTitulo?.invoke()
+                        aoFocarNaFileira()
+                    }
+                },
+                aoClicar = aoClicarTitulo,
+            )
+        } else {
+            TituloFileiraAnimado(
+                texto = titulo,
+                ativo = { memoria.dentro },
+                alturaCartaoDp = 195f,
+                escalaFoco = 1.1f,
+                tag = "titulo:$fileiraId",
+            )
+        }
         val regraFileira = lembrarRegraRolagemFileira()
         CompositionLocalProvider(LocalBringIntoViewSpec provides regraFileira) {
             LazyRow(

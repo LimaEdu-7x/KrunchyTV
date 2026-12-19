@@ -102,7 +102,9 @@ class PerfisEditarMudouTest {
 
         assertEquals("hime-1.png", corpoDoPatch().getString("avatar"))
         assertFalse(corpoDoPatch().has("wallpaper"))
-        assertEquals(0, conta.contar("GET", "/me/multiprofile"))
+        val indicePost = conta.pedidos.indexOfLast { it.metodo == "POST" && it.url.endsWith("/me/multiprofile") }
+        assertTrue(indicePost >= 0)
+        assertFalse(conta.pedidos.drop(indicePost + 1).any { it.metodo == "GET" && it.url.endsWith("/me/multiprofile") })
     }
 
     @Test

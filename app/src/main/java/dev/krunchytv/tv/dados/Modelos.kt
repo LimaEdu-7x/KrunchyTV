@@ -127,6 +127,13 @@ data class Episodio(
 
 data class Continuar(val anime: Anime, val episodio: Episodio)
 
+/** Um episódio assistido no histórico da conta, com a série e a data em ISO-8601 UTC. */
+data class ItemHistoricoEpisodio(
+    val anime: Anime,
+    val episodio: Episodio,
+    val vistoEm: String? = episodio.vistoEm,
+)
+
 /** Uma temporada na lista rápida; [episodios] = 0 quando a API não informa a quantidade. */
 data class Temporada(val numero: Int, val titulo: String, val episodios: Int = 0)
 
@@ -157,6 +164,12 @@ interface Repositorio {
      * Tem corpo padrão para implementações antigas (testes de tela) continuarem compilando.
      */
     suspend fun historico(pagina: Int = 1): List<Anime> = continuar().map { it.anime }
+
+    /**
+     * Uma página do histórico da conta por EPISÓDIO (não agrupado por série), do mais recente
+     * para o mais antigo. Comece em [pagina] 1 e peça as próximas ao rolar até vir vazia.
+     */
+    suspend fun historicoEpisodios(pagina: Int = 1): List<ItemHistoricoEpisodio> = emptyList()
     suspend fun generos(): List<Genero>
     suspend fun animesDoGenero(id: String): List<Anime>
     suspend fun minhaLista(): List<Anime>
@@ -260,6 +273,13 @@ interface Repositorio {
      * Só existe por série (1ª temporada), nunca por episódio. Chamar só com a fonte AniList escolhida.
      */
     suspend fun notaAniList(animeId: String): Int? = null
+
+    /**
+     * Nome original (romaji) vindo da consulta pública do AniList (ligado por padrão só para isso,
+     * enviando apenas o título). null quando não há correspondência confiável, é igual ao título
+     * exibido ou a rede falha.
+     */
+    suspend fun nomeOriginal(animeId: String, titulo: String, ano: Int = 0): String? = null
 
     /** F3: curtidas do episódio na Crunchyroll (null quando não há dado). */
     suspend fun avaliacaoEpisodio(episodioId: String): NotaEpisodio? = null

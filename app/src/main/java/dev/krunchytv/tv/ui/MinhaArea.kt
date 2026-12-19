@@ -3,6 +3,7 @@ package dev.krunchytv.tv.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,11 +24,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import dev.krunchytv.tv.dados.Anime
@@ -64,9 +68,11 @@ fun TelaMinhaArea(
     var carregandoExtras by remember { mutableStateOf(false) }
     var nomesGeneros by remember { mutableStateOf(cacheInicial?.nomesGeneros ?: emptyMap()) }
     var tentativa by remember { mutableIntStateOf(0) }
+    var recarregarSilencioso by remember { mutableIntStateOf(0) }
     var avisoToast by remember { mutableStateOf<String?>(null) }
     var avisoSeq by remember { mutableIntStateOf(0) }
     var painelListas by rememberSaveable { mutableStateOf(false) }
+    var telaHistoricoAberta by rememberSaveable { mutableStateOf(false) }
     var confirmarLimparHistorico by remember { mutableStateOf(false) }
     // Sinal para o TelaComFileiras restaurar o foco ao botão que abriu um painel/diálogo.
     var sinalFoco by remember { mutableIntStateOf(0) }
@@ -132,6 +138,33 @@ fun TelaMinhaArea(
             erro = "Não foi possível carregar sua área."
         }
         carregando = false
+    }
+
+    LaunchedEffect(recarregarSilencioso) {
+        if (recarregarSilencioso == 0) return@LaunchedEffect
+        try {
+            continuar = repositorio.continuar().toList()
+            minhaLista = repositorio.minhaLista()
+            if (extrasCarregados) {
+                val paginas = paginaHistorico.coerceAtLeast(1)
+                val novoHistorico = mutableListOf<Anime>()
+                val vistos = HashSet<String>()
+                var esgotou = false
+                for (p in 1..paginas) {
+                    val itensPag = repositorio.historico(p)
+                    if (itensPag.isEmpty()) {
+                        esgotou = true
+                        break
+                    }
+                    itensPag.forEach { if (vistos.add(it.id)) novoHistorico.add(it) }
+                }
+                historico = novoHistorico
+                historicoEsgotado = esgotou
+                crunchylistas = repositorio.crunchylistas()
+            }
+        } catch (e: Exception) {
+            if (e.cancelamentoDeVerdade()) throw e
+        }
     }
 
     LaunchedEffect(carregando, continuar, minhaLista, historico, crunchylistas, extrasCarregados, paginaHistorico, historicoEsgotado) {
@@ -266,7 +299,8 @@ fun TelaMinhaArea(
         },
         sinalVoltarAoTopo = sinalVoltarAoTopo,
         sinalDeFoco = sinalFoco,
-        conteudoFocavel = !painelListas && !confirmarLimparHistorico,
+        conteudoFocavel = !painelListas && !confirmarLimparHistorico && !telaHistoricoAberta,
+        aoClicarTituloFileira = mapOf("historico" to { telaHistoricoAberta = true }),
     )
 
     val reduzir = LocalReduzirMovimento.current
@@ -289,7 +323,19 @@ fun TelaMinhaArea(
                 painelListas = false
                 aoEscolherAba(Aba.Inicio)
             },
-            aoAlterou = { tentativa++ },
+            aoAlterou = { recarregarSilencioso++ },
+        )
+    }
+    if (telaHistoricoAberta) {
+        TelaHistorico(
+            repositorio = repositorio,
+            aoFechar = {
+                telaHistoricoAberta = false
+                sinalFoco++
+            },
+            aoAbrirPlayer = aoAbrirPlayer,
+            aoAbrirAnime = aoAbrirAnime,
+            aoAlterou = { recarregarSilencioso++ },
         )
     }
     if (confirmarLimparHistorico) {
@@ -317,26 +363,51 @@ fun TelaMinhaArea(
 }
 
 /** F4: confirmação de limpar o histórico, com o foco padrão no Cancelar. */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun ConfirmarLimparHistorico(aoCancelar: () -> Unit, aoConfirmar: () -> Unit) {
     val focoLimpar = remember { FocusRequester() }
     val focoCancelar = remember { FocusRequester() }
-    LaunchedEffect(Unit) { tentarFocarRepetindo(tentativas = 6) { focoCancelar.tentarFocar() } }
-    BackHandler { aoCancelar() }
+    val reduzir = LocalReduzirMovimento.current
+    val escopo = rememberCoroutineScope()
+    val progresso = remember { androidx.compose.animation.core.Animatable(if (reduzir) 1f else 0f) }
+    var fechando by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!reduzir) progresso.animateTo(1f, androidx.compose.animation.core.tween(220, easing = CurvaMovimento))
+        tentarFocarRepetindo(tentativas = 6) { focoCancelar.tentarFocar() }
+    }
+    fun sairAnimado(acao: () -> Unit) {
+        if (fechando) return
+        fechando = true
+        escopo.launch {
+            if (!reduzir) progresso.animateTo(0f, androidx.compose.animation.core.tween(160, easing = CurvaMovimento))
+            acao()
+        }
+    }
+    BackHandler(enabled = !fechando) { sairAnimado(aoCancelar) }
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color(0xFF0B0C10).copy(alpha = 0.98f))
+            .background(Color(0xFF0B0C10).copy(alpha = 0.86f * progresso.value))
             .testTag("historico:confirmar"),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             Modifier
                 .width(620.dp)
+                .graphicsLayer {
+                    val p = progresso.value
+                    alpha = p
+                    val s = 0.98f + 0.02f * p
+                    scaleX = s
+                    scaleY = s
+                }
                 .clip(RoundedCornerShape(Formas.painel))
                 .background(Color(0xFF16171C))
                 .border(1.dp, Cores.bordaVidro, RoundedCornerShape(Formas.painel))
-                .padding(horizontal = 28.dp, vertical = 22.dp),
+                .padding(horizontal = 28.dp, vertical = 22.dp)
+                .focusProperties { exit = { FocusRequester.Cancel } }
+                .focusGroup(),
         ) {
             Texto("Limpar todo o histórico?", Textos.tituloFileira, Cores.texto)
             Spacer(Modifier.height(8.dp))
@@ -353,7 +424,7 @@ private fun ConfirmarLimparHistorico(aoCancelar: () -> Unit, aoConfirmar: () -> 
                     foco = focoLimpar,
                     direita = focoCancelar,
                     larguraTotal = false,
-                    aoClicar = aoConfirmar,
+                    aoClicar = { sairAnimado(aoConfirmar) },
                 )
                 BotaoPainel(
                     rotulo = "Cancelar",
@@ -361,7 +432,7 @@ private fun ConfirmarLimparHistorico(aoCancelar: () -> Unit, aoConfirmar: () -> 
                     foco = focoCancelar,
                     esquerda = focoLimpar,
                     larguraTotal = false,
-                    aoClicar = aoCancelar,
+                    aoClicar = { sairAnimado(aoCancelar) },
                 )
             }
         }

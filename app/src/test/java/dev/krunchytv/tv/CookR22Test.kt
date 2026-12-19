@@ -209,17 +209,23 @@ class CookR22Test {
         pressionarAuto(Key.DirectionCenter)
         regra.onNodeWithTag("ajustes:popup:sair").assertIsDisplayed()
         regra.runOnUiThread { regra.activity.onBackPressedDispatcher.onBackPressed() }
+        regra.waitUntil(2_000) {
+            regra.onAllNodesWithTag("ajustes:popup:sair").fetchSemanticsNodes().isEmpty()
+        }
         regra.waitForIdle()
         regra.onNodeWithTag("ajustes:popup:sair").assertDoesNotExist()
         regra.onNodeWithTag("ajustes:perfil:sair").assertIsFocused()
 
-        pressionarAuto(Key.DirectionLeft)
+        regra.runOnUiThread { regra.activity.onBackPressedDispatcher.onBackPressed() }
+        regra.waitForIdle()
+        regra.mainClock.advanceTimeBy(600L)
+        regra.waitForIdle()
         regra.onNodeWithTag("ajustes:secao:PerfilEConta").assertIsFocused()
 
-        // 2. Desce para Reprodução -> entra com Direita -> altera valores -> captura -> volta com Voltar ao mesmo item.
+        // 2. Desce para Reprodução -> entra com OK -> altera valores -> captura -> volta com Voltar ao mesmo item.
         pressionarAuto(Key.DirectionDown)
         regra.onNodeWithTag("ajustes:secao:Reproducao").assertIsFocused()
-        pressionarAuto(Key.DirectionRight)
+        pressionarAuto(Key.DirectionCenter)
         regra.onNodeWithTag("ajustes:reproducao:qualidade").assertIsFocused()
         pressionarAuto(Key.DirectionCenter) // Automática -> 1080p
         pressionarAuto(Key.DirectionDown) // Avançar
@@ -238,7 +244,7 @@ class CookR22Test {
         // 3. Desce para Áudio e legendas -> entra -> altera tamanho para Grande -> captura -> volta.
         pressionarAuto(Key.DirectionDown)
         regra.onNodeWithTag("ajustes:secao:AudioELegendas").assertIsFocused()
-        pressionarAuto(Key.DirectionRight)
+        pressionarAuto(Key.DirectionCenter)
         regra.onNodeWithTag("ajustes:audio:idioma").assertIsFocused()
         pressionarAuto(Key.DirectionDown, 2)
         regra.onNodeWithTag("ajustes:legenda:personalizar").assertIsFocused()
@@ -252,7 +258,10 @@ class CookR22Test {
         regra.waitForIdle()
         regra.onNodeWithTag("ajustes:legenda:personalizar").assertIsFocused()
 
-        pressionarAuto(Key.DirectionLeft)
+        regra.runOnUiThread { regra.activity.onBackPressedDispatcher.onBackPressed() }
+        regra.waitForIdle()
+        regra.mainClock.advanceTimeBy(600L)
+        regra.waitForIdle()
         regra.onNodeWithTag("ajustes:secao:AudioELegendas").assertIsFocused()
 
         // 4. Vai até Sobre -> entra -> valida conteúdo e captura.

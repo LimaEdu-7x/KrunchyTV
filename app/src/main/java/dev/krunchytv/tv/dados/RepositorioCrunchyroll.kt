@@ -54,11 +54,13 @@ internal fun arteSemLogoDe(serieId: String): String? =
     }
 
 /**
- * Confirmações COMPLETAS do selo "Completo" (leitura de todas as temporadas e do progresso, ~8 pedidos
- * por série) permitidas por hora e por perfil. Passado o teto, a série fica sem selo até a janela renovar;
- * o selo já guardado e o que vem do app/da lista não gastam nada.
+ * Máximo de pedidos HTTP por hora e por perfil para confirmação do selo "Completo" / "Em dia".
+ * Passado o teto, séries novas ficam sem selo até a janela renovar (negar não incrementa o teto);
+ * o selo já guardado e o que vem do app/da lista não gastam orçamento.
  */
-const val MAX_CONFIRMACOES_VISTO = 15
+const val MAX_PEDIDOS_VISTO = 300
+
+private const val TRINTA_DIAS_MS = 30L * 24 * 60 * 60_000L
 
 /** Tetos de segurança da paginação das listas da conta (10 páginas de 100 = 1000 itens). */
 private const val MAX_PAGINAS_LISTAS = 10
@@ -103,6 +105,7 @@ class RepositorioCrunchyroll(
     /** Fonte escolhida nos Ajustes é o AniList. Desligado por padrão: nenhuma consulta. */
     private val aniListLigado: () -> Boolean = { false },
     private val buscaAniList: BuscaAniList = BuscaAniList(),
+    private val nomeOriginalAniList: NomeOriginalAniList = NomeOriginalAniList(),
 ) : Repositorio {
 
     private data class EntradaCache(val valor: Any?, val expiraEm: Long)
@@ -447,7 +450,92 @@ class RepositorioCrunchyroll(
 
     override suspend fun removerDaMinhaLista(animeId: String) = escreverNaMinhaLista(animeId, false)
 
+    private val versaoDoHistorico = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Rastreamento por (identidade, versão) para deduplicar e guardar fim/repetição do histórico de episódios. */
+    private class EstadoHistoricoEpisodios(val chave: String) {
+        val vistosPorPagina = java.util.concurrent.ConcurrentHashMap<Int, List<String>>()
+        @Volatile var totalConhecido: Int = -1
+    }
+
+    @Volatile
+    private var estadoHistoricoEpisodios = EstadoHistoricoEpisodios("")
+
+    private fun estadoHistoricoAtual(identidade: String, versao: Int): EstadoHistoricoEpisodios {
+        val chave = "$identidade:$versao"
+        val atual = estadoHistoricoEpisodios
+        if (atual.chave == chave) return atual
+        return EstadoHistoricoEpisodios(chave).also { estadoHistoricoEpisodios = it }
+    }
+
     override suspend fun historico(pagina: Int): List<Anime> = animesDeItens(paginaDoHistorico(pagina))
+
+    override suspend fun historicoEpisodios(pagina: Int): List<ItemHistoricoEpisodio> {
+        val numero = pagina.coerceAtLeast(1)
+        val versao = versaoDoHistorico.get()
+        return comCache("historicoEpisodios:$versao:$numero") {
+            val identidade = identidadeDaSessao()
+            val estado = estadoHistoricoAtual(identidade, versao)
+            if (numero > 1 && estado.totalConhecido in 0..((numero - 1) * tamanhoPagina)) {
+                return@comCache emptyList()
+            }
+            val (itens, total) = paginaDoHistoricoComTotal(numero)
+            if (total >= 0) estado.totalConhecido = total
+            if (itens.isEmpty()) return@comCache emptyList()
+            val vistosAntes = estado.vistosPorPagina.entries
+                .filter { it.key < numero }
+                .flatMapTo(mutableSetOf()) { it.value }
+            val vistosNaPagina = mutableSetOf<String>()
+            val entradas = itens.mapNotNull { item ->
+                val painel = item.optJSONObject("panel") ?: item
+                val episodioId = painel.optString("id").ifBlank { item.optString("id") }
+                val serieId = idDaSerie(item)
+                if (episodioId.isBlank() || serieId.isBlank()) return@mapNotNull null
+                if (!vistosNaPagina.add(episodioId) || episodioId in vistosAntes) return@mapNotNull null
+                registrarConhecida(serieId, episodioId, identidade)
+                Triple(item, painel, serieId)
+            }
+            estado.vistosPorPagina[numero] = vistosNaPagina.toList()
+            if (entradas.isEmpty()) return@comCache emptyList()
+            val completos = animesPorId(entradas.map { it.third }.distinct())
+            entradas.mapNotNull { (item, painel, serieId) ->
+                val base = completos[serieId] ?: animeDoPainel(painel) ?: return@mapNotNull null
+                val anime = comSeloGuardado(base, identidade)
+                val episodio = episodioDoHistorico(item, painel, serieId)
+                ItemHistoricoEpisodio(anime = anime, episodio = episodio, vistoEm = episodio.vistoEm)
+            }
+        }
+    }
+
+    private fun episodioDoHistorico(item: JSONObject, painel: JSONObject, serieId: String): Episodio {
+        val meta = painel.optJSONObject("episode_metadata") ?: JSONObject()
+        val episodioId = painel.optString("id").ifBlank { item.optString("id") }
+        val duracaoSeg = duracaoDoEpisodio(meta, painel)
+        val playhead = item.optLong("playhead", 0).toInt().coerceAtLeast(0)
+        val progressoSeg = if (duracaoSeg > 0) playhead.coerceAtMost(duracaoSeg) else playhead
+        val terminado = item.optBoolean("fully_watched") || (duracaoSeg > 0 && playhead >= duracaoSeg)
+        val numero = meta.optInt("episode_number", 0).takeIf { it > 0 }
+            ?: meta.optInt("sequence_number", 0).takeIf { it > 0 }
+            ?: painel.optInt("episode_number", 0).takeIf { it > 0 } ?: 0
+        val vistoEm = item.optString("date_played")
+            .ifBlank { item.optString("last_modified") }
+            .takeIf { it.isNotBlank() }
+        return Episodio(
+            id = episodioId,
+            animeId = serieId,
+            temporada = temporadaNormalizada(serieId, meta, painel),
+            numero = numero,
+            titulo = painel.optString("title").ifBlank { if (numero > 0) "Episódio $numero" else "Especial" },
+            duracaoSeg = duracaoSeg,
+            miniatura = primeiraImagem(painel, "thumbnail", LargurasImagem.CARTAO)
+                ?: primeiraImagem(item, "thumbnail", LargurasImagem.CARTAO) ?: "",
+            progressoSeg = progressoSeg,
+            sinopse = painel.optString("description").takeIf { it.isNotBlank() }?.let(::limparHtml),
+            lancamento = meta.optString("episode_air_date").takeIf { it.length >= 10 }?.take(10),
+            vistoEm = vistoEm,
+            terminado = terminado,
+        )
+    }
 
     // ---------------------------------------------------------------- listas da conta
 
@@ -550,7 +638,9 @@ class RepositorioCrunchyroll(
      * `page_size` por página e `page` a partir de 1 (a API recusa `page=0`).
      * A tela pede a próxima ao rolar: nada é baixado de uma vez.
      */
-    private suspend fun paginaDoHistorico(pagina: Int): List<JSONObject> {
+    private data class PaginaHistorico(val itens: List<JSONObject>, val total: Int)
+
+    private suspend fun paginaDoHistoricoComTotal(pagina: Int): PaginaHistorico {
         val numero = pagina.coerceAtLeast(1)
         val json = jsonSeguro(
             cliente.getPrincipal(
@@ -558,8 +648,12 @@ class RepositorioCrunchyroll(
             ),
         )
         val lista = json.optJSONArray("data") ?: JSONArray()
-        return (0 until lista.length()).mapNotNull { lista.optJSONObject(it) }
+        val itens = (0 until lista.length()).mapNotNull { lista.optJSONObject(it) }
+        return PaginaHistorico(itens, json.optInt("total", -1))
     }
+
+    private suspend fun paginaDoHistorico(pagina: Int): List<JSONObject> =
+        paginaDoHistoricoComTotal(pagina).itens
 
     /**
      * Um anime por série dos itens (watchlist/histórico). O painel costuma ser o episódio
@@ -590,12 +684,12 @@ class RepositorioCrunchyroll(
                 )
                 else -> completo
             }
-            // Sem chamada extra: o dado vem do próprio item da lista (ou de leitura anterior).
+            // Sem chamada extra: o dado vem do próprio item da lista (ou de cache já confirmado).
+            consumirAlteracoesDaSerie(id, identidade)
             val item = porSerie.getValue(id)
             val doItem = vistoDoItem(item, anime)
             if (doItem != null) gravarCache("visto:$id", ResultadoVisto(doItem), identidade = identidade)
-            // Sem rede ao montar a lista: o selo confirmado (que pede conferir o total) fica para visto() do cartão.
-            val visto = doItem ?: lerCache<ResultadoVisto>("visto:$id", identidade)?.takeIf { it.confirmadoCom == null }?.visto
+            val visto = doItem ?: seloDoCacheSemRede(id, identidade)?.visto
             if (visto != null) anime?.copy(visto = visto) else anime
         }.also {
             // Estas séries estão no histórico ou na Minha lista: só elas podem ter o selo.
@@ -730,10 +824,17 @@ class RepositorioCrunchyroll(
 
     override suspend fun listasDoAnime(animeId: String): List<String> = indiceDeListas("indiceListas").porAnime[animeId].orEmpty()
 
-    override suspend fun anime(id: String): Anime = comCache("anime:$id") {
-        val json = jsonSeguro(cliente.getPrincipal("/content/v2/cms/series/${id.codificar()}?locale=${locale.codificar()}"))
-        val item = json.optJSONArray("data")?.optJSONObject(0) ?: json.optJSONObject("data")
-        item?.let(::animeDe) ?: throw ErroDados(CodigoErro.NAO_ENCONTRADO)
+    override suspend fun anime(id: String): Anime = animeComContagem(id, null)
+
+    private suspend fun animeComContagem(id: String, aoPedir: (() -> Unit)?): Anime {
+        val identidade = identidadeDaSessao()
+        val base = comCache("anime:$id") {
+            aoPedir?.invoke()
+            val json = jsonSeguro(cliente.getPrincipal("/content/v2/cms/series/${id.codificar()}?locale=${locale.codificar()}"))
+            val item = json.optJSONArray("data")?.optJSONObject(0) ?: json.optJSONObject("data")
+            item?.let(::animeDe) ?: throw ErroDados(CodigoErro.NAO_ENCONTRADO)
+        }
+        return comSeloGuardado(base, identidade)
     }
 
     /** Episódio com o áudio da versão da temporada, para escolher na dedupe. */
@@ -799,7 +900,8 @@ class RepositorioCrunchyroll(
     }
 
     /** Uma chamada: as temporadas da série, sem episódios. */
-    private suspend fun lerTemporadasApi(animeId: String): List<TemporadaApi> {
+    private suspend fun lerTemporadasApi(animeId: String, aoPedir: (() -> Unit)? = null): List<TemporadaApi> {
+        aoPedir?.invoke()
         val dados = jsonSeguro(
             cliente.getPrincipal("/content/v2/cms/series/${animeId.codificar()}/seasons?page_size=100&locale=${locale.codificar()}"),
         ).optJSONArray("data") ?: JSONArray()
@@ -818,19 +920,24 @@ class RepositorioCrunchyroll(
         }
     }
 
-    private suspend fun temporadasApi(animeId: String): List<TemporadaApi> {
+    private suspend fun temporadasApi(animeId: String, aoPedir: (() -> Unit)? = null): List<TemporadaApi> {
         val identidade = identidadeDaSessao()
         lerCache<List<TemporadaApi>>("temporadasApi:$animeId", identidade)?.let { return it }
-        return lerTemporadasApi(animeId).also { if (it.isNotEmpty()) gravarCache("temporadasApi:$animeId", it, identidade = identidade) }
+        return lerTemporadasApi(animeId, aoPedir).also { if (it.isNotEmpty()) gravarCache("temporadasApi:$animeId", it, identidade = identidade) }
     }
 
     /** Todas as páginas de episódios de uma temporada da API. */
-    private suspend fun fontesDaTemporadaApi(animeId: String, temporada: TemporadaApi): List<EpisodioFonte> =
+    private suspend fun fontesDaTemporadaApi(
+        animeId: String,
+        temporada: TemporadaApi,
+        aoPedir: (() -> Unit)? = null,
+    ): List<EpisodioFonte> =
         limiteDeTemporadas.withPermit {
             val lista = mutableListOf<EpisodioFonte>()
             var inicio = 0
             var total = Int.MAX_VALUE
             while (inicio < total) {
+                aoPedir?.invoke()
                 val json = jsonSeguro(
                     cliente.getPrincipal(
                         "/content/v2/cms/seasons/${temporada.id.codificar()}/episodes" +
@@ -860,17 +967,23 @@ class RepositorioCrunchyroll(
      * Episódios (sem progresso) das temporadas da API de um grupo. Falha de uma não derruba as
      * outras; só falha de todas propaga. Só o resultado completo entra no cache.
      */
-    private suspend fun fontesDe(animeId: String, grupo: List<TemporadaApi>, chaveCache: String? = null): Leitura {
+    private suspend fun fontesDe(
+        animeId: String,
+        grupo: List<TemporadaApi>,
+        chaveCache: String? = null,
+        aoPedir: (() -> Unit)? = null,
+    ): Leitura {
         val identidade = identidadeDaSessao()
         chaveCache?.let { chave -> lerCache<List<EpisodioFonte>>(chave, identidade)?.let { return Leitura(it, true) } }
         val resultados = coroutineScope {
-            grupo.map { t -> async { runCatchingSemCancelamento { fontesDaTemporadaApi(animeId, t) } } }.awaitAll()
+            grupo.map { t -> async { runCatchingSemCancelamento { fontesDaTemporadaApi(animeId, t, aoPedir) } } }.awaitAll()
         }
         val fontes = resultados.flatMap { it.getOrDefault(emptyList()) }
         val falhas = resultados.mapNotNull { it.exceptionOrNull() }
         // Sessão vencida e limite (429) valem para a série toda: não escondem atrás de outra temporada que deu certo.
         falhas.firstOrNull { e ->
-            (e as? ErroDados)?.let { it.codigo == CodigoErro.SESSAO || it.codigo == CodigoErro.LIMITE || it.status == 429 } == true
+            e is OrcamentoEsgotado ||
+                (e as? ErroDados)?.let { it.codigo == CodigoErro.SESSAO || it.codigo == CodigoErro.LIMITE || it.status == 429 } == true
         }?.let { throw it }
         val falha = falhas.firstOrNull()
         if (falha != null && fontes.isEmpty()) throw falha
@@ -881,10 +994,14 @@ class RepositorioCrunchyroll(
     /** [completa] = nenhuma temporada da API falhou: só então a lista vale como "tudo". */
     private data class Leitura(val fontes: List<EpisodioFonte>, val completa: Boolean)
 
-    private suspend fun fontesDaTemporada(animeId: String, numero: Int): Leitura {
-        val grupo = temporadasApi(animeId).filter { it.numero == numero }
+    private suspend fun fontesDaTemporada(
+        animeId: String,
+        numero: Int,
+        aoPedir: (() -> Unit)? = null,
+    ): Leitura {
+        val grupo = temporadasApi(animeId, aoPedir).filter { it.numero == numero }
         if (grupo.isEmpty()) return Leitura(emptyList(), true)
-        return fontesDe(animeId, grupo, "fontes:$animeId:$numero")
+        return fontesDe(animeId, grupo, "fontes:$animeId:$numero", aoPedir)
     }
 
     /** Tudo de uma vez (caminho antigo, sem cache). Prefira [temporadas] + [episodiosDaTemporada]. */
@@ -1073,12 +1190,16 @@ class RepositorioCrunchyroll(
      * estão terminados. Leitura de progresso que falhou conta como não terminado.
      */
     private fun registrarProgresso(
-        animeId: String, todas: Set<Int>, lista: List<Episodio>, soTemporada: Int? = null,
+        animeId: String,
+        todas: Set<Int>,
+        lista: List<Episodio>,
+        soTemporada: Int? = null,
         identidade: String = identidadeDaSessao(),
+        completoExplicito: Boolean? = null,
     ) {
         val numerados = lista.filter { it.numero > 0 }
         val novas = if (soTemporada != null) {
-            mapOf(soTemporada to numerados.all { it.terminado })
+            mapOf(soTemporada to (completoExplicito ?: numerados.all { it.terminado }))
         } else {
             todas.associateWith { numero -> numerados.filter { it.temporada == numero }.all { it.terminado } }
         }
@@ -1095,18 +1216,25 @@ class RepositorioCrunchyroll(
     /** Selo confirmado pelo progresso vale 6x mais (1 h): só cai se o total de episódios mudar. */
     private val multiploConfirmado = 60
 
-    private suspend fun totalDeEpisodios(animeId: String): Int = temporadasApi(animeId).sumOf { it.total }
+    private suspend fun totalDeEpisodios(animeId: String, aoPedir: (() -> Unit)? = null): Int =
+        temporadasApi(animeId, aoPedir).sumOf { it.total }
 
     /**
      * Selo guardado que ainda vale (null = não há ou precisa refazer). O confirmado pelo progresso
      * cai quando entra episódio novo (o total da série muda); sem poder conferir, não afirma nada.
      */
-    private suspend fun seloGuardado(animeId: String, identidade: String): ResultadoVisto? {
+    private suspend fun seloGuardado(
+        animeId: String,
+        identidade: String,
+        orcamento: OrcamentoSelo,
+    ): ResultadoVisto? {
         val guardado = lerCache<ResultadoVisto>("visto:$animeId", identidade) ?: return null
         val confirmadoCom = guardado.confirmadoCom ?: return guardado
         // 429 e sessão vencida sobem (quem chamou pausa); outra falha só impede de afirmar.
         val atual = try {
-            totalDeEpisodios(animeId)
+            totalDeEpisodios(animeId, orcamento::contar)
+        } catch (_: OrcamentoEsgotado) {
+            return ResultadoVisto(null)
         } catch (erro: ErroDados) {
             if (erro.codigo == CodigoErro.LIMITE || erro.codigo == CodigoErro.SESSAO || erro.status == 429) throw erro
             null
@@ -1121,76 +1249,214 @@ class RepositorioCrunchyroll(
         }
     }
 
-    /**
-     * Total de episódios da série se TODOS os numerados de TODAS as temporadas estão terminados; null
-     * se algum não está ou se uma leitura falhou. Uma temporada por vez; 429 e sessão vencida sobem.
-     */
-    private suspend fun confirmarPeloProgresso(animeId: String, identidade: String): Int? = confirmacaoDeVisto.withPermit {
-        val temporadas = temporadasApi(animeId)
-        val numeros = temporadas.map { it.numero }.distinct().sorted()
-        if (numeros.isEmpty()) return@withPermit null
-        for (numero in numeros) {
-            val leitura = fontesDaTemporada(animeId, numero)
-            if (!leitura.completa) return@withPermit null
-            val lista = montar(leitura.fontes)
-            registrarProgresso(animeId, numeros.toSet(), lista, numero, identidade)
-            if (lista.any { it.numero > 0 && !it.terminado }) return@withPermit null
-        }
-        temporadas.sumOf { it.total }
+    private class OrcamentoEsgotado : RuntimeException()
+
+    /** Janela de [MAX_PEDIDOS_VISTO]: pedidos de confirmação do selo feitos nesta hora, por identidade. */
+    private class JanelaDePedidos(val identidade: String, val inicio: Long) {
+        val pedidos = java.util.concurrent.atomic.AtomicInteger()
     }
 
     @Volatile
-    private var vistoPausadoAte = 0L
+    private var janelaDePedidos = JanelaDePedidos("", 0L)
+
+    private fun janelaAtual(identidade: String): JanelaDePedidos {
+        var janela = janelaDePedidos
+        if (janela.identidade != identidade || relogio() - janela.inicio >= 60 * 60_000L) {
+            janela = JanelaDePedidos(identidade, relogio()).also { janelaDePedidos = it }
+        }
+        return janela
+    }
+
+    private inner class OrcamentoSelo(val identidade: String) {
+        var nestaSerie = 0
+        fun podePedir(): Boolean = janelaAtual(identidade).pedidos.get() < MAX_PEDIDOS_VISTO
+        fun contar() {
+            val janela = janelaAtual(identidade)
+            while (true) {
+                val atual = janela.pedidos.get()
+                if (atual >= MAX_PEDIDOS_VISTO) throw OrcamentoEsgotado()
+                if (janela.pedidos.compareAndSet(atual, atual + 1)) break
+            }
+            nestaSerie++
+        }
+    }
+
+    private data class ResultadoConfirmacao(
+        val completo: Boolean,
+        val total: Int,
+        val episodios: Int,
+        val vistos: Int,
+        val maisRecenteMs: Long?,
+    )
+
+    private fun dataLancamentoMs(lancamento: String?): Long? {
+        if (lancamento.isNullOrBlank()) return null
+        return runCatching {
+            java.time.LocalDate.parse(lancamento.take(10))
+                .atStartOfDay(java.time.ZoneOffset.UTC)
+                .toInstant()
+                .toEpochMilli()
+        }.getOrNull()
+    }
+
+    private fun ehFuturo(lancamento: String?, agoraMs: Long): Boolean {
+        val ms = dataLancamentoMs(lancamento) ?: return false
+        return ms > agoraMs
+    }
+
+    private fun estaTerminado(duracaoSeg: Int, p: Playhead?): Boolean =
+        p != null && (p.terminado || (duracaoSeg > 0 && p.segundos >= duracaoSeg))
 
     /**
-     * Selo da série. O guardado sem total (não confirmado pelo progresso) sai direto; o confirmado precisa
-     * conferir o total de episódios, e essa conferência é uma leitura como as outras: respeita a pausa
-     * de 60 s depois de um 429 e roda sob o limite de 2 leituras. Cancelar a coroutine (o cartão saiu
-     * da tela) solta o lugar e para as leituras.
+     * Confirma pelo progresso dos episódios começando pelos mais recentes (sai cedo no primeiro lote
+     * com episódio não visto; consulta primeiro o áudio principal e só busca outras dublagens para
+     * os episódios que faltarem). Episódio com data futura não conta como faltando.
+     */
+    private suspend fun confirmarPeloProgresso(
+        animeId: String,
+        identidade: String,
+        orcamento: OrcamentoSelo,
+    ): ResultadoConfirmacao? = confirmacaoDeVisto.withPermit {
+        val temporadas = temporadasApi(animeId, orcamento::contar)
+        val numeros = temporadas.map { it.numero }.distinct().sortedDescending()
+        if (numeros.isEmpty()) return@withPermit null
+        val agoraMs = relogio()
+        var totalEps = 0
+        var totalVistos = 0
+        var maisRecenteMs: Long? = null
+        val todasSet = numeros.toSet()
+
+        for (numero in numeros) {
+            val leitura = fontesDaTemporada(animeId, numero, orcamento::contar)
+            if (!leitura.completa) return@withPermit null
+            val lista = montar(leitura.fontes, lerProgresso = false)
+            val lancados = lista.filter { it.numero > 0 && !ehFuturo(it.lancamento, agoraMs) }
+                .sortedByDescending { it.numero }
+            lancados.mapNotNull { dataLancamentoMs(it.lancamento) }.maxOrNull()?.let { data ->
+                maisRecenteMs = maxOf(maisRecenteMs ?: Long.MIN_VALUE, data)
+            }
+            for (lote in lancados.chunked(50)) {
+                val progPrincipal = playheads(lote.map { it.id }, propagarFalha = true, aoPedir = orcamento::contar)
+                val faltantes = lote.filter { !estaTerminado(it.duracaoSeg, progPrincipal[it.id]) }
+                val idsDubs = faltantes.flatMap { it.outrosIds }.distinct()
+                val progDubs = if (idsDubs.isNotEmpty()) {
+                    playheads(idsDubs, propagarFalha = true, aoPedir = orcamento::contar)
+                } else {
+                    emptyMap()
+                }
+                var vistosNoLote = 0
+                for (ep in lote) {
+                    val viu = estaTerminado(ep.duracaoSeg, progPrincipal[ep.id]) ||
+                        ep.outrosIds.any { estaTerminado(ep.duracaoSeg, progDubs[it]) }
+                    if (viu) vistosNoLote++
+                }
+                totalEps += lote.size
+                totalVistos += vistosNoLote
+                if (vistosNoLote < lote.size) {
+                    registrarProgresso(animeId, todasSet, emptyList(), soTemporada = numero, completoExplicito = false, identidade = identidade)
+                    return@withPermit ResultadoConfirmacao(false, 0, totalEps, totalVistos, maisRecenteMs)
+                }
+            }
+            registrarProgresso(animeId, todasSet, emptyList(), soTemporada = numero, completoExplicito = true, identidade = identidade)
+        }
+        ResultadoConfirmacao(true, temporadas.sumOf { it.total }, totalEps, totalVistos, maisRecenteMs)
+    }
+
+    private val vistoPausadoAte = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val versaoSeloSerie = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
+
+    private fun versaoSeloDaSerie(animeId: String, identidade: String): Int =
+        versaoSeloSerie.computeIfAbsent("$identidade:$animeId") { java.util.concurrent.atomic.AtomicInteger(0) }.get()
+
+    private fun invalidarSeloDaSerie(animeId: String, identidade: String? = null) {
+        if (identidade != null) {
+            cache.remove("$identidade:visto:$animeId")
+            cache.remove("$identidade:progresso:$animeId")
+            versaoSeloSerie.computeIfAbsent("$identidade:$animeId") { java.util.concurrent.atomic.AtomicInteger(0) }.incrementAndGet()
+        } else {
+            invalidar("visto:$animeId")
+            invalidar("progresso:$animeId")
+            versaoSeloSerie.forEach { (chave, contador) ->
+                if (chave.endsWith(":$animeId")) contador.incrementAndGet()
+            }
+        }
+    }
+
+    private fun consumirAlteracoesDaSerie(animeId: String, identidade: String) {
+        val conjunto = sessao.seriesAlteradas[identidade] ?: return
+        var alterou = conjunto.remove(animeId)
+        val iter = conjunto.iterator()
+        while (iter.hasNext()) {
+            val item = iter.next()
+            if (item.startsWith("ep:") && sessao.serieDoEpisodio[item.removePrefix("ep:")] == animeId) {
+                iter.remove()
+                alterou = true
+            }
+        }
+        if (alterou) invalidarSeloDaSerie(animeId, identidade)
+    }
+
+    /**
+     * Selo já guardado que pode ser respondido sem chamada de rede: ou não precisa conferir
+     * o total de episódios (`confirmadoCom == null`), ou `temporadasApi` já está no cache com
+     * o mesmo total.
+     */
+    private fun seloDoCacheSemRede(animeId: String, identidade: String): ResultadoVisto? {
+        val guardado = lerCache<ResultadoVisto>("visto:$animeId", identidade) ?: return null
+        val confirmadoCom = guardado.confirmadoCom ?: return guardado
+        val temporadas = lerCache<List<TemporadaApi>>("temporadasApi:$animeId", identidade) ?: return null
+        return if (temporadas.sumOf { it.total } == confirmadoCom) guardado else null
+    }
+
+    private fun comSeloGuardado(anime: Anime, identidade: String): Anime {
+        consumirAlteracoesDaSerie(anime.id, identidade)
+        if (anime.visto != null) return anime
+        val visto = seloDoCacheSemRede(anime.id, identidade)?.visto ?: return anime
+        return anime.copy(visto = visto)
+    }
+
+    /**
+     * Selo da série. O guardado sem rede (inclusive o confirmado quando a lista de temporadas
+     * já está no cache) sai direto, sem disputar o limite de 2 leituras; o restante respeita
+     * a pausa de 60 s depois de um 429 e roda sob o limite de 2 leituras.
      */
     override suspend fun visto(animeId: String): Visto? {
         val identidade = identidadeDaSessao()
-        val ultimo = conhecidasDaSessao(identidade).ultimoEpisodio[animeId] ?: return null
-        lerCache<ResultadoVisto>("visto:$animeId", identidade)?.takeIf { it.confirmadoCom == null }?.let { return it.visto }
-        if (relogio() < vistoPausadoAte) return null
+        val conhecida = conhecidasDaSessao(identidade).ultimoEpisodio[animeId] != null ||
+            lerCache<ProgressoSerie>("progresso:$animeId", identidade) != null ||
+            lerCache<ResultadoVisto>("visto:$animeId", identidade) != null
+        if (!conhecida) return null
+        consumirAlteracoesDaSerie(animeId, identidade)
+        seloDoCacheSemRede(animeId, identidade)?.let { return it.visto }
+        if (relogio() < (vistoPausadoAte[identidade] ?: 0L)) return null
         return limiteDeVisto.withPermit {
-            if (relogio() < vistoPausadoAte) return@withPermit null
+            if (relogio() < (vistoPausadoAte[identidade] ?: 0L)) return@withPermit null
             runCatchingSemCancelamento {
-                seloGuardado(animeId, identidade)?.let { return@runCatchingSemCancelamento it.visto }
-                resolverVisto(animeId, ultimo, identidade)
+                val orcamento = OrcamentoSelo(identidade)
+                seloGuardado(animeId, identidade, orcamento)?.let { return@runCatchingSemCancelamento it.visto }
+                resolverVisto(animeId, identidade, orcamento)
             }.getOrElse { erro ->
                 val dados = erro as? ErroDados
-                if (dados?.codigo == CodigoErro.LIMITE || dados?.status == 429) vistoPausadoAte = relogio() + 60_000
+                if (dados?.codigo == CodigoErro.LIMITE || dados?.status == 429) {
+                    vistoPausadoAte[identidade] = relogio() + 60_000
+                }
                 null
             }
         }
     }
 
-    /** Janela de [MAX_CONFIRMACOES_VISTO]: confirmações completas já feitas nesta hora, por identidade. */
-    private class JanelaDeConfirmacoes(val identidade: String, val inicio: Long) {
-        val feitas = java.util.concurrent.atomic.AtomicInteger()
-    }
-
-    @Volatile
-    private var janelaDeConfirmacoes = JanelaDeConfirmacoes("", 0L)
-
-    private fun podeConfirmar(identidade: String): Boolean {
-        var janela = janelaDeConfirmacoes
-        if (janela.identidade != identidade || relogio() - janela.inicio >= 60 * 60_000L) {
-            janela = JanelaDeConfirmacoes(identidade, relogio()).also { janelaDeConfirmacoes = it }
-        }
-        return janela.feitas.incrementAndGet() <= MAX_CONFIRMACOES_VISTO
-    }
-
     /**
      * 1) o que o app já leu (todas as temporadas carregadas e terminadas, ou alguma com episódio
-     * pendente); 2) senão, só para série com último episódio conhecido: o up_next desse episódio
-     * (rota que o app já usa) E o up_next da série (suposição: a rota aceita o id da série e
-     * responde `data` vazio quando não resta nada) têm de vir vazios. Aí confere o
-     * progresso de todos os episódios (quem pulou algum não ganha o selo; ver [confirmarPeloProgresso]).
-     * Só então olha se a série está em lançamento: COMPLETO ou EM_DIA; sem a informação, null.
+     * pendente); 2) senão, confirma pelo progresso dos episódios (começando pelos mais recentes).
+     * COMPLETO = todos os lançados vistos e último episódio lançado há >= 30 dias (ou is_simulcast=false sem data);
+     * EM_DIA = todos os lançados vistos e (último lançado < 30 dias ou is_simulcast=true).
      */
-    private suspend fun resolverVisto(animeId: String, ultimo: String, identidade: String): Visto? {
+    private suspend fun resolverVisto(
+        animeId: String,
+        identidade: String,
+        orcamento: OrcamentoSelo = OrcamentoSelo(identidade),
+    ): Visto? {
+        val versaoAntes = versaoSeloDaSerie(animeId, identidade)
         val progresso = lerCache<ProgressoSerie>("progresso:$animeId", identidade)
         var tudo: Boolean? = when {
             progresso == null -> null
@@ -1200,31 +1466,46 @@ class RepositorioCrunchyroll(
         }
         var via = "app"
         var confirmadoCom: Int? = null
-        var a = "-"
-        var b = "-"
+        var episodiosLog = 0
+        var vistosLog = 0
+        var maisRecenteMs: Long? = null
         if (tudo == null) {
-            via = "up_next"
-            // Sem o que gastar nesta hora: sem selo, sem pedidos (e nada guardado além de uns minutos).
-            if (!podeConfirmar(identidade)) return null
-            if (ultimo.isBlank()) {
-                logVisto("sem_episodio", a, b, null, null)
+            via = "progresso"
+            if (!orcamento.podePedir()) return null
+            val conf = try {
+                confirmarPeloProgresso(animeId, identidade, orcamento)
+            } catch (_: OrcamentoEsgotado) {
+                return null
+            } ?: return null
+            tudo = conf.completo
+            confirmadoCom = if (conf.completo) conf.total else null
+            episodiosLog = conf.episodios
+            vistosLog = conf.vistos
+            maisRecenteMs = conf.maisRecenteMs
+        }
+        val emLancamento = if (tudo) {
+            try {
+                animeComContagem(animeId, orcamento::contar).emLancamento
+            } catch (_: OrcamentoEsgotado) {
                 return null
             }
-            a = consultaUpNext(ultimo)
-            if (a == "vazio") b = consultaUpNext(animeId)
-            tudo = a == "vazio" && b == "vazio"
-            // O up_next não vê episódio pulado: o selo só sai com o progresso de todos os episódios.
-            if (tudo) {
-                confirmadoCom = confirmarPeloProgresso(animeId, identidade)
-                if (confirmadoCom == null) tudo = false
+        } else {
+            null
+        }
+        val recente = if (tudo && maisRecenteMs != null) (relogio() - maisRecenteMs) < TRINTA_DIAS_MS else null
+        val visto = if (!tudo) {
+            null
+        } else {
+            when {
+                recente == true -> Visto.EM_DIA
+                emLancamento == true -> Visto.EM_DIA
+                emLancamento == false || maisRecenteMs != null -> Visto.COMPLETO
+                else -> null
             }
         }
-        val emLancamento = if (tudo) anime(animeId).emLancamento else null
-        val visto = emLancamento?.let { if (it) Visto.EM_DIA else Visto.COMPLETO }
-        logVisto(via, a, b, emLancamento, visto)
-        // Quem ainda tem episódio por ver pode mudar logo: guarda menos tempo.
-        // Total 0 (ausente na API) não prova nada: 0 == 0 manteria o selo mesmo com episódio novo. Só
-        // um total maior que 0 vale a hora inteira; sem ele, o selo cai com o cache comum.
+        logVisto(via, episodiosLog, vistosLog, orcamento.nestaSerie, emLancamento, recente, visto)
+        // Se houve invalidação enquanto o fluxo estava em voo, não grava resultado velho.
+        if (versaoSeloDaSerie(animeId, identidade) != versaoAntes) return visto
         val totalConfiavel = confirmadoCom?.takeIf { it > 0 && visto != null }
         gravarCache(
             "visto:$animeId",
@@ -1239,28 +1520,21 @@ class RepositorioCrunchyroll(
         return visto
     }
 
-    /** "vazio", "pendente" ou "erro:<status ou código>". 429 e sessão vencida sobem para quem chamou. */
-    private suspend fun consultaUpNext(id: String): String = try {
-        val json = jsonSeguro(
-            cliente.getPrincipal("/content/v2/discover/up_next/${id.codificar()}?locale=${locale.codificar()}"),
-        )
-        val dados = json.opt("data")
-        if ((dados is JSONArray && dados.length() == 0) || (dados == null && json.optInt("total", -1) == 0)) {
-            "vazio"
-        } else {
-            "pendente"
-        }
-    } catch (erro: ErroDados) {
-        if (erro.codigo == CodigoErro.LIMITE || erro.codigo == CodigoErro.SESSAO || erro.status == 429) throw erro
-        "erro:${erro.status ?: erro.codigo.id}"
-    }
-
-    /** Linha para conferir na TV: o caminho e as respostas, nunca ids, tokens nem corpo. */
-    private fun logVisto(via: String, a: String, b: String, emLancamento: Boolean?, visto: Visto?) {
+    /** Linha para conferir na TV: contagens e decisão, nunca ids, títulos, tokens nem corpo. */
+    private fun logVisto(
+        via: String,
+        episodios: Int,
+        vistos: Int,
+        pedidos: Int,
+        simulcast: Boolean?,
+        recente: Boolean?,
+        visto: Visto?,
+    ) {
         runCatching {
             android.util.Log.i(
                 "KrunchyTV",
-                "selo via=$via upNextEpisodio=$a upNextSerie=$b emLancamento=${emLancamento ?: "?"} -> ${visto ?: "nenhum"}",
+                "selo via=$via episodios=$episodios vistos=$vistos pedidos=$pedidos " +
+                    "simulcast=${simulcast ?: "?"} recente=${recente ?: "?"} -> ${visto ?: "nenhum"}",
             )
         }
     }
@@ -1309,7 +1583,11 @@ class RepositorioCrunchyroll(
      * Agrupa as dublagens, escolhe o áudio, lê o progresso e protege a gravação quando ele não
      * foi lido (progressoNaoLido). Com [lerProgresso] falso, só escolhe pelo áudio, sem chamada.
      */
-    private suspend fun montar(listadas: List<EpisodioFonte>, lerProgresso: Boolean = true): List<Episodio> {
+    private suspend fun montar(
+        listadas: List<EpisodioFonte>,
+        lerProgresso: Boolean = true,
+        progressoExterno: Map<String, Playhead>? = null,
+    ): List<Episodio> {
         // A série lista um idioma só; os outros vêm em versions[] de cada episódio.
         val audios = listadas.flatMap { fonte -> fonte.versoes.map { it.audio } + fonte.audio }.distinct()
         // Com um áudio só não há o que escolher: nem consulta a preferência.
@@ -1327,7 +1605,7 @@ class RepositorioCrunchyroll(
         }.distinctBy { it.second.episodio.id }
         // Lê o progresso antes de escolher. Série longa não cabe no teto: entram primeiro o
         // que o histórico mostra, a lista, o idioma preferido e a original/pt-BR.
-        var ids = if (lerProgresso) todas.map { it.second.episodio.id } else emptyList()
+        var ids = if (lerProgresso && progressoExterno == null) todas.map { it.second.episodio.id } else emptyList()
         if (ids.size > MAX_IDS_PROGRESSO) {
             val vistos = runCatchingSemCancelamento { idsDoHistorico() }.getOrDefault(emptySet())
             val daLista = listadas.mapTo(HashSet()) { it.episodio.id }
@@ -1345,7 +1623,7 @@ class RepositorioCrunchyroll(
             ids.drop(MAX_IDS_PROGRESSO).forEach { sessao.progressoNaoLido.add(sessao.chaveDoProgresso(it)) }
             ids = ids.take(MAX_IDS_PROGRESSO)
         }
-        val progresso = playheads(ids)
+        val progresso = progressoExterno ?: playheads(ids)
         val escolhidas = LinkedHashMap<String, EpisodioFonte>()
         for ((grupo, fonte) in todas) {
             val episodio = fonte.episodio.copy(progressoSeg = progresso[fonte.episodio.id]?.segundos ?: 0)
@@ -1368,10 +1646,15 @@ class RepositorioCrunchyroll(
         return escolhidas.map { (chave, fonte) ->
             val ids = idsPorChave[chave].orEmpty().flatten().distinct()
             val ultimo = ids.mapNotNull { progresso[it] }.maxByOrNull { it.vistoEm.orEmpty() }
+            val duracao = fonte.episodio.duracaoSeg
+            for (idVersao in ids) {
+                if (fonte.episodio.animeId.isNotBlank()) sessao.serieDoEpisodio[idVersao] = fonte.episodio.animeId
+                if (duracao > 0) sessao.duracaoConhecida[idVersao] = duracao
+            }
             fonte.episodio.copy(
                 outrosIds = ids - fonte.episodio.id,
                 vistoEm = ultimo?.vistoEm,
-                terminado = ultimo?.terminado == true,
+                terminado = ids.any { estaTerminado(duracao, progresso[it]) },
             )
         }
             .sortedWith(compareBy({ it.temporada }, { it.numero }, { it.id }))
@@ -1432,7 +1715,8 @@ class RepositorioCrunchyroll(
                 animeDe(item).takeIf { it.id.isNotBlank() }?.let(animes::add)
             }
         }
-        return animes.distinctBy { it.id }
+        val identidade = identidadeDaSessao()
+        return animes.distinctBy { it.id }.map { comSeloGuardado(it, identidade) }
     }
 
     override suspend fun recomendacoes(): List<Anime> {
@@ -1499,6 +1783,11 @@ class RepositorioCrunchyroll(
             item?.optString("title").orEmpty() to (item?.optInt("series_launch_year", 0) ?: 0)
         }
     }.getOrNull()
+
+    override suspend fun nomeOriginal(animeId: String, titulo: String, ano: Int): String? =
+        runCatchingSemCancelamento {
+            nomeOriginalAniList.nomeOriginal(animeId, titulo, ano)
+        }.getOrNull()
 
     override suspend fun avaliacaoEpisodio(episodioId: String): NotaEpisodio? =
         comCache("notaEpisodio:$episodioId") { buscarAvaliacaoEpisodio(episodioId) }
@@ -1743,6 +2032,10 @@ class RepositorioCrunchyroll(
     override suspend fun limparHistorico() {
         val identidade = identidadeDeEscrita()
         cliente.delete("$base/content/v2/${contaDaEscrita(identidade)}/watch-history?locale=${locale.codificar()}")
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            versaoDoHistorico.incrementAndGet()
+            cache.keys.removeIf { it.startsWith("$identidade:historicoEpisodios:") }
+        }
     }
 
     override suspend fun calendario(inicioMs: Long, fimMs: Long): List<Lancamento> {
@@ -1790,16 +2083,25 @@ class RepositorioCrunchyroll(
 
     override suspend fun marcarAssistido(episodioId: String) {
         val identidade = identidadeDeEscrita() // a leitura da duração pode atravessar uma troca de perfil
-        val duracao = duracaoPorId(episodioId)
+        val (duracao, seriesId) = infoDoEpisodioPorId(episodioId)
         if (duracao <= 0) throw ErroDados(CodigoErro.RESPOSTA_INVALIDA)
         cliente.post(
             "$base/content/v2/${contaDaEscrita(identidade)}/playheads",
             JSONObject().put("content_id", episodioId).put("playhead", duracao).toString(),
         )
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            if (seriesId != null) {
+                invalidarSeloDaSerie(seriesId, identidade)
+            } else {
+                cache.keys.removeIf { it.startsWith("$identidade:visto:") || it.startsWith("$identidade:progresso:") }
+            }
+            versaoDoHistorico.incrementAndGet()
+            cache.keys.removeIf { it.startsWith("$identidade:historicoEpisodios:") }
+        }
     }
 
-    /** Duração em segundos do episódio pela rota de episódios; 0 quando não informam. */
-    private suspend fun duracaoPorId(episodioId: String): Int {
+    /** Duração em segundos e id da série do episódio pela rota de episódios; 0 quando não informam. */
+    private suspend fun infoDoEpisodioPorId(episodioId: String): Pair<Int, String?> {
         val json = jsonSeguro(
             cliente.getPrincipal("/content/v2/cms/episodes/${episodioId.codificar()}?locale=${locale.codificar()}"),
         )
@@ -1809,7 +2111,9 @@ class RepositorioCrunchyroll(
         val ms = item.optLong("duration_ms", 0L).takeIf { it > 0 }
             ?: meta?.optLong("duration_ms", 0L)
             ?: 0L
-        return (ms / 1000).toInt().coerceAtLeast(0)
+        val seriesId = item.optString("series_id").ifBlank { meta?.optString("series_id").orEmpty() }
+            .takeIf { it.isNotBlank() }
+        return (ms / 1000).toInt().coerceAtLeast(0) to seriesId
     }
 
     /**
@@ -1884,32 +2188,50 @@ class RepositorioCrunchyroll(
 
     private data class Playhead(val segundos: Int, val vistoEm: String?, val terminado: Boolean)
 
-    private suspend fun playheads(ids: List<String>): Map<String, Playhead> {
+    private suspend fun playheads(
+        ids: List<String>,
+        propagarFalha: Boolean = false,
+        aoPedir: (() -> Unit)? = null,
+    ): Map<String, Playhead> {
         if (ids.isEmpty()) return emptyMap()
         val mapa = mutableMapOf<String, Playhead>()
-        // 4 lotes por vez. Lote que falha não derruba os outros.
-        val respostas = ids.chunked(50).chunked(4).flatMap { grupo ->
+        val falhas = mutableListOf<Throwable>()
+        // 4 lotes por vez. Agregação dos Result após awaitAll evita corrida na lista de falhas.
+        val resultados = ids.chunked(50).chunked(4).flatMap { grupo ->
             coroutineScope {
                 grupo.map { lote ->
                     async {
-                        runCatchingSemCancelamento {
+                        val resultado = runCatchingSemCancelamento {
+                            aoPedir?.invoke()
                             jsonSeguro(
                                 cliente.getPrincipal(
                                     "/content/v2/${conta()}/playheads?content_ids=" +
                                         lote.joinToString(",") { it.codificar() },
                                 ),
                             )
-                        }.also { resultado ->
-                            val chaves = lote.map(sessao::chaveDoProgresso)
-                            if (resultado.isSuccess) {
-                                sessao.progressoNaoLido.removeAll(chaves.toSet())
-                            } else {
-                                sessao.progressoNaoLido.addAll(chaves)
-                            }
-                        }.getOrNull()
+                        }
+                        lote to resultado
                     }
-                }.awaitAll().filterNotNull()
+                }.awaitAll()
             }
+        }
+        val respostas = mutableListOf<JSONObject>()
+        for ((lote, resultado) in resultados) {
+            val chaves = lote.map(sessao::chaveDoProgresso)
+            if (resultado.isSuccess) {
+                sessao.progressoNaoLido.removeAll(chaves.toSet())
+                resultado.getOrNull()?.let { respostas += it }
+            } else {
+                sessao.progressoNaoLido.addAll(chaves)
+                resultado.exceptionOrNull()?.let { falhas += it }
+            }
+        }
+        if (propagarFalha && falhas.isNotEmpty()) {
+            falhas.firstOrNull { it is OrcamentoEsgotado }?.let { throw it }
+            falhas.firstOrNull { e ->
+                (e as? ErroDados)?.let { it.codigo == CodigoErro.LIMITE || it.codigo == CodigoErro.SESSAO || it.status == 429 } == true
+            }?.let { throw it }
+            throw falhas.first()
         }
         for (json in respostas) {
             val itens = json.optJSONArray("data") ?: json.optJSONArray("items") ?: JSONArray()
@@ -1982,7 +2304,11 @@ class RepositorioCrunchyroll(
             elenco = emptyList(),
             // Painel de episódio traz o id do episódio, não o da série.
             arteSemLogo = if (objeto.has("episode_metadata")) null else arteSemLogoDe(id),
-            emLancamento = if (meta.has("is_simulcast")) meta.optBoolean("is_simulcast") else null,
+            emLancamento = when {
+                meta.has("is_simulcast") -> meta.optBoolean("is_simulcast")
+                objeto.has("is_simulcast") -> objeto.optBoolean("is_simulcast")
+                else -> null
+            },
         )
     }
 
@@ -2120,11 +2446,12 @@ class RepositorioCrunchyroll(
         texto.replace(Regex("<[^>]{1,100}>"), " ").split(" ").filter { it.isNotBlank() }.joinToString(" ")
 
     private fun JSONArray.paraAnimes(): List<Anime> {
+        val identidade = identidadeDaSessao()
         val animes = mutableListOf<Anime>()
         for (indice in 0 until length()) {
             val item = optJSONObject(indice) ?: continue
             val painel = item.optJSONObject("panel") ?: item
-            animeDe(painel).takeIf { it.id.isNotBlank() }?.let(animes::add)
+            animeDe(painel).takeIf { it.id.isNotBlank() }?.let { animes.add(comSeloGuardado(it, identidade)) }
         }
         return animes.distinctBy { it.id }
     }

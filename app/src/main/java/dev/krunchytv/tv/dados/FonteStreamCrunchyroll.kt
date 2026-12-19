@@ -416,13 +416,24 @@ class FonteStreamCrunchyroll(
             sessao.progressoNaoLido.remove(chave)
         }
         if (sessao.trocasAgora() != trocas) throw ErroDados(CodigoErro.SESSAO) // a leitura acima pode ter atravessado a troca
-        cliente.post(
+        val textoResposta = cliente.post(
             "$baseApi/content/v2/$conta/playheads",
             JSONObject()
                 .put("content_id", episodioId)
                 .put("playhead", posicaoSeg.coerceAtLeast(0))
                 .toString(),
         )
+        val duracao = sessao.duracaoConhecida[episodioId] ?: 0
+        val terminou = (duracao > 0 && posicaoSeg >= duracao) ||
+            runCatching { JSONObject(textoResposta).optBoolean("fully_watched", false) }.getOrDefault(false)
+        if (terminou) {
+            val identidade = "${sessao.contaId ?: "-"}/${sessao.perfilAtual ?: "-"}/${sessao.geracao}"
+            val chave = sessao.serieDoEpisodio[episodioId] ?: "ep:$episodioId"
+            sessao.seriesAlteradas
+                .computeIfAbsent(identidade) { java.util.concurrent.ConcurrentHashMap.newKeySet() }
+                .add(chave)
+            sessao.versaoSelo.incrementAndGet()
+        }
     }
 
     /** Ponto salvo do episódio (0 se nunca visto); null se não deu para ler. */

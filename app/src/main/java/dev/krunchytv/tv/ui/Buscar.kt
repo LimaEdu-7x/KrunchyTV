@@ -1488,16 +1488,24 @@ private fun CartaoResultadoHorizontal(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        AsyncImage(
-            model = anime.paisagem,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
+        Box(
+            Modifier
                 .width(114.dp)
                 .height(64.dp)
                 .clip(RoundedCornerShape(6.dp))
                 .background(Cores.superficie),
-        )
+        ) {
+            AsyncImage(
+                model = anime.paisagem,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            SeloVisto(
+                lembrarVisto(anime),
+                Modifier.align(Alignment.TopStart).padding(top = 6.dp, start = 6.dp),
+            )
+        }
         Column(
             Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp),

@@ -1,6 +1,20 @@
 package dev.krunchytv.tv.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.platform.LocalConfiguration
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlin.math.roundToInt
 import android.graphics.Bitmap
 import android.graphics.Canvas as CanvasAndroid
 import android.graphics.LinearGradient
@@ -835,6 +849,7 @@ data class OpcaoPopupVidro(
  * R21 A5 (pick-ui-library: base-ui -> popover/menu de vidro com lista focável):
  * Popup de vidro translúcido centrado, navegável por Cima/Baixo/OK, fechando com Voltar.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun PopupOpcoesVidro(
     titulo: String,
@@ -846,27 +861,47 @@ fun PopupOpcoesVidro(
 ) {
     val progresso = remember { Animatable(0f) }
     val reduzirMov = LocalReduzirMovimento.current
+    val escopo = rememberCoroutineScope()
+    var fechando by remember { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
-        progresso.animateTo(1f, tweenMov(200, reduzirMov))
+        progresso.animateTo(1f, tweenMov(220, reduzirMov))
     }
+
+    fun sairAnimado(acao: () -> Unit) {
+        if (fechando) return
+        fechando = true
+        escopo.launch {
+            progresso.animateTo(0f, tweenMov(160, reduzirMov))
+            acao()
+        }
+    }
+
+    BackHandler(enabled = !fechando) {
+        sairAnimado(aoFechar)
+    }
+
     val focos = remember(opcoes) {
         opcoes.mapIndexed { idx, _ -> if (idx == 0) focoInicial else FocusRequester() }
     }
     val forma = RoundedCornerShape(Formas.painel)
+    val alturaMaxPopup = (LocalConfiguration.current.screenHeightDp * 0.70f).dp
+    val scroll = rememberScrollState()
 
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.56f * progresso.value)),
+            .background(Color.Black.copy(alpha = 0.58f * progresso.value)),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             Modifier
-                .width(380.dp)
+                .widthIn(min = 420.dp, max = 480.dp)
+                .heightIn(max = alturaMaxPopup)
                 .graphicsLayer {
                     val p = progresso.value
                     alpha = p
-                    val s = 0.96f + 0.04f * p
+                    val s = 0.98f + 0.02f * p
                     scaleX = s
                     scaleY = s
                 }
@@ -874,12 +909,14 @@ fun PopupOpcoesVidro(
                 .clip(forma)
                 .background(Cores.vidroPainel)
                 .border(1.dp, Color.White.copy(alpha = 0.18f), forma)
-                .padding(horizontal = 20.dp, vertical = 18.dp),
+                .focusProperties { exit = { FocusRequester.Cancel } }
+                .focusGroup()
+                .padding(horizontal = 22.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Texto(
                 texto = titulo,
-                estilo = Textos.tituloFileira.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                estilo = Textos.tituloFileira.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
                 cor = Cores.texto,
                 maxLinhas = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -894,80 +931,96 @@ fun PopupOpcoesVidro(
                 )
             }
             Spacer(Modifier.height(4.dp))
-            opcoes.forEachIndexed { idx, opcao ->
-                var focado by remember { mutableStateOf(false) }
-                var viuKeyDownConfirmar by remember { mutableStateOf(false) }
-                val escala by animateFloatAsState(
-                    targetValue = if (focado) 1.02f else 1f,
-                    animationSpec = tweenMov(160),
-                    label = "escalaOpcaoPopup",
-                )
-                Box(
+            Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                Column(
                     Modifier
                         .fillMaxWidth()
-                        .graphicsLayer {
-                            scaleX = escala
-                            scaleY = escala
-                        }
-                        .testTag("$tagPopup:item:${opcao.id}")
-                        .focusRequester(focos[idx])
-                        .onPreviewKeyEvent { evento ->
-                            val ehConfirmar = evento.key == Key.Enter || evento.key == Key.DirectionCenter
-                            when {
-                                ehConfirmar && evento.type == KeyEventType.KeyDown -> {
-                                    // R23-2: ignora repetições (repeatCount > 0) de quem ainda está
-                                    // segurando o OK que abriu o popup; só arma com um NOVO toque.
-                                    if (evento.nativeKeyEvent.repeatCount == 0) {
-                                        viuKeyDownConfirmar = true
-                                    }
-                                    true
+                        .padding(end = if (scroll.maxValue > 0) 10.dp else 0.dp)
+                        .verticalScroll(scroll),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    opcoes.forEachIndexed { idx, opcao ->
+                        var focado by remember { mutableStateOf(false) }
+                        var viuKeyDownConfirmar by remember { mutableStateOf(false) }
+                        val escala by animateFloatAsState(
+                            targetValue = if (focado) 1.03f else 1f,
+                            animationSpec = tweenMov(180),
+                            label = "escalaOpcaoPopup",
+                        )
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .graphicsLayer {
+                                    scaleX = escala
+                                    scaleY = escala
                                 }
-                                ehConfirmar && evento.type == KeyEventType.KeyUp -> {
-                                    // Ignora KeyUp órfão de quem estava segurando OK para abrir o popup.
-                                    if (viuKeyDownConfirmar) {
-                                        viuKeyDownConfirmar = false
-                                        opcao.aoSelecionar()
-                                    }
-                                    true
-                                }
-                                evento.type == KeyEventType.KeyDown -> {
-                                    when (evento.key) {
-                                        Key.DirectionUp -> {
-                                            if (idx > 0) focos[idx - 1].tentarFocar()
+                                .testTag("$tagPopup:item:${opcao.id}")
+                                .focusRequester(focos[idx])
+                                .onPreviewKeyEvent { evento ->
+                                    if (fechando) return@onPreviewKeyEvent true
+                                    val ehConfirmar = evento.key == Key.Enter || evento.key == Key.DirectionCenter
+                                    when {
+                                        ehConfirmar && evento.type == KeyEventType.KeyDown -> {
+                                            // R23-2: ignora repetições (repeatCount > 0) de quem ainda está
+                                            // segurando o OK que abriu o popup; só arma com um NOVO toque.
+                                            if (evento.nativeKeyEvent.repeatCount == 0) {
+                                                viuKeyDownConfirmar = true
+                                            }
                                             true
                                         }
-                                        Key.DirectionDown -> {
-                                            if (idx < focos.lastIndex) focos[idx + 1].tentarFocar()
+                                        ehConfirmar && evento.type == KeyEventType.KeyUp -> {
+                                            // Ignora KeyUp órfão de quem estava segurando OK para abrir o popup.
+                                            if (viuKeyDownConfirmar) {
+                                                viuKeyDownConfirmar = false
+                                                sairAnimado { opcao.aoSelecionar() }
+                                            }
                                             true
                                         }
-                                        Key.DirectionLeft, Key.DirectionRight -> true
+                                        evento.type == KeyEventType.KeyDown -> {
+                                            when (evento.key) {
+                                                Key.DirectionUp -> {
+                                                    if (idx > 0) focos[idx - 1].tentarFocar()
+                                                    true
+                                                }
+                                                Key.DirectionDown -> {
+                                                    if (idx < focos.lastIndex) focos[idx + 1].tentarFocar()
+                                                    true
+                                                }
+                                                Key.DirectionLeft, Key.DirectionRight -> true
+                                                else -> false
+                                            }
+                                        }
                                         else -> false
                                     }
                                 }
-                                else -> false
-                            }
+                                .onFocusChanged {
+                                    focado = it.isFocused
+                                    if (!it.isFocused) viuKeyDownConfirmar = false
+                                }
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (focado) Cores.focoFundo else Color.White.copy(alpha = 0.08f))
+                                .focusable()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Texto(
+                                texto = opcao.rotulo,
+                                estilo = Textos.botao.copy(
+                                    fontSize = 16.sp,
+                                    fontWeight = if (focado) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                cor = if (focado) Cores.focoTexto else Cores.texto,
+                                maxLinhas = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                        .onFocusChanged {
-                            focado = it.isFocused
-                            if (!it.isFocused) viuKeyDownConfirmar = false
-                        }
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (focado) Cores.focoFundo else Color.White.copy(alpha = 0.08f))
-                        .focusable()
-                        .padding(horizontal = 14.dp, vertical = 11.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Texto(
-                        texto = opcao.rotulo,
-                        estilo = Textos.botao.copy(
-                            fontSize = 13.5.sp,
-                            fontWeight = if (focado) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
-                        cor = if (focado) Cores.focoTexto else Cores.texto,
-                        maxLinhas = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    }
                 }
+                BarraRolagemFina(
+                    scroll = scroll,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                )
             }
         }
     }
@@ -1115,7 +1168,9 @@ fun PopupGitHubMantenedor(
     url: String = URL_GITHUB_MANTENEDOR,
 ) {
     val reduzirMovimento = LocalReduzirMovimento.current
+    val escopo = rememberCoroutineScope()
     val progresso = remember { Animatable(if (reduzirMovimento) 1f else 0f) }
+    var fechando by remember { mutableStateOf(false) }
     LaunchedEffect(reduzirMovimento) {
         if (reduzirMovimento) {
             progresso.snapTo(1f)
@@ -1123,6 +1178,17 @@ fun PopupGitHubMantenedor(
             progresso.animateTo(1f, tween(200, easing = CurvaMovimento))
         }
     }
+    fun sair() {
+        if (fechando) return
+        fechando = true
+        escopo.launch {
+            if (!reduzirMovimento) {
+                progresso.animateTo(0f, tween(160, easing = CurvaMovimento))
+            }
+            aoFechar()
+        }
+    }
+    BackHandler(enabled = !fechando) { sair() }
     val qrBitmap = remember(url) { gerarBitmapQrCode(url, tamanhoPx = 220) }
     val forma = RoundedCornerShape(Formas.painel)
 
@@ -1138,7 +1204,7 @@ fun PopupGitHubMantenedor(
                 .graphicsLayer {
                     val p = progresso.value
                     alpha = p
-                    val s = if (reduzirMovimento) 1f else 0.96f + 0.04f * p
+                    val s = if (reduzirMovimento) 1f else if (fechando) 0.98f + 0.02f * p else 0.96f + 0.04f * p
                     scaleX = s
                     scaleY = s
                 }
@@ -1163,7 +1229,7 @@ fun PopupGitHubMantenedor(
             }
             Texto(
                 texto = url,
-                estilo = Textos.botao.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                estilo = Textos.botao.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
                 cor = Color(0xFF9AC8FF),
                 modifier = Modifier.testTag("popup:github:link"),
             )
@@ -1189,23 +1255,24 @@ fun PopupGitHubMantenedor(
             }
             Texto(
                 texto = "Escaneie o QR code para acessar o perfil no GitHub",
-                estilo = Textos.metaDestaque.copy(fontSize = 11.5.sp),
+                estilo = Textos.metaDestaque.copy(fontSize = 14.sp),
                 cor = Cores.texto72,
             )
             BotaoTV(
                 texto = "Fechar",
-                aoClicar = aoFechar,
+                aoClicar = { sair() },
                 foco = focoInicial,
                 testTag = "popup:github:fechar",
                 larguraMinima = 148.dp,
                 altura = 34.dp,
                 modifier = Modifier.onPreviewKeyEvent { evento ->
+                    if (fechando) return@onPreviewKeyEvent true
                     if (evento.type == KeyEventType.KeyDown) {
                         when (evento.key) {
                             Key.DirectionUp, Key.DirectionDown,
                             Key.DirectionLeft, Key.DirectionRight,
                             -> true
-                            Key.Back, Key.Escape -> { aoFechar(); true }
+                            Key.Back, Key.Escape -> { sair(); true }
                             else -> false
                         }
                     } else false
@@ -2415,3 +2482,132 @@ internal fun <T> tweenMov(ms: Int): androidx.compose.animation.core.FiniteAnimat
 
 internal fun <T> tweenMov(ms: Int, reduzir: Boolean): androidx.compose.animation.core.FiniteAnimationSpec<T> =
     if (reduzir) androidx.compose.animation.core.snap() else tween(ms, easing = CurvaMovimento)
+
+/**
+ * Barra fina de rolagem (3 dp) com alça proporcional ao conteúdo (mínimo 24 dp)
+ * na posição real, com fade-out em 180 ms após 700 ms sem rolagem.
+ */
+@Composable
+internal fun BarraRolagemFina(
+    scroll: ScrollState,
+    modifier: Modifier = Modifier,
+    visivelSempre: Boolean = false,
+) {
+    if (scroll.maxValue <= 0) return
+    val reduzir = LocalReduzirMovimento.current
+    var ativa by remember { mutableStateOf(false) }
+    LaunchedEffect(scroll) {
+        var primeiro = true
+        snapshotFlow { scroll.value to scroll.isScrollInProgress }
+            .collectLatest { (_, emProgresso) ->
+                if (primeiro) {
+                    primeiro = false
+                    if (!emProgresso) return@collectLatest
+                }
+                ativa = true
+                if (!emProgresso && !visivelSempre) {
+                    delay(700L)
+                    ativa = false
+                }
+            }
+    }
+    val alfa by animateFloatAsState(
+        targetValue = if (ativa || visivelSempre) 1f else 0f,
+        animationSpec = tweenMov(180, reduzir),
+        label = "alfaBarraRolagemFina",
+    )
+    val densidade = androidx.compose.ui.platform.LocalDensity.current
+    val minAlcaPx = with(densidade) { 24.dp.toPx() }
+    Box(
+        modifier
+            .width(3.dp)
+            .fillMaxHeight()
+            .graphicsLayer { alpha = alfa }
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.14f)),
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val trilhoPx = size.height
+            if (trilhoPx <= 0f) return@Canvas
+            val maxVal = scroll.maxValue.toFloat().coerceAtLeast(1f)
+            val viewportPx = scroll.viewportSize.toFloat().coerceAtLeast(1f)
+            val conteudoPx = (viewportPx + maxVal).coerceAtLeast(1f)
+            val alturaAlcaPx = (trilhoPx * (viewportPx / conteudoPx))
+                .coerceAtLeast(minAlcaPx)
+                .coerceAtMost(trilhoPx)
+            val fracao = (scroll.value.toFloat() / maxVal).coerceIn(0f, 1f)
+            val offsetY = fracao * (trilhoPx - alturaAlcaPx)
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.58f),
+                topLeft = androidx.compose.ui.geometry.Offset(0f, offsetY),
+                size = androidx.compose.ui.geometry.Size(size.width, alturaAlcaPx),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width / 2f, size.width / 2f),
+            )
+        }
+    }
+}
+
+/** Sobrecarga de [BarraRolagemFina] para listas com [LazyListState]. */
+@Composable
+internal fun BarraRolagemFina(
+    lista: androidx.compose.foundation.lazy.LazyListState,
+    modifier: Modifier = Modifier,
+) {
+    if (!lista.canScrollForward && !lista.canScrollBackward) return
+    val reduzir = LocalReduzirMovimento.current
+    var ativa by remember { mutableStateOf(false) }
+    LaunchedEffect(lista) {
+        var primeiro = true
+        snapshotFlow {
+            Triple(lista.firstVisibleItemIndex, lista.firstVisibleItemScrollOffset, lista.isScrollInProgress)
+        }.collectLatest { (_, _, emProgresso) ->
+            if (primeiro) {
+                primeiro = false
+                if (!emProgresso) return@collectLatest
+            }
+            ativa = true
+            if (!emProgresso) {
+                delay(700L)
+                ativa = false
+            }
+        }
+    }
+    val alfa by animateFloatAsState(
+        targetValue = if (ativa) 1f else 0f,
+        animationSpec = tweenMov(180, reduzir),
+        label = "alfaBarraRolagemLazy",
+    )
+    val densidade = androidx.compose.ui.platform.LocalDensity.current
+    val minAlcaPx = with(densidade) { 24.dp.toPx() }
+    Box(
+        modifier
+            .width(3.dp)
+            .fillMaxHeight()
+            .graphicsLayer { alpha = alfa }
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.14f)),
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val trilhoPx = size.height
+            if (trilhoPx <= 0f) return@Canvas
+            val info = lista.layoutInfo
+            val totalItens = info.totalItemsCount
+            if (totalItens <= 0) return@Canvas
+            val visiveis = info.visibleItemsInfo.size.coerceAtLeast(1)
+            val alturaAlcaPx = (trilhoPx * (visiveis.toFloat() / totalItens.toFloat()))
+                .coerceAtLeast(minAlcaPx)
+                .coerceAtMost(trilhoPx)
+            val primeiroTam = info.visibleItemsInfo.firstOrNull()?.size?.coerceAtLeast(1) ?: 1
+            val fracaoItem = lista.firstVisibleItemScrollOffset.toFloat() / primeiroTam.toFloat()
+            val maxIdx = (totalItens - visiveis).coerceAtLeast(1).toFloat()
+            val fracao = ((lista.firstVisibleItemIndex.toFloat() + fracaoItem) / maxIdx).coerceIn(0f, 1f)
+            val offsetY = fracao * (trilhoPx - alturaAlcaPx)
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.58f),
+                topLeft = androidx.compose.ui.geometry.Offset(0f, offsetY),
+                size = androidx.compose.ui.geometry.Size(size.width, alturaAlcaPx),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width / 2f, size.width / 2f),
+            )
+        }
+    }
+}

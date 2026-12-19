@@ -86,12 +86,12 @@ class Aj12AjustesTest {
         regra.onNodeWithTag("ajustes:secao:AudioELegendas").assertIsFocused()
     }
 
-    // Direita entra, as setas mudam o valor e Esquerda no primeiro valor sai para a lista.
+    // OK entra, as setas mudam o valor e Esquerda na ponta não sai; só Voltar volta à lista.
     @Test
-    fun setasMudamOValorEEsquerdaSai() {
+    fun setasMudamOValorEEsquerdaNaoSai() {
         montar(null)
         pressionar(Key.DirectionDown)
-        pressionar(Key.DirectionRight)
+        pressionar(Key.DirectionCenter)
         regra.onNodeWithTag("ajustes:reproducao:qualidade").assertIsFocused()
         val antes = PreferenciasApp.lerQualidadePadrao(ApplicationProvider.getApplicationContext<Context>())
         pressionar(Key.DirectionRight)
@@ -100,6 +100,11 @@ class Aj12AjustesTest {
         regra.onNodeWithTag("ajustes:reproducao:qualidade:valor", useUnmergedTree = true).assertTextEquals(depois)
         capturar("ajustes_reproducao_valor_mudou")
         pressionar(Key.DirectionLeft, 2)
+        regra.onNodeWithTag("ajustes:reproducao:qualidade").assertIsFocused()
+        regra.runOnUiThread { regra.activity.onBackPressedDispatcher.onBackPressed() }
+        regra.waitForIdle()
+        regra.mainClock.advanceTimeBy(600)
+        regra.waitForIdle()
         regra.onNodeWithTag("ajustes:secao:Reproducao").assertIsFocused()
     }
 

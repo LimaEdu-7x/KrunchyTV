@@ -146,12 +146,13 @@ class PerfisGerenciamentoTest {
     fun limiteVemDoMaxProfiles() = runBlocking {
         entrar()
         transporte.respostas += json("auth/multiprofile_limite.json")
-        assertEquals(4, gerenciamento().carregarLimite())
+        assertEquals(5, gerenciamento().carregarLimite())
     }
 
     @Test
     fun criarPerfilEnviaNomeEUsuario() = runBlocking {
         entrar()
+        transporte.respostas += json("auth/multiprofile_limite.json")
         transporte.respostas += json("auth/perfil_criado.json")
         val perfil = gerenciamento().criarPerfil(DadosPerfilEdicao("Novo Perfil", null, null))
         assertEquals("novo-1", perfil.id)
@@ -195,8 +196,8 @@ class PerfisGerenciamentoTest {
         entrar()
         transporte.respostas += json("auth/multiprofile_limite.json")
         val gerenciamento = gerenciamento()
-        assertEquals(4, gerenciamento.carregarLimite())
-        assertEquals(4, gerenciamento.limitePerfis)
+        assertEquals(5, gerenciamento.carregarLimite())
+        assertEquals(5, gerenciamento.limitePerfis)
     }
 
     @Test
@@ -219,7 +220,7 @@ class PerfisGerenciamentoTest {
         val gerenciamento = PerfisGerenciamentoCrunchyroll(
             ClienteCrunchyroll(transporte, sessao), limiteDaConta = { limiteConta },
         )
-        assertEquals(4, gerenciamento.carregarLimite())
+        assertEquals(5, gerenciamento.carregarLimite())
         limiteConta = 0
         gerenciamento.limpar()
         assertEquals(5, gerenciamento.limitePerfis)
@@ -358,7 +359,7 @@ class PerfisGerenciamentoTest {
         }
 
         transporte.respostas += lista("default.png")
-        transporte.respostas += json("auth/perfil_editado.json")
+        transporte.respostas += RespostaHttpCrua(200, """{"data":{"profile_id":"perfil-teste","profile_name":"X","is_primary":false}}""".toByteArray())
         tela.editarPerfil("perfil-teste", DadosPerfilEdicao("X", null, null))
         assertTrue(transporte.pedidos.any { it.metodo == "PATCH" })
 

@@ -89,4 +89,31 @@ class ErrosTest {
             assertFalse(codigo.id, codigo.mensagem.contains("conta", ignoreCase = true))
         }
     }
+
+    @Test
+    fun erroDadosUsaIdEMensagemPropriosComStatusHttpSemVazarCorpo() {
+        val resposta = mapearErroParaCatalogo(ErroDados(CodigoErro.RESPOSTA_INVALIDA))
+        assertEquals("KTV-CR-05", resposta.id)
+        assertTrue(resposta.oQueAconteceu.contains(CodigoErro.RESPOSTA_INVALIDA.mensagem))
+        assertTrue(resposta.causas.isNotEmpty())
+
+        val limitePerfis = mapearErroParaCatalogo(ErroDados(CodigoErro.LIMITE_PERFIS))
+        assertEquals("KTV-APP-09", limitePerfis.id)
+        assertTrue(limitePerfis.oQueAconteceu.contains(CodigoErro.LIMITE_PERFIS.mensagem))
+        assertTrue(limitePerfis.causas.isNotEmpty())
+
+        val sessao = mapearErroParaCatalogo(ErroDados(CodigoErro.SESSAO))
+        assertEquals("KTV-CR-01", sessao.id)
+        assertTrue(sessao.oQueAconteceu.contains(CodigoErro.SESSAO.mensagem))
+
+        val http409 = mapearErroParaCatalogo(ErroDados(CodigoErro.ERRO_INTERNO, RuntimeException("corpo secreto"), status = 409))
+        assertEquals("KTV-APP-03", http409.id)
+        assertTrue(http409.oQueAconteceu.contains("409"))
+        assertFalse(http409.oQueAconteceu.contains("corpo secreto"))
+
+        assertEquals("KTV-AUTH-001", mapearErroParaCatalogo(ErroDados(CodigoErro.LOGIN_INVALIDO)).id)
+        assertEquals("KTV-AUTH-002", mapearErroParaCatalogo(ErroDados(CodigoErro.CODIGO_EXPIRADO)).id)
+        assertEquals("KTV-APP-06", mapearErroParaCatalogo(ErroDados(CodigoErro.PERFIL_TRAVADO)).id)
+        assertEquals("KTV-APP-001", mapearErroParaCatalogo(RuntimeException("inesperado")).id)
+    }
 }

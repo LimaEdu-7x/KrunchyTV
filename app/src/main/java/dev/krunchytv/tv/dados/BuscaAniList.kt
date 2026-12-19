@@ -133,29 +133,136 @@ class BuscaAniList(
         }
         // Sem causa de propósito: a mensagem do JSONException traria o corpo da resposta.
         return try {
-            interpretar(String(resposta.corpo, Charsets.UTF_8), tipo)
+            interpretar(String(resposta.corpo, Charsets.UTF_8), tipo, busca)
         } catch (erro: Exception) {
             throw ErroDados(CodigoErro.ANILIST_RESPOSTA)
         }
     }
 
-    private fun interpretar(texto: String, tipo: TipoBuscaAniList): List<ResultadoBruto> {
+    private data class CandidatoPersonagem(
+        val resultado: ResultadoBruto,
+        val pesoPapel: Int,
+        val daObraBuscada: Boolean,
+        val ordemOriginal: Int,
+    )
+
+    private fun pesoPapel(role: String?): Int = when (role?.uppercase()) {
+        "MAIN" -> 0
+        "SUPPORTING" -> 1
+        "BACKGROUND" -> 2
+        else -> 1
+    }
+
+    private fun interpretar(texto: String, tipo: TipoBuscaAniList, busca: String = ""): List<ResultadoBruto> {
         val raiz = JSONObject(texto)
         if (raiz.has("errors") && raiz.isNull("data")) throw IllegalStateException()
-        val pagina = raiz.getJSONObject("data").getJSONObject("Page")
+        val data = raiz.getJSONObject("data")
+        val pagina = data.getJSONObject("Page")
         val lista = pagina.getJSONArray(if (tipo == TipoBuscaAniList.PERSONAGEM) "characters" else "studios")
-        return (0 until lista.length()).mapNotNull { lista.optJSONObject(it) }.mapNotNull { item ->
+
+        if (tipo != TipoBuscaAniList.PERSONAGEM) {
+            return (0 until lista.length()).mapNotNull { lista.optJSONObject(it) }.mapNotNull { item ->
+                val nome = (item.optJSONObject("name")?.optString("full") ?: item.optString("name")).trim()
+                if (nome.isEmpty()) return@mapNotNull null
+                val nos = item.optJSONObject("media")?.optJSONArray("nodes")
+                val obras = (0 until (nos?.length() ?: 0)).mapNotNull { nos!!.optJSONObject(it) }
+                    .mapNotNull(::obraDe).distinctBy { it.titulo to it.ano }.take(MAX_OBRAS)
+                ResultadoBruto(
+                    nome = nome.take(120),
+                    imagem = item.optJSONObject("image")?.optString("large")?.takeIf(::imagemDoAniList),
+                    obras = obras,
+                )
+            }.take(MAX_RESULTADOS)
+        }
+
+        val candidatos = mutableListOf<CandidatoPersonagem>()
+        var ordem = 0
+
+        // 1) Personagens das obras que batem com a busca (ex.: pesquisar "One Piece" traz os principais da série).
+        val midiasBusca = data.optJSONObject("obras")?.optJSONArray("media")
+        if (midiasBusca != null) {
+            val buscaNorm = busca.trim().lowercase()
+            for (mIdx in 0 until midiasBusca.length()) {
+                val midia = midiasBusca.optJSONObject(mIdx) ?: continue
+                val obra = obraDe(midia) ?: continue
+                val bateTitulo = buscaNorm.isNotEmpty() &&
+                    obra.nomes.any { it.lowercase().contains(buscaNorm) || buscaNorm.contains(it.lowercase()) }
+                val edges = midia.optJSONObject("characters")?.optJSONArray("edges") ?: continue
+                for (eIdx in 0 until edges.length()) {
+                    val edge = edges.optJSONObject(eIdx) ?: continue
+                    val node = edge.optJSONObject("node") ?: continue
+                    val nome = node.optJSONObject("name")?.optString("full")?.trim().orEmpty()
+                    if (nome.isEmpty()) continue
+                    candidatos += CandidatoPersonagem(
+                        resultado = ResultadoBruto(
+                            nome = nome.take(120),
+                            imagem = node.optJSONObject("image")?.optString("large")?.takeIf(::imagemDoAniList),
+                            obras = listOf(obra),
+                        ),
+                        pesoPapel = pesoPapel(edge.optString("role")),
+                        daObraBuscada = bateTitulo || mIdx == 0,
+                        ordemOriginal = ordem++,
+                    )
+                }
+            }
+        }
+
+        // 2) Personagens que batem diretamente pelo nome na busca de personagens.
+        for (i in 0 until lista.length()) {
+            val item = lista.optJSONObject(i) ?: continue
             val nome = (item.optJSONObject("name")?.optString("full") ?: item.optString("name")).trim()
-            if (nome.isEmpty()) return@mapNotNull null
-            val nos = item.optJSONObject("media")?.optJSONArray("nodes")
-            val obras = (0 until (nos?.length() ?: 0)).mapNotNull { nos!!.optJSONObject(it) }
-                .mapNotNull(::obraDe).distinctBy { it.titulo to it.ano }.take(MAX_OBRAS)
-            ResultadoBruto(
-                nome = nome.take(120),
-                imagem = item.optJSONObject("image")?.optString("large")?.takeIf(::imagemDoAniList),
-                obras = obras,
+            if (nome.isEmpty()) continue
+            val mediaObj = item.optJSONObject("media")
+            val edges = mediaObj?.optJSONArray("edges")
+            val nos = mediaObj?.optJSONArray("nodes")
+            var melhorPapel = 2
+            val obras = mutableListOf<ObraAniList>()
+            if (edges != null && edges.length() > 0) {
+                for (eIdx in 0 until edges.length()) {
+                    val edge = edges.optJSONObject(eIdx) ?: continue
+                    val peso = pesoPapel(edge.optString("characterRole"))
+                    if (peso < melhorPapel) melhorPapel = peso
+                    edge.optJSONObject("node")?.let(::obraDe)?.let(obras::add)
+                }
+            }
+            if (nos != null) {
+                for (nIdx in 0 until nos.length()) {
+                    nos.optJSONObject(nIdx)?.let(::obraDe)?.let(obras::add)
+                }
+                if (edges == null || edges.length() == 0) melhorPapel = 1
+            }
+            candidatos += CandidatoPersonagem(
+                resultado = ResultadoBruto(
+                    nome = nome.take(120),
+                    imagem = item.optJSONObject("image")?.optString("large")?.takeIf(::imagemDoAniList),
+                    obras = obras.distinctBy { it.titulo to it.ano }.take(MAX_OBRAS),
+                ),
+                pesoPapel = melhorPapel,
+                daObraBuscada = false,
+                ordemOriginal = ordem++,
             )
-        }.take(MAX_RESULTADOS)
+        }
+
+        // Ordena: principais (MAIN) primeiro, priorizando quem veio da obra buscada quando pesquisou por anime.
+        val porNome = LinkedHashMap<String, CandidatoPersonagem>()
+        for (c in candidatos.sortedWith(compareBy<CandidatoPersonagem>({ !it.daObraBuscada }, { it.pesoPapel }, { it.ordemOriginal }))) {
+            val chave = c.resultado.nome.lowercase()
+            val existente = porNome[chave]
+            if (existente == null) {
+                porNome[chave] = c
+            } else {
+                val obrasJuntas = (existente.resultado.obras + c.resultado.obras)
+                    .distinctBy { it.titulo to it.ano }
+                    .take(MAX_OBRAS)
+                porNome[chave] = existente.copy(
+                    resultado = existente.resultado.copy(
+                        imagem = existente.resultado.imagem ?: c.resultado.imagem,
+                        obras = obrasJuntas,
+                    ),
+                )
+            }
+        }
+        return porNome.values.map { it.resultado }.take(MAX_RESULTADOS)
     }
 
     private fun obraDe(no: JSONObject): ObraAniList? {
@@ -185,8 +292,14 @@ class BuscaAniList(
         const val MAX_OBRAS = 6
         const val OBRA = "nodes { format startDate { year } title { english romaji } synonyms }"
         const val CONSULTA_PERSONAGEM =
-            "query (\$busca: String) { Page(perPage: $MAX_RESULTADOS) { characters(search: \$busca) " +
-                "{ name { full } image { large } media(type: ANIME, perPage: $MAX_OBRAS) { $OBRA } } } }"
+            "query (\$busca: String) { " +
+                "Page(perPage: $MAX_RESULTADOS) { characters(search: \$busca, sort: [FAVOURITES_DESC]) " +
+                "{ name { full } image { large } media(type: ANIME, sort: [POPULARITY_DESC], perPage: $MAX_OBRAS) " +
+                "{ edges { characterRole node { format startDate { year } title { english romaji } synonyms } } $OBRA } } } " +
+                "obras: Page(perPage: 2) { media(search: \$busca, type: ANIME, sort: [SEARCH_MATCH]) " +
+                "{ format startDate { year } title { english romaji } synonyms " +
+                "characters(sort: [ROLE, FAVOURITES_DESC], perPage: $MAX_RESULTADOS) { edges { role node { name { full } image { large } } } } } } " +
+                "}"
         const val CONSULTA_ESTUDIO =
             "query (\$busca: String) { Page(perPage: $MAX_RESULTADOS) { studios(search: \$busca) " +
                 "{ name media(sort: POPULARITY_DESC, perPage: $MAX_OBRAS) { $OBRA } } } }"

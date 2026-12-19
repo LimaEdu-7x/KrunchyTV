@@ -82,7 +82,7 @@ class Aj9cTest {
         }
         regra.waitForIdle()
         regra.onNodeWithTag("ajustes:legenda:personalizar").performSemanticsAction(SemanticsActions.RequestFocus)
-        tecla(Key.DirectionRight)
+        tecla(Key.DirectionCenter)
         regra.onNodeWithTag("ajustes:legenda:estilo").assertIsFocused()
         tecla(Key.DirectionDown, 2)
         fun cor() = PreferenciasApp.lerEstiloLegenda(contexto, perfil.id).corTexto
@@ -92,8 +92,13 @@ class Aj9cTest {
         capturar("submenu_legenda")
         tecla(Key.DirectionLeft)
         assertEquals(CorTextoLegenda.entries[0], cor())
-        // No primeiro valor, Esquerda sai do submenu e volta à linha que o abriu.
+        // No primeiro valor, Esquerda permanece na linha; só Voltar volta à linha que o abriu.
         tecla(Key.DirectionLeft)
+        regra.onNodeWithTag("ajustes:legenda:cor").assertIsFocused()
+        regra.runOnUiThread { regra.activity.onBackPressedDispatcher.onBackPressed() }
+        regra.waitForIdle()
+        regra.mainClock.advanceTimeBy(400)
+        regra.waitForIdle()
         regra.onNodeWithTag("ajustes:legenda:personalizar").assertIsFocused()
         capturar("ajustes_audio_e_legendas")
         PreferenciasApp.limparTudo(contexto)

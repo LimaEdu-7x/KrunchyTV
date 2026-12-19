@@ -202,8 +202,9 @@ class FocoAnimeEListaCriadaTest {
 
         regra.mainClock.autoAdvance = false
         regra.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        quadros(1)
-        println("LISTAS_PENDENTE 1 quadro foco=${tagsFocadas()}")
+        // Aguarda a saída animada de 160 ms da janela de ações antes de navegar na grade.
+        quadros(12)
+        println("LISTAS_PENDENTE 12 quadros foco=${tagsFocadas()}")
         // Volta o foco para a grade e anda dois pôsteres antes de o fade de 180 ms terminar.
         regra.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
         quadros(1)

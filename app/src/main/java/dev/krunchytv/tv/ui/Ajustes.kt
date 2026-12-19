@@ -221,6 +221,7 @@ fun TelaAjustes(
     var popupGithubAberto by remember { mutableStateOf(false) }
     var avisoToast by remember { mutableStateOf<String?>(null) }
     var avisoSeq by remember { mutableIntStateOf(0) }
+    val escopo = rememberCoroutineScope()
 
     var menuAberto by remember { mutableStateOf(false) }
     var pilulaFocada by remember { mutableStateOf(false) }
@@ -267,6 +268,7 @@ fun TelaAjustes(
     }
 
     // Restaura foco ao abrir/fechar menu ou voltar para a lista principal.
+    var menuEstavaAberto by remember { mutableStateOf(false) }
     LaunchedEffect(ativa, menuAberto, secaoAberta, popupSairAberto, popupGithubAberto) {
         if (!ativa) return@LaunchedEffect
         when {
@@ -281,15 +283,21 @@ fun TelaAjustes(
                 }
             }
             menuAberto -> {
+                menuEstavaAberto = true
                 tentarFocarRepetindo(6, continuar = { menuAberto }) {
                     focosMenu.getValue(abaAtiva).tentarFocar()
                 }
             }
             secaoAberta == null -> {
-                val alvo = focoAntesPilula ?: focosLista[indiceSecaoFocada.coerceIn(0, focosLista.lastIndex)]
+                if (menuEstavaAberto) {
+                    menuEstavaAberto = false
+                    pilulaFocada = false
+                }
+                val padraoLista = focosLista[indiceSecaoFocada.coerceIn(0, focosLista.lastIndex)]
+                val alvo = focoAntesPilula ?: padraoLista
                 focoAntesPilula = null
-                tentarFocarRepetindo(6, continuar = { !menuAberto && secaoAberta == null }) {
-                    alvo.tentarFocar()
+                tentarFocarRepetindo(tentativas = 20, intervaloMs = 16L, continuar = { !menuAberto && !pilulaFocada && secaoAberta == null }) {
+                    alvo.tentarFocar() || (alvo != padraoLista && padraoLista.tentarFocar())
                 }
             }
         }
@@ -313,17 +321,28 @@ fun TelaAjustes(
         if (secaoAberta != null) {
             val destino = focoAntesPilula ?: ultimoFocoConteudo
             focoAntesPilula = null
-            destino?.tentarFocar()
+            if (destino != null) {
+                escopo.launch {
+                    tentarFocarRepetindo(tentativas = 12, intervaloMs = 16L, continuar = { !menuAberto && !pilulaFocada && secaoAberta != null }) {
+                        destino.tentarFocar()
+                    }
+                }
+            }
         }
     }
 
     val sairPilulaAjustes: () -> Unit = {
         pilulaFocada = false
-        val destino = focoAntesPilula
-            ?: ultimoFocoConteudo
-            ?: focosLista[indiceSecaoFocada.coerceIn(0, focosLista.lastIndex)]
+        val padraoLista = focosLista[indiceSecaoFocada.coerceIn(0, focosLista.lastIndex)]
+        val destino = focoAntesPilula ?: ultimoFocoConteudo ?: padraoLista
         focoAntesPilula = null
-        destino.tentarFocar()
+        if (!destino.tentarFocar()) {
+            escopo.launch {
+                tentarFocarRepetindo(tentativas = 12, intervaloMs = 16L, continuar = { !pilulaFocada && !menuAberto }) {
+                    destino.tentarFocar() || (secaoAberta == null && padraoLista.tentarFocar())
+                }
+            }
+        }
     }
 
     val voltarParaLista: () -> Unit = {
@@ -339,14 +358,30 @@ fun TelaAjustes(
 
     val algumPopupAberto = popupSairAberto || popupGithubAberto
 
-    BackHandler(enabled = ativa && popupGithubAberto) {
+    val fecharPopupSairEVoltarFoco: () -> Unit = {
+        popupSairAberto = false
+        pilulaFocada = false
+        escopo.launch {
+            val fallback = focosLista[indiceSecaoFocada.coerceIn(0, focosLista.lastIndex)]
+            tentarFocarRepetindo(tentativas = 12, intervaloMs = 16L, continuar = { !popupSairAberto && !menuAberto }) {
+                focoBotaoSair.tentarFocar() || fallback.tentarFocar()
+            }
+        }
+    }
+
+    val fecharPopupGithubEVoltarFoco: () -> Unit = {
         popupGithubAberto = false
-        focoBotaoGithubSobre.tentarFocar()
+        pilulaFocada = false
+        escopo.launch {
+            val fallback = focosLista[indiceSecaoFocada.coerceIn(0, focosLista.lastIndex)]
+            tentarFocarRepetindo(tentativas = 12, intervaloMs = 16L, continuar = { !popupGithubAberto && !menuAberto }) {
+                focoBotaoGithubSobre.tentarFocar() || fallback.tentarFocar()
+            }
+        }
     }
 
     BackHandler(enabled = ativa && !popupGithubAberto && popupSairAberto) {
-        popupSairAberto = false
-        focoBotaoSair.tentarFocar()
+        fecharPopupSairEVoltarFoco()
     }
 
     BackHandler(enabled = ativa && !algumPopupAberto && menuAberto) {
@@ -414,6 +449,7 @@ fun TelaAjustes(
         aoAbrirMenu = abrirMenuAjustes,
         aoSairPilula = sairPilulaAjustes,
         pilulaVisivel = { ativa },
+        pilulaFocavel = { !algumPopupAberto },
     ) {
         Box(
             Modifier
@@ -482,7 +518,6 @@ fun TelaAjustes(
                                     ultimoFocoConteudo = it
                                 },
                                 aoSubirParaPilula = { focoPilula.tentarFocar() },
-                                aoVoltar = voltarParaLista,
                                 aoTrocarPerfil = aoAbrirPerfil,
                                 aoPedirSair = { popupSairAberto = true },
                             )
@@ -498,7 +533,6 @@ fun TelaAjustes(
                                     ultimoFocoConteudo = it
                                 },
                                 aoSubirParaPilula = { focoPilula.tentarFocar() },
-                                aoVoltar = voltarParaLista,
                                 aoMudarQualidade = { nova ->
                                     qualidadePadrao = nova
                                     PreferenciasApp.salvarQualidadePadrao(contexto, nova)
@@ -532,7 +566,6 @@ fun TelaAjustes(
                                         ultimoFocoConteudo = it
                                     },
                                     aoSubirParaPilula = { focoPilula.tentarFocar() },
-                                    aoVoltar = { personalizandoLegenda = false },
                                     aoMudarEstilo = { novo ->
                                         estiloLegenda = novo
                                         PreferenciasApp.salvarEstiloLegenda(contexto, perfilAtual.id, novo)
@@ -549,7 +582,6 @@ fun TelaAjustes(
                                         ultimoFocoConteudo = it
                                     },
                                     aoSubirParaPilula = { focoPilula.tentarFocar() },
-                                    aoVoltar = voltarParaLista,
                                     aoMudarAudio = { novo ->
                                         idiomaAudio = novo
                                         PreferenciasApp.salvarIdiomaAudio(contexto, novo)
@@ -575,7 +607,6 @@ fun TelaAjustes(
                                     ultimoFocoConteudo = it
                                 },
                                 aoSubirParaPilula = { focoPilula.tentarFocar() },
-                                aoVoltar = voltarParaLista,
                                 aoEscolherFonte = { fonte ->
                                     fonteAvaliacao = fonte
                                     PreferenciasAvaliacao.salvarFontePadrao(contexto, fonte)
@@ -591,7 +622,6 @@ fun TelaAjustes(
                                     ultimoFocoConteudo = it
                                 },
                                 aoSubirParaPilula = { focoPilula.tentarFocar() },
-                                aoVoltar = voltarParaLista,
                                 aoAlternarReduzirMovimento = { ativo ->
                                     aoMudarReduzirMovimento(ativo)
                                     mostrarAviso(if (ativo) "Movimento reduzido ativado" else "Movimento padrão ativado")
@@ -605,7 +635,6 @@ fun TelaAjustes(
                                     ultimoFocoConteudo = it
                                 },
                                 aoSubirParaPilula = { focoPilula.tentarFocar() },
-                                aoVoltar = voltarParaLista,
                                 aoAbrirGithub = { popupGithubAberto = true },
                             )
                         }
@@ -626,20 +655,14 @@ fun TelaAjustes(
                 titulo = "Sair da conta?",
                 subtitulo = "Você precisará entrar novamente na sua conta Crunchyroll nesta TV.",
                 opcoes = listOf(
-                    OpcaoPopupVidro("cancelar", "Cancelar") {
-                        popupSairAberto = false
-                        focoBotaoSair.tentarFocar()
-                    },
+                    OpcaoPopupVidro("cancelar", "Cancelar") { fecharPopupSairEVoltarFoco() },
                     OpcaoPopupVidro("confirmar", "Sair da conta") {
                         popupSairAberto = false
                         aoSairDaConta()
                     },
                 ),
                 focoInicial = focoPopupSair,
-                aoFechar = {
-                    popupSairAberto = false
-                    focoBotaoSair.tentarFocar()
-                },
+                aoFechar = fecharPopupSairEVoltarFoco,
                 tagPopup = "ajustes:popup:sair",
             )
         }
@@ -647,10 +670,7 @@ fun TelaAjustes(
         if (popupGithubAberto) {
             PopupGitHubMantenedor(
                 focoInicial = focoPopupGithub,
-                aoFechar = {
-                    popupGithubAberto = false
-                    focoBotaoGithubSobre.tentarFocar()
-                },
+                aoFechar = fecharPopupGithubEVoltarFoco,
             )
         }
     }
@@ -722,26 +742,39 @@ private fun PaginaAjustes(
                 }
             }
             val rolagemAjustes = rememberScrollState()
-            ComMargemDeRolagem(36.dp, 36.dp) { Column(
+            Box(
                 Modifier
-                    .width(larguraLista + FolgaFocoAjustes * 2)
-                    .fillMaxHeight()
-                    .testTag("ajustes:rolagem")
-                    .esmaecerBordasVerticais({ rolagemAjustes.value > 0 }, { rolagemAjustes.value < rolagemAjustes.maxValue })
-                    .verticalScroll(rolagemAjustes),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .width(larguraLista + FolgaFocoAjustes * 2 + 12.dp)
+                    .fillMaxHeight(),
             ) {
-                // Folga dentro da rolagem: a escala do foco (1,03) passa da borda da linha e seria cortada.
-                Spacer(Modifier.height(FolgaFocoAjustes))
-                Column(
-                    Modifier.padding(horizontal = FolgaFocoAjustes),
+                ComMargemDeRolagem(36.dp, 36.dp) { Column(
+                    Modifier
+                        .width(larguraLista + FolgaFocoAjustes * 2)
+                        .fillMaxHeight()
+                        .testTag("ajustes:rolagem")
+                        .esmaecerBordasVerticais({ rolagemAjustes.value > 0 }, { rolagemAjustes.value < rolagemAjustes.maxValue })
+                        .verticalScroll(rolagemAjustes),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (cabecalho != null) CabecalhoAjustes(cabecalho)
-                    conteudo()
-                }
-                Spacer(Modifier.height(FolgaFocoAjustes))
-            } }
+                    // Folga dentro da rolagem: a escala do foco (1,03) passa da borda da linha e seria cortada.
+                    Spacer(Modifier.height(FolgaFocoAjustes))
+                    Column(
+                        Modifier.padding(horizontal = FolgaFocoAjustes),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (cabecalho != null) CabecalhoAjustes(cabecalho)
+                        conteudo()
+                    }
+                    Spacer(Modifier.height(FolgaFocoAjustes))
+                } }
+                BarraRolagemFina(
+                    scroll = rolagemAjustes,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(vertical = 24.dp)
+                        .testTag("ajustes:rolagem:barra"),
+                )
+            }
         }
     }
 }
@@ -852,7 +885,7 @@ private fun LinhaSecaoAjustes(
                         Key.DirectionUp -> { aoSubir(); true }
                         Key.DirectionDown -> { aoDescer(); true }
                         Key.DirectionLeft -> { aoEsquerda(); true }
-                        Key.DirectionRight -> { aoEntrar(); true }
+                        Key.DirectionRight -> true
                         else -> false
                     }
                 } else false
@@ -925,10 +958,8 @@ private fun LinhaOpcaoAjustes(
     aoFocar: () -> Unit,
     aoSubir: () -> Unit,
     aoDescer: () -> Unit,
-    aoEsquerda: () -> Unit,
     aoConfirmar: () -> Unit,
     subtitulo: String? = null,
-    aoDireita: (() -> Unit)? = null,
     /** Seta muda o valor (-1/+1); false = não há mais para esse lado. */
     aoPasso: ((Int) -> Boolean)? = null,
     /** Falso com a lista de idiomas aberta: as linhas ficam sem foco por baixo dela. */
@@ -957,12 +988,9 @@ private fun LinhaOpcaoAjustes(
                     when (evento.key) {
                         Key.DirectionUp -> { aoSubir(); true }
                         Key.DirectionDown -> { aoDescer(); true }
-                        // No primeiro valor, Esquerda continua saindo da subtela.
-                        Key.DirectionLeft -> { if (aoPasso?.invoke(-1) != true) aoEsquerda(); true }
-                        Key.DirectionRight -> {
-                            aoPasso?.invoke(1) ?: aoDireita?.invoke()
-                            true
-                        }
+                        // Dentro das subtelas, Esquerda e Direita só trocam valor; nunca saem nem acionam ação.
+                        Key.DirectionLeft -> { aoPasso?.invoke(-1); true }
+                        Key.DirectionRight -> { aoPasso?.invoke(1); true }
                         else -> false
                     }
                 } else false
@@ -1008,7 +1036,6 @@ private fun SubtelaPerfilEConta(
     focoBotaoSair: FocusRequester,
     aoFocarElemento: (FocusRequester) -> Unit,
     aoSubirParaPilula: () -> Unit,
-    aoVoltar: () -> Unit,
     aoTrocarPerfil: () -> Unit,
     aoPedirSair: () -> Unit,
 ) {
@@ -1080,8 +1107,6 @@ private fun SubtelaPerfilEConta(
             aoFocar = { aoFocarElemento(focoPerfil) },
             aoSubir = aoSubirParaPilula,
             aoDescer = { focoConta.tentarFocar() },
-            aoEsquerda = aoVoltar,
-            aoDireita = aoTrocarPerfil,
             aoConfirmar = aoTrocarPerfil,
         ) { focado ->
             Row(
@@ -1106,7 +1131,6 @@ private fun SubtelaPerfilEConta(
             aoFocar = { aoFocarElemento(focoConta) },
             aoSubir = { focoPerfil.tentarFocar() },
             aoDescer = { focoBotaoSair.tentarFocar() },
-            aoEsquerda = aoVoltar,
             aoConfirmar = {},
         ) { focado ->
             if (emailMascarado != null) {
@@ -1129,7 +1153,6 @@ private fun SubtelaPerfilEConta(
             aoFocar = { aoFocarElemento(focoBotaoSair) },
             aoSubir = { focoConta.tentarFocar() },
             aoDescer = {},
-            aoEsquerda = aoVoltar,
             aoConfirmar = aoPedirSair,
         ) { focado ->
             Texto(
@@ -1151,7 +1174,6 @@ private fun SubtelaReproducao(
     pularAberturaAuto: Boolean,
     aoFocarElemento: (FocusRequester) -> Unit,
     aoSubirParaPilula: () -> Unit,
-    aoVoltar: () -> Unit,
     aoMudarQualidade: (String) -> Unit,
     aoMudarAvancar: (Int) -> Unit,
     aoMudarRetroceder: (Int) -> Unit,
@@ -1161,7 +1183,7 @@ private fun SubtelaReproducao(
     val focos = remember { List(5) { FocusRequester() } }
 
     LaunchedEffect(Unit) {
-        tentarFocarRepetindo(6) { focos[0].tentarFocar() }
+        tentarFocarRepetindo(tentativas = 18, intervaloMs = 16L) { focos[0].tentarFocar() }
     }
 
     fun proximoDaLista(atual: String, lista: List<String>): String {
@@ -1182,7 +1204,6 @@ private fun SubtelaReproducao(
             aoFocar = { aoFocarElemento(focos[0]) },
             aoSubir = aoSubirParaPilula,
             aoDescer = { focos[1].tentarFocar() },
-            aoEsquerda = aoVoltar,
             aoPasso = passo(PreferenciasApp.qualidadesDisponiveis, qualidadePadrao, aoMudarQualidade),
             aoConfirmar = {
                 aoMudarQualidade(proximoDaLista(qualidadePadrao, PreferenciasApp.qualidadesDisponiveis))
@@ -1199,7 +1220,6 @@ private fun SubtelaReproducao(
             aoFocar = { aoFocarElemento(focos[1]) },
             aoSubir = { focos[0].tentarFocar() },
             aoDescer = { focos[2].tentarFocar() },
-            aoEsquerda = aoVoltar,
             aoPasso = passo(if (puloAvancarSeg == 15) listOf(10, 15, 30) else listOf(10, 30), puloAvancarSeg, aoMudarAvancar),
             aoConfirmar = { aoMudarAvancar(alternarPulo(puloAvancarSeg)) },
         ) { focado ->
@@ -1214,7 +1234,6 @@ private fun SubtelaReproducao(
             aoFocar = { aoFocarElemento(focos[2]) },
             aoSubir = { focos[1].tentarFocar() },
             aoDescer = { focos[3].tentarFocar() },
-            aoEsquerda = aoVoltar,
             aoPasso = passo(if (puloRetrocederSeg == 15) listOf(10, 15, 30) else listOf(10, 30), puloRetrocederSeg, aoMudarRetroceder),
             aoConfirmar = { aoMudarRetroceder(alternarPulo(puloRetrocederSeg)) },
         ) { focado ->
@@ -1228,7 +1247,6 @@ private fun SubtelaReproducao(
             aoFocar = { aoFocarElemento(focos[3]) },
             aoSubir = { focos[2].tentarFocar() },
             aoDescer = { focos[4].tentarFocar() },
-            aoEsquerda = aoVoltar,
             aoPasso = passo(listOf(false, true), reproduzirProximoAuto, aoMudarProximoAuto),
             aoConfirmar = { aoMudarProximoAuto(!reproduzirProximoAuto) },
         ) { focado ->
@@ -1242,7 +1260,6 @@ private fun SubtelaReproducao(
             aoFocar = { aoFocarElemento(focos[4]) },
             aoSubir = { focos[3].tentarFocar() },
             aoDescer = {},
-            aoEsquerda = aoVoltar,
             aoPasso = passo(listOf(false, true), pularAberturaAuto, aoMudarPularAbertura),
             aoConfirmar = { aoMudarPularAbertura(!pularAberturaAuto) },
         ) { focado ->
@@ -1260,7 +1277,6 @@ private fun SubtelaAudioELegendas(
     focarPersonalizar: Boolean,
     aoFocarElemento: (FocusRequester) -> Unit,
     aoSubirParaPilula: () -> Unit,
-    aoVoltar: () -> Unit,
     aoMudarAudio: (String) -> Unit,
     aoMudarLegenda: (String) -> Unit,
     aoPersonalizar: () -> Unit,
@@ -1280,7 +1296,7 @@ private fun SubtelaAudioELegendas(
     )
 
     LaunchedEffect(Unit) {
-        tentarFocarRepetindo(6) { focos[if (focarPersonalizar) 2 else 0].tentarFocar() }
+        tentarFocarRepetindo(tentativas = 18, intervaloMs = 16L) { focos[if (focarPersonalizar) 2 else 0].tentarFocar() }
     }
 
     fun abrirLista(indice: Int) {
@@ -1308,7 +1324,6 @@ private fun SubtelaAudioELegendas(
             aoFocar = { aoFocarElemento(focos[0]) },
             aoSubir = aoSubirParaPilula,
             aoDescer = { focos[1].tentarFocar() },
-            aoEsquerda = aoVoltar,
             aoConfirmar = { abrirLista(0) },
             habilitada = listaAberta == null,
         ) { focado ->
@@ -1322,7 +1337,6 @@ private fun SubtelaAudioELegendas(
             aoFocar = { aoFocarElemento(focos[1]) },
             aoSubir = { focos[0].tentarFocar() },
             aoDescer = { focos[2].tentarFocar() },
-            aoEsquerda = aoVoltar,
             aoConfirmar = { abrirLista(1) },
             habilitada = listaAberta == null,
         ) { focado ->
@@ -1337,8 +1351,6 @@ private fun SubtelaAudioELegendas(
             aoFocar = { aoFocarElemento(focos[2]) },
             aoSubir = { focos[1].tentarFocar() },
             aoDescer = { focos[3].tentarFocar() },
-            aoEsquerda = aoVoltar,
-            aoDireita = aoPersonalizar,
             aoConfirmar = aoPersonalizar,
             habilitada = listaAberta == null,
         ) { focado ->
@@ -1360,7 +1372,6 @@ private fun SubtelaAudioELegendas(
             aoFocar = { aoFocarElemento(focos[3]) },
             aoSubir = { focos[2].tentarFocar() },
             aoDescer = {},
-            aoEsquerda = aoVoltar,
             aoConfirmar = {
                 if (!abrirEditorDeLegendasDaTv(contexto)) {
                     aoMostrarAviso("Esta TV não tem editor de legendas. Use Personalizar legenda.")
@@ -1419,7 +1430,7 @@ private fun ListaIdiomasAjustes(
         Modifier.fillMaxWidth().testTag("ajustes:idioma:lista"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Texto(titulo, Textos.botao.copy(fontSize = 12.sp), Cores.texto72)
+        Texto(titulo, Textos.botao.copy(fontSize = 14.sp), Cores.texto72)
         opcoes.forEachIndexed { i, opcao ->
             ItemOpcaoPlayer(
                 rotulo = opcao,
@@ -1468,13 +1479,12 @@ private fun SubtelaPersonalizarLegenda(
     estiloLegenda: EstiloLegendaConfig,
     aoFocarElemento: (FocusRequester) -> Unit,
     aoSubirParaPilula: () -> Unit,
-    aoVoltar: () -> Unit,
     aoMudarEstilo: (EstiloLegendaConfig) -> Unit,
 ) {
     val focos = remember { List(6) { FocusRequester() } }
 
     LaunchedEffect(Unit) {
-        tentarFocarRepetindo(6) { focos[0].tentarFocar() }
+        tentarFocarRepetindo(tentativas = 18, intervaloMs = 16L) { focos[0].tentarFocar() }
     }
 
     /** Uma linha de atributo; mexer em qualquer um (menos o estilo) liga o Personalizado. */
@@ -1495,7 +1505,6 @@ private fun SubtelaPersonalizarLegenda(
             aoFocar = { aoFocarElemento(focos[indice]) },
             aoSubir = { if (indice == 0) aoSubirParaPilula() else focos[indice - 1].tentarFocar() },
             aoDescer = { if (indice < focos.lastIndex) focos[indice + 1].tentarFocar() },
-            aoEsquerda = aoVoltar,
             aoPasso = passo(opcoes, atual) { aoMudarEstilo(aplicar(it)) },
             aoConfirmar = { aoMudarEstilo(aplicar(opcoes[(opcoes.indexOf(atual) + 1) % opcoes.size])) },
         ) { focado ->
@@ -1583,7 +1592,6 @@ private fun SubtelaAvaliacoes(
     fontePadrao: String,
     aoFocarElemento: (FocusRequester) -> Unit,
     aoSubirParaPilula: () -> Unit,
-    aoVoltar: () -> Unit,
     aoEscolherFonte: (String) -> Unit,
     aoMostrarAviso: (String) -> Unit,
 ) {
@@ -1591,7 +1599,8 @@ private fun SubtelaAvaliacoes(
     val focosFontes = remember { PreferenciasAvaliacao.fontesDisponiveis.map { FocusRequester() } }
 
     LaunchedEffect(Unit) {
-        tentarFocarRepetindo(6) { focosFontes.first().tentarFocar() }
+        val inicial = PreferenciasAvaliacao.fontesDisponiveis.indexOf(fontePadrao).coerceAtLeast(0)
+        tentarFocarRepetindo(tentativas = 18, intervaloMs = 16L) { focosFontes[inicial].tentarFocar() }
     }
 
     Column(
@@ -1630,7 +1639,7 @@ private fun SubtelaAvaliacoes(
                     val corTexto = if (focado) Cores.focoTexto else if (selecionada) Cores.texto else Cores.texto72
                     Row(
                         Modifier
-                            .fillMaxWidth()
+                            .pilulaAjustes(focado)
                             .testTag("ajustes:fonte:$fonte")
                             .focusRequester(focosFontes[idx])
                             .onPreviewKeyEvent { evento ->
@@ -1644,11 +1653,7 @@ private fun SubtelaAvaliacoes(
                                             if (idx < focosFontes.lastIndex) focosFontes[idx + 1].tentarFocar()
                                             true
                                         }
-                                        Key.DirectionLeft -> {
-                                            aoVoltar()
-                                            true
-                                        }
-                                        Key.DirectionRight -> true
+                                        Key.DirectionLeft, Key.DirectionRight -> true
                                         else -> false
                                     }
                                 } else false
@@ -1695,13 +1700,12 @@ private fun SubtelaAparencia(
     reduzirMovimento: Boolean,
     aoFocarElemento: (FocusRequester) -> Unit,
     aoSubirParaPilula: () -> Unit,
-    aoVoltar: () -> Unit,
     aoAlternarReduzirMovimento: (Boolean) -> Unit,
 ) {
     val focoReduzir = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
-        tentarFocarRepetindo(6) { focoReduzir.tentarFocar() }
+        tentarFocarRepetindo(tentativas = 18, intervaloMs = 16L) { focoReduzir.tentarFocar() }
     }
 
     Column(
@@ -1716,7 +1720,6 @@ private fun SubtelaAparencia(
             aoFocar = { aoFocarElemento(focoReduzir) },
             aoSubir = aoSubirParaPilula,
             aoDescer = {},
-            aoEsquerda = aoVoltar,
             aoPasso = passo(listOf(false, true), reduzirMovimento, aoAlternarReduzirMovimento),
             aoConfirmar = { aoAlternarReduzirMovimento(!reduzirMovimento) },
         ) { focado ->
@@ -1731,7 +1734,6 @@ private fun SubtelaSobre(
     focoGithub: FocusRequester,
     aoFocarElemento: (FocusRequester) -> Unit,
     aoSubirParaPilula: () -> Unit,
-    aoVoltar: () -> Unit,
     aoAbrirGithub: () -> Unit,
 ) {
     val focoInfo = remember { FocusRequester() }
@@ -1740,7 +1742,7 @@ private fun SubtelaSobre(
     var licencasFocado by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        tentarFocarRepetindo(6) { focoGithub.tentarFocar() }
+        tentarFocarRepetindo(tentativas = 18, intervaloMs = 16L) { focoGithub.tentarFocar() }
     }
 
     val forma = RoundedCornerShape(14.dp)
@@ -1763,7 +1765,7 @@ private fun SubtelaSobre(
                         when (evento.key) {
                             Key.DirectionUp -> { aoSubirParaPilula(); true }
                             Key.DirectionDown -> { focoGithub.tentarFocar(); true }
-                            Key.DirectionLeft -> { aoVoltar(); true }
+                            Key.DirectionLeft, Key.DirectionRight -> true
                             else -> false
                         }
                     } else false
@@ -1801,7 +1803,7 @@ private fun SubtelaSobre(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Texto(
                         texto = "Mantido por",
-                        estilo = Textos.metaDestaque.copy(fontSize = 13.sp),
+                        estilo = Textos.metaDestaque.copy(fontSize = 14.sp),
                         cor = Cores.texto60,
                     )
                     Texto(
@@ -1816,7 +1818,7 @@ private fun SubtelaSobre(
                     aoFocar = { aoFocarElemento(focoGithub) },
                     aoSubir = { focoInfo.tentarFocar() },
                     aoDescer = { focoLicencas.tentarFocar() },
-                    aoEsquerda = aoVoltar,
+                    aoEsquerda = {},
                     aoClicar = aoAbrirGithub,
                 )
             }
@@ -1862,7 +1864,7 @@ private fun SubtelaSobre(
                         when (evento.key) {
                             Key.DirectionUp -> { focoGithub.tentarFocar(); true }
                             Key.DirectionDown -> true
-                            Key.DirectionLeft -> { aoVoltar(); true }
+                            Key.DirectionLeft, Key.DirectionRight -> true
                             else -> false
                         }
                     } else false
@@ -1885,7 +1887,7 @@ private fun SubtelaSobre(
             )
             Texto(
                 texto = "Bibliotecas, fontes e ícones usados no app",
-                estilo = Textos.metaDestaque.copy(fontSize = 13.sp),
+                estilo = Textos.metaDestaque.copy(fontSize = 14.sp),
                 cor = Cores.texto60,
             )
             Spacer(Modifier.height(2.dp))

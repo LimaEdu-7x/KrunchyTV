@@ -48,11 +48,12 @@ class PerfisGerenciamentoCrunchyroll(
 ) : PerfisGerenciamento {
 
     @Volatile
-    private var limite = PerfisRepositorio.MAX_PERFIS
+    private var limite = 0
 
     private val catalogos = ConcurrentHashMap<String, Pair<Long, List<Pair<String, List<Pair<String, String>>>>>>()
 
-    override val limitePerfis: Int get() = limiteDaConta().takeIf { it > 0 } ?: limite
+    override val limitePerfis: Int
+        get() = limite.takeIf { it > 0 } ?: limiteDaConta().takeIf { it > 0 } ?: PerfisRepositorio.MAX_PERFIS
 
     override val suportaPerfilInfantil: Boolean get() = false
 
@@ -61,15 +62,16 @@ class PerfisGerenciamentoCrunchyroll(
 
     /** Esquece limite e estado da conta anterior ao sair da conta. */
     fun limpar() {
-        limite = PerfisRepositorio.MAX_PERFIS
+        limite = 0
         catalogos.clear()
         pendente = null
+        duvida = null
     }
 
-    /** Lê o limite da conta (max_profiles) sem esperar uma edição. */
+    /** Lê o limite da conta (max_profiles / tier_max_profiles) sem esperar uma edição. */
     suspend fun carregarLimite(): Int {
         multiprofile()
-        return limite
+        return limitePerfis
     }
 
     override suspend fun avataresPorCategoria(): List<CategoriaAvatares> =
@@ -96,8 +98,14 @@ class PerfisGerenciamentoCrunchyroll(
     /** Perfil que o POST já criou mas cujo PATCH (avatar/fundo) falhou: o próximo criarPerfil o reaproveita. */
     private class Pendente(val id: String, val criadoEm: Long, val conta: String)
 
+    /** POST enviado cuja confirmação se perdeu (5xx/timeout/2xx sem id): reconcilia antes de postar de novo. */
+    private class Duvida(val conta: String, val idsAntes: Set<String>, val nome: String, val criadoEm: Long)
+
     @Volatile
     private var pendente: Pendente? = null
+
+    @Volatile
+    private var duvida: Duvida? = null
 
     private val trancaDeCriar = Mutex()
 
@@ -129,14 +137,63 @@ class PerfisGerenciamentoCrunchyroll(
             }
         }
         pendente = null
-        val corpo = JSONObject()
-            .put("profile_name", nome)
-            .put("username", nome.lowercase().replace(Regex("[^a-z0-9]+"), "").ifBlank { "perfil" })
-        val json = jsonSeguro(cliente.post("$base/accounts/v1/me/multiprofile", corpo.toString()))
-        val perfil = paraUsuario(perfilDe(json.optJSONObject("data") ?: json))
+        cliente.conferirTravaPost("$base/accounts/v1/me/multiprofile")
+        duvida?.takeIf { contaAtual != null && it.conta == contaAtual && relogio() - it.criadoEm < VALIDADE_PENDENTE_MS }?.let { emDuvida ->
+            val agora = perfisDe(multiprofile())
+            val achado = agora.filter { it.id !in emDuvida.idsAntes && it.nome == emDuvida.nome }.singleOrNull()
+            if (achado != null) {
+                duvida = null
+                val usuario = paraUsuario(achado)
+                if (dados.avatarUrl == null && dados.fundoUrl == null) return@withLock usuario
+                pendente = Pendente(usuario.id, relogio(), contaAtual!!)
+                return@withLock editarPerfil(usuario.id, aoCriar).also { pendente = null }
+            }
+            if (agora.none { it.id !in emDuvida.idsAntes }) {
+                duvida = null
+            } else {
+                throw ErroDados(CodigoErro.RESPOSTA_INVALIDA)
+            }
+        }
+        duvida = null
+        val jsonAntes = multiprofile()
+        val perfisAntes = perfisDe(jsonAntes)
+        val limiteLido = limiteDe(jsonAntes)
+        if (limiteLido > 0 && perfisAntes.size >= limiteLido) throw ErroDados(CodigoErro.LIMITE_PERFIS)
+        val idsAntes = perfisAntes.mapTo(HashSet()) { it.id }
+        val usernameBase = nome.lowercase().replace(Regex("[^a-z0-9]+"), "").ifBlank { "perfil" }
+        duvida = contaAtual?.let { Duvida(it, idsAntes, nome, relogio()) }
+        val json = try {
+            postarPerfil(nome, usernameBase)
+        } catch (erro: ErroDados) {
+            if (erro.status in listOf(400, 403, 404, 409, 422)) duvida = null
+            throw erro
+        }
+        val daResposta = extrairPerfil(json) { it.id !in idsAntes }
+        val perfil = if (daResposta != null) {
+            duvida = null
+            paraUsuario(daResposta)
+        } else {
+            val novos = perfisDe(multiprofile()).filter { it.id !in idsAntes }
+            val achado = novos.singleOrNull() ?: throw ErroDados(CodigoErro.RESPOSTA_INVALIDA)
+            duvida = null
+            paraUsuario(achado)
+        }
         if (dados.avatarUrl == null && dados.fundoUrl == null) return@withLock perfil
         pendente = contaAtual?.let { Pendente(perfil.id, relogio(), it) }
         editarPerfil(perfil.id, aoCriar).also { pendente = null }
+    }
+
+    private suspend fun postarPerfil(nome: String, usernameBase: String): JSONObject {
+        val url = "$base/accounts/v1/me/multiprofile"
+        val corpo = JSONObject().put("profile_name", nome).put("username", usernameBase)
+        return try {
+            jsonSeguro(cliente.post(url, corpo.toString()))
+        } catch (erro: ErroDados) {
+            if (erro.status != 400 && erro.status != 409) throw erro
+            val sufixo = java.util.UUID.randomUUID().toString().replace("-", "").take(6)
+            val unico = "${usernameBase.take(16)}$sufixo"
+            jsonSeguro(cliente.post(url, corpo.put("username", unico).toString()))
+        }
     }
 
     override suspend fun editarPerfil(perfilId: String, dados: DadosPerfilEdicao): PerfilUsuario {
@@ -157,7 +214,10 @@ class PerfisGerenciamentoCrunchyroll(
                 "$base/accounts/v1/me/multiprofile/${perfilId.codificar()}", corpo.toString(),
             ),
         )
-        val perfil = paraUsuario(perfilDe(json.optJSONObject("data") ?: json))
+        val perfil = paraUsuario(
+            extrairPerfil(json) { it.id == perfilId }
+                ?: perfisDe(multiprofile()).firstOrNull { it.id == perfilId },
+        )
         return when {
             wallpaper == null -> perfil
             wallpaper == FUNDO_PADRAO -> perfil.copy(fundo = null)
@@ -183,9 +243,12 @@ class PerfisGerenciamentoCrunchyroll(
         return perfisDe(json).firstOrNull { it.selecionado }?.id?.takeIf { it.isNotBlank() }
     }
 
+    private fun limiteDe(json: JSONObject): Int =
+        maxOf(json.optInt("max_profiles", 0), json.optInt("tier_max_profiles", 0))
+
     private suspend fun multiprofile(): JSONObject {
         val json = jsonSeguro(cliente.getPrincipal("/accounts/v1/me/multiprofile"))
-        val maximo = json.optInt("max_profiles", json.optInt("tier_max_profiles", limite))
+        val maximo = limiteDe(json)
         if (maximo > 0) limite = maximo
         return json
     }
@@ -201,6 +264,18 @@ class PerfisGerenciamentoCrunchyroll(
         return (0 until lista.length()).mapNotNull { indice ->
             lista.optJSONObject(indice)?.let(::perfilDe)
         }
+    }
+
+    private fun extrairPerfil(json: JSONObject, aceitar: (Perfil) -> Boolean): Perfil? {
+        when (val data = json.opt("data")) {
+            is JSONObject -> perfilDe(data)?.takeIf(aceitar)?.let { return it }
+            is JSONArray -> {
+                val candidatos = (0 until data.length()).mapNotNull { data.optJSONObject(it)?.let(::perfilDe) }.filter(aceitar)
+                if (candidatos.size == 1) return candidatos.single()
+            }
+            else -> Unit
+        }
+        return perfilDe(json)?.takeIf(aceitar)
     }
 
     private fun perfilDe(objeto: JSONObject): Perfil? {

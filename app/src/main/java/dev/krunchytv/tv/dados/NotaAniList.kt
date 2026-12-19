@@ -87,8 +87,15 @@ internal fun casarComCatalogo(nomes: List<String>, ano: Int, formato: String, ca
         .distinctBy { it.id }.singleOrNull()
 }
 
+internal fun nomesDeObraAniList(obra: JSONObject): List<String> {
+    val titulos = obra.optJSONObject("title")
+    val sinonimos = obra.optJSONArray("synonyms")
+    return listOfNotNull(titulos?.optString("english"), titulos?.optString("romaji")) +
+        (0 until (sinonimos?.length() ?: 0)).map { sinonimos!!.optString(it) }
+}
+
 /** POST público, sem conta nem cookie. User-Agent fixo para não enviar o modelo do aparelho. */
-private suspend fun postarNoAniList(corpo: String): String = withContext(Dispatchers.IO) {
+internal suspend fun postarNoAniList(corpo: String): String = withContext(Dispatchers.IO) {
     val conexao = URL("https://graphql.anilist.co").openConnection() as HttpURLConnection
     try {
         conexao.connectTimeout = 5_000

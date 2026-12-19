@@ -318,10 +318,13 @@ class CookR18Test {
         assertEquals(30, PreferenciasPlayer.lerRetrocederSeg(contexto))
         capturar("r18_S7_config")
 
-        // Fecha painel com Voltar -> volta à barra -> pausa -> testa Direita (+15s) e Esquerda (-30s).
+        // Fecha painel com Voltar -> foca a aba Configurações -> Baixo vai à barra -> pausa -> testa Direita (+15s) e Esquerda (-30s).
         regra.runOnUiThread { regra.activity.onBackPressedDispatcher.onBackPressed() }
+        regra.waitForIdle()
         regra.mainClock.advanceTimeBy(300L)
         regra.waitForIdle()
+        regra.onNodeWithTag("player:aba:Configuracoes").assertIsFocused()
+        pressionarManual(Key.DirectionDown)
         regra.onNodeWithTag("player:barra").assertIsFocused()
         // Pausa para congelar o relógio de reprodução durante a verificação exata dos saltos.
         pressionarManual(Key.DirectionCenter)

@@ -57,6 +57,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -111,6 +112,8 @@ import dev.krunchytv.tv.dados.TipoTrecho
 import dev.krunchytv.tv.dados.TipoTrechoPular
 import dev.krunchytv.tv.dados.TrechoPular
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.cos
@@ -215,10 +218,40 @@ fun TelaPlayer(
     /** Só para testes: aviso de áudio na tela sem motor real. */
     avisoDeTeste: String? = null,
 ) {
+    TelaPlayerComMotor(
+        repositorio = repositorio,
+        animeId = animeId,
+        episodioId = episodioId,
+        controleFaixas = controleFaixas,
+        posicaoInicialSeg = posicaoInicialSeg,
+        aoAbrirAnime = aoAbrirAnime,
+        fonteStream = fonteStream,
+        extrasReproducao = extrasReproducao,
+        legendaDeTeste = legendaDeTeste,
+        avisoDeTeste = avisoDeTeste,
+        motorDeTeste = null,
+    )
+}
+
+@Composable
+internal fun TelaPlayerComMotor(
+    repositorio: Repositorio,
+    animeId: String,
+    episodioId: String,
+    controleFaixas: ControleFaixasPlayer = remember { ControleFaixasPlayerFalso() },
+    posicaoInicialSeg: Int? = null,
+    aoAbrirAnime: (String) -> Unit = {},
+    fonteStream: FonteStream? = null,
+    extrasReproducao: ExtrasReproducao? = null,
+    legendaDeTeste: List<androidx.media3.common.text.Cue>? = null,
+    avisoDeTeste: String? = null,
+    motorDeTeste: MotorPlayer? = null,
+) {
     var anime by remember { mutableStateOf<Anime?>(null) }
     // Séries longas: só o episódio tocado e o próximo são lidos, nunca a série inteira.
     var epAtual by remember(animeId, episodioId) { mutableStateOf<Episodio?>(null) }
     var proximoEp by remember(animeId, episodioId) { mutableStateOf<Episodio?>(null) }
+    var proximoParaEpId by remember(animeId, episodioId) { mutableStateOf<String?>(null) }
     var erro by remember { mutableStateOf<String?>(null) }
     var tentativa by remember { mutableIntStateOf(0) }
     var legendaManual by remember { mutableStateOf<LegendaPedida?>(null) }
@@ -227,17 +260,32 @@ fun TelaPlayer(
     LaunchedEffect(animeId, episodioId, tentativa) {
         erro = null
         try {
-            val a = repositorio.anime(animeId)
-            // O id pode ser de outro áudio do mesmo episódio (Continuar, up_next): o repositório resolve.
-            val atual = repositorio.episodioPorId(animeId, episodioId)
-                ?: run {
-                    val primeira = repositorio.retomada(animeId)?.temporada
-                        ?: repositorio.temporadas(animeId).firstOrNull()?.numero ?: 1
-                    repositorio.episodiosDaTemporada(animeId, primeira).minByOrNull { it.numero }
+            coroutineScope {
+                val deferredAnime = async { repositorio.anime(animeId) }
+                // O id pode ser de outro áudio do mesmo episódio (Continuar, up_next): o repositório resolve.
+                val atual = repositorio.episodioPorId(animeId, episodioId)
+                    ?: run {
+                        val primeira = repositorio.retomada(animeId)?.temporada
+                            ?: repositorio.temporadas(animeId).firstOrNull()?.numero ?: 1
+                        repositorio.episodiosDaTemporada(animeId, primeira).minByOrNull { it.numero }
+                    }
+                    ?: error("Episódio $episodioId não encontrado")
+                proximoParaEpId = atual.id
+                // O próximo sai assim que o episódio atual é conhecido, sem esperar anime(animeId).
+                launch {
+                    val prox = try {
+                        repositorio.proximoEpisodio(animeId, atual)
+                    } catch (e: Exception) {
+                        if (e.cancelamentoDeVerdade()) throw e
+                        null
+                    }
+                    if (proximoParaEpId == atual.id) {
+                        proximoEp = prox
+                    }
                 }
-                ?: error("Episódio $episodioId não encontrado")
-            anime = a
-            epAtual = atual
+                anime = deferredAnime.await()
+                epAtual = atual
+            }
         } catch (e: Exception) {
             if (e.cancelamentoDeVerdade()) throw e
             android.util.Log.e("KrunchyTV", "Falha ao abrir episódio $episodioId", e)
@@ -245,15 +293,20 @@ fun TelaPlayer(
         }
     }
 
-    // O próximo vem do repositório, atravessando a virada de temporada; falha = sem próximo.
+    // Ao avançar para outro episódio dentro do player, busca o próximo dele.
     LaunchedEffect(epAtual?.id) {
         val atual = epAtual ?: return@LaunchedEffect
+        if (atual.id == proximoParaEpId) return@LaunchedEffect
+        proximoParaEpId = atual.id
         proximoEp = null
-        proximoEp = try {
+        val prox = try {
             repositorio.proximoEpisodio(animeId, atual)
         } catch (e: Exception) {
             if (e.cancelamentoDeVerdade()) throw e
             null
+        }
+        if (epAtual?.id == atual.id) {
+            proximoEp = prox
         }
     }
 
@@ -288,6 +341,7 @@ fun TelaPlayer(
                 extrasReproducao = extrasReproducao,
                 legendaDeTeste = legendaDeTeste,
                 avisoDeTeste = avisoDeTeste,
+                motorDeTeste = motorDeTeste,
             )
         }
         else -> CarregandoPlayer()
@@ -373,6 +427,7 @@ private fun PlayerConteudo(
     extrasReproducao: ExtrasReproducao? = null,
     legendaDeTeste: List<androidx.media3.common.text.Cue>? = null,
     avisoDeTeste: String? = null,
+    motorDeTeste: MotorPlayer? = null,
 ) {
     val perfilDoPlayer = LocalPerfilAtual.current
     val contexto = LocalContext.current
@@ -389,8 +444,8 @@ private fun PlayerConteudo(
         proximoEpisodio ?: resolverProximoEpisodio(todosEpisodios, episodio, proximoExtra)
     }
 
-    val motorReal = remember(episodio.id, fonteStream) {
-        if (fonteStream != null) MotorExoPlayerReal(contexto, fonteStream) else null
+    val motorReal = remember(episodio.id, fonteStream, motorDeTeste) {
+        motorDeTeste ?: if (fonteStream != null) MotorExoPlayerReal(contexto, fonteStream) else null
     }
     // ALTO 2: chaves estáveis (um controlador por episódio; autoplayExtra atualiza a propriedade sem recriar).
     val controladorReal = remember(motorReal, fonteStream) {
@@ -420,9 +475,14 @@ private fun PlayerConteudo(
     var tentativaStream by remember(episodio.id) { mutableIntStateOf(0) }
     val focoErroStream = remember { FocusRequester() }
 
+    var temDuracaoReal by remember(episodio.id, motorReal) {
+        mutableStateOf(episodio.duracaoSeg > 0 || (motorReal != null && motorReal.duracaoSeg > 0))
+    }
     var duracaoReal by remember(episodio.id) { mutableIntStateOf(episodio.duracaoSeg.coerceAtLeast(1)) }
     val duracao = duracaoReal.coerceAtLeast(1)
-    val inicioReal = (posicaoInicialOverride ?: episodio.progressoSeg).coerceIn(0, duracao)
+    val inicioReal = (posicaoInicialOverride ?: episodio.progressoSeg).let { p ->
+        if (temDuracaoReal) p.coerceIn(0, duracao) else p.coerceAtLeast(0)
+    }
     var posicao by remember { mutableIntStateOf(inicioReal) }
     var pausado by remember { mutableStateOf(false) }
     var controles by remember { mutableStateOf(true) }
@@ -432,7 +492,7 @@ private fun PlayerConteudo(
     var interacao by remember { mutableIntStateOf(0) }
     var retomando by remember { mutableStateOf(posicaoInicialOverride == null && episodio.progressoSeg > 0) }
     var barraFocada by remember { mutableStateOf(false) }
-    var previewSeekSeg by remember { mutableStateOf<Int?>(null) }
+    var previewSeekSeg by remember(episodio.id) { mutableStateOf<Int?>(null) }
     var miniaturaSeek by remember { mutableStateOf<ImageBitmap?>(null) }
     var jobMiniaturaSeek by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var raizFocada by remember { mutableStateOf(false) }
@@ -441,34 +501,43 @@ private fun PlayerConteudo(
     var jobFocoManual by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var abaAberta by remember { mutableStateOf<AbaPlayer?>(null) }
     var pedidoFocoPainelSeq by remember { mutableIntStateOf(0) }
-    var proximoCancelado by remember { mutableStateOf(false) }
 
     LaunchedEffect(episodio.id, extrasReproducao) {
         val extras = extrasReproducao ?: return@LaunchedEffect
-        runCatching {
-            extras.trechosParaPular(episodio.id).map { t ->
-                val tipo = when (t.tipo) {
-                    TipoTrecho.ABERTURA -> TipoTrechoPular.Abertura
-                    TipoTrecho.RECAP -> TipoTrechoPular.Recapitulacao
-                    TipoTrecho.CREDITOS -> TipoTrechoPular.Creditos
-                    TipoTrecho.PREVIA -> TipoTrechoPular.Previa
+        launch {
+            runCatching {
+                extras.trechosParaPular(episodio.id).map { t ->
+                    val tipo = when (t.tipo) {
+                        TipoTrecho.ABERTURA -> TipoTrechoPular.Abertura
+                        TipoTrecho.RECAP -> TipoTrechoPular.Recapitulacao
+                        TipoTrecho.CREDITOS -> TipoTrechoPular.Creditos
+                        TipoTrecho.PREVIA -> TipoTrechoPular.Previa
+                    }
+                    TrechoPular(tipo, t.inicio, t.fim)
                 }
-                TrechoPular(tipo, t.inicio, t.fim)
-            }
-        }.onSuccess { carregados ->
-            if (carregados.isNotEmpty()) {
-                if (topoFocado) {
-                    // Extras chegaram atrasados enquanto o usuário já navega nas abas/botões do topo:
-                    // marca o trecho atual como já tratado para não roubar o foco da navegação.
-                    ultimoTrechoFocadoAuto = carregados.firstOrNull { posicao in it.inicioSeg until it.fimSeg }
+            }.onSuccess { carregados ->
+                if (carregados.isNotEmpty()) {
+                    if (topoFocado) {
+                        // Extras chegaram atrasados enquanto o usuário já navega nas abas/botões do topo:
+                        // marca o trecho atual como já tratado para não roubar o foco da navegação.
+                        ultimoTrechoFocadoAuto = carregados.firstOrNull { posicao in it.inicioSeg until it.fimSeg }
+                    }
+                    trechosExtras = carregados
                 }
-                trechosExtras = carregados
-            }
+            }.onFailure { if (it.cancelamentoDeVerdade()) throw it }
         }
         if (proximoEpisodio == null) {
-            runCatching { extras.proximoEpisodio(episodio.id) }.onSuccess { proximoExtra = it }
+            launch {
+                runCatching { extras.proximoEpisodio(episodio.id) }
+                    .onSuccess { proximoExtra = it }
+                    .onFailure { if (it.cancelamentoDeVerdade()) throw it }
+            }
         }
-        runCatching { extras.autoplayAtivo() }.onSuccess { autoplayExtra = it }
+        launch {
+            runCatching { extras.autoplayAtivo() }
+                .onSuccess { autoplayExtra = it }
+                .onFailure { if (it.cancelamentoDeVerdade()) throw it }
+        }
     }
 
     LaunchedEffect(episodio.id, controladorReal, tentativaStream) {
@@ -602,10 +671,39 @@ private fun PlayerConteudo(
     var puloAvancarSeg by remember { mutableIntStateOf(PreferenciasPlayer.lerAvancarSeg(contexto)) }
     var puloRetrocederSeg by remember { mutableIntStateOf(PreferenciasPlayer.lerRetrocederSeg(contexto)) }
 
-    fun alterarPosicao(novaPosicaoSeg: Int) {
+    var seekInicialConfirmado by remember(episodio.id, motorReal) { mutableStateOf(inicioReal == 0) }
+    var tentativasAposPrimeiroQuadro by remember(episodio.id, motorReal) { mutableIntStateOf(0) }
+
+    var puloAutoCanceladoTrecho by remember(episodio.id) { mutableStateOf<TrechoPular?>(null) }
+    var ultimoSeekManualAlvo by remember(episodio.id) { mutableStateOf<Pair<Int, Long>?>(null) }
+    val retomadaPertoDoFim = temDuracaoReal && inicioReal > 0 && (duracao - inicioReal) <= 15
+    var proximoAutoCancelado by remember(episodio.id) { mutableStateOf(false) }
+
+    fun alterarPosicao(novaPosicaoSeg: Int, manual: Boolean = false) {
         val segura = novaPosicaoSeg.coerceIn(0, duracao)
+        seekInicialConfirmado = true
+        if (manual) {
+            if (retomadaPertoDoFim) {
+                proximoAutoCancelado = true
+            }
+            ultimoSeekManualAlvo = segura to android.os.SystemClock.uptimeMillis()
+            val trechoNoSeek = trechosEfetivos.firstOrNull { segura in it.inicioSeg until it.fimSeg }
+            val trechoAtualPos = trechosEfetivos.firstOrNull { posicao in it.inicioSeg until it.fimSeg }
+            if (trechoNoSeek != null) {
+                puloAutoCanceladoTrecho = trechoNoSeek
+            } else if (trechoAtualPos != null) {
+                puloAutoCanceladoTrecho = trechoAtualPos
+            }
+        }
         posicao = segura
         controladorReal?.buscarPara(segura)
+    }
+
+    LaunchedEffect(previewSeekSeg) {
+        if (previewSeekSeg != null) {
+            delay(1200L)
+            previewSeekSeg = null
+        }
     }
 
     /** Trickplay: mostra a miniatura (quando existe) e o tempo da posição do seek na barra. */
@@ -656,7 +754,8 @@ private fun PlayerConteudo(
     val focoProximoBtn = remember { FocusRequester() }
     val focoPularTrecho = remember { FocusRequester() }
     val focoCardProximo = remember { FocusRequester() }
-    val focoPrimeiraOpcaoPainel = remember { FocusRequester() }
+    val focosPainelPorAba = remember { AbaPlayer.entries.associateWith { FocusRequester() } }
+    fun focoPainel(aba: AbaPlayer): FocusRequester = focosPainelPorAba.getValue(aba)
     val focoRaiz = remember { FocusRequester() }
 
     val reduzirMovimento = LocalReduzirMovimento.current
@@ -682,16 +781,11 @@ private fun PlayerConteudo(
     val trechoAtivo: TrechoPular? = remember(trechosEfetivos, posicao) {
         trechosEfetivos.firstOrNull { posicao in it.inicioSeg until it.fimSeg }
     }
+    val ehTrechoAuto = trechoAtivo != null &&
+        (trechoAtivo.tipo == TipoTrechoPular.Abertura || trechoAtivo.tipo == TipoTrechoPular.Creditos)
+    val puloAutoAtivo = pularAberturaAuto && ehTrechoAuto && puloAutoCanceladoTrecho != trechoAtivo
 
-    // R22 B: Pular abertura e créditos automaticamente quando ligado em Ajustes > Reprodução.
-    LaunchedEffect(trechoAtivo, pularAberturaAuto) {
-        val trecho = trechoAtivo
-        if (pularAberturaAuto && trecho != null &&
-            (trecho.tipo == TipoTrechoPular.Abertura || trecho.tipo == TipoTrechoPular.Creditos)
-        ) {
-            alterarPosicao(trecho.fimSeg)
-        }
-    }
+    val videoApareceu = motorReal?.primeiroQuadroRenderizado ?: true
 
     // R20 C2: cartão de próximo episódio aparece nos créditos finais ou nos últimos 15 s.
     val inicioCreditos = remember(trechosEfetivos, duracao) {
@@ -699,10 +793,9 @@ private fun PlayerConteudo(
             ?: (duracao - 15).coerceAtLeast(0)
     }
     // O Próximo conta desde que o momento chega, mesmo com menu aberto (aí só fica escondido).
-    val cardProximoAtivo = proximoEfetivo != null && !proximoCancelado && posicao >= inicioCreditos
+    val cardProximoAtivo = temDuracaoReal && videoApareceu && proximoEfetivo != null && posicao >= inicioCreditos && !proximoAutoCancelado
     val mostrarCardProximo = cardProximoAtivo && abaAberta == null
-    val segundosRestantesProximo = (duracao - posicao).coerceAtLeast(0)
-    val mostrarBotaoPularTrecho = trechoAtivo != null && abaAberta == null
+    val mostrarBotaoPularTrecho = videoApareceu && trechoAtivo != null && abaAberta == null
     var pularTrechoFocado by remember { mutableStateOf(false) }
     var proximoFocado by remember { mutableStateOf(false) }
 
@@ -711,13 +804,18 @@ private fun PlayerConteudo(
     // Esgotado, o botão só reaparece enquanto a interface está aberta, sem nova contagem.
     var contagemPular by remember { mutableStateOf(ContagemBotao(5_000L)) }
     var contagemProximo by remember { mutableStateOf(ContagemBotao(12_000L)) }
+    val segundosRestantesProximo = if (retomadaPertoDoFim) {
+        ((contagemProximo.totalMs - contagemProximo.decorridoMs + 999L) / 1000L).toInt().coerceAtLeast(0)
+    } else {
+        (duracao - posicao).coerceAtLeast(0)
+    }
     var prazoPosPular by remember { mutableStateOf<ContagemBotao?>(null) }
     var cliquesPular by remember { mutableIntStateOf(0) }
     val interfaceAberta = controles || abaAberta != null
-    // Player limpo = controles ocultos, nenhum menu e não pausado (Voltar esconde os controles na pausa).
-    fun playerLimpo() = !controles && abaAberta == null && !pausado
-    val pularVisivel = contagemPular.visivel(interfaceAberta)
-    val proximoVisivel = contagemProximo.visivel(interfaceAberta) &&
+    // Player limpo = controles ocultos, nenhum menu, não pausado e primeiro quadro já exibido.
+    fun playerLimpo() = !controles && abaAberta == null && !pausado && videoApareceu
+    val pularVisivel = if (puloAutoAtivo) true else contagemPular.visivel(interfaceAberta)
+    val proximoVisivel = !proximoAutoCancelado && contagemProximo.visivel(interfaceAberta) &&
         prazoPosPular?.visivel(interfaceAberta) != false
     // Ajustes 3: progresso DENTRO do botão Pular (só enquanto ainda há tempo).
     val pularMostraProgresso = !contagemPular.esgotada
@@ -728,10 +826,14 @@ private fun PlayerConteudo(
     LaunchedEffect(trechoAtivo?.tipo, trechoAtivo?.inicioSeg) {
         val nova = ContagemBotao(5_000L)
         contagemPular = nova
-        if (trechoAtivo == null) return@LaunchedEffect
+        val trecho = trechoAtivo ?: return@LaunchedEffect
         while (!nova.esgotada) {
             delay(32L)
             nova.avancar(32L, playerLimpo())
+        }
+        val ehAuto = trecho.tipo == TipoTrechoPular.Abertura || trecho.tipo == TipoTrechoPular.Creditos
+        if (pularAberturaAuto && ehAuto && puloAutoCanceladoTrecho != trecho && trechoAtivo == trecho) {
+            alterarPosicao(trecho.fimSeg)
         }
     }
     LaunchedEffect(cardProximoAtivo, proximoEfetivo?.id) {
@@ -765,7 +867,7 @@ private fun PlayerConteudo(
         focoProximoBtn -> "proximo"
         focoCardProximo -> "cardProximo"
         focoPular90 -> "pular90"
-        focoPrimeiraOpcaoPainel -> "painel"
+        in focosPainelPorAba.values -> "painel"
         focosAbas[AbaPlayer.Info] -> "info"
         focosAbas[AbaPlayer.Legendas] -> "legendas"
         focosAbas[AbaPlayer.Audio] -> "audio"
@@ -890,12 +992,13 @@ private fun PlayerConteudo(
         }
     }
 
-    // R23-3: ao abrir um painel com opções via OK, foca a 1ª opção assim que o painel entrar em cena.
+    // R23-3: ao abrir um painel com opções via OK, foca a 1ª opção assim que o painel entrar em cena
+    // (Legendas, Áudio e Qualidade focam a opção atual dentro de ListaOpcoesFocaveisPlayer).
     LaunchedEffect(pedidoFocoPainelSeq) {
         val aberta = abaAberta
-        if (pedidoFocoPainelSeq > 0 && aberta != null && aberta != AbaPlayer.Info) {
+        if (pedidoFocoPainelSeq > 0 && aberta == AbaPlayer.Configuracoes) {
             tentarFocarRepetindo(tentativas = 6, continuar = { abaAberta == aberta }) {
-                focoPrimeiraOpcaoPainel.tentarFocar()
+                focoPainel(aberta).tentarFocar()
             }
         }
     }
@@ -905,10 +1008,31 @@ private fun PlayerConteudo(
         if (motorReal != null) {
             while (true) {
                 delay(500L)
+                if (!motorReal.primeiroQuadroRenderizado) continue
                 val posReal = motorReal.posicaoAtualSeg
-                if (posReal != posicao) posicao = posReal
                 val durExo = motorReal.duracaoSeg
-                if (durExo > 0 && durExo != duracaoReal) duracaoReal = durExo
+                if (durExo > 0) {
+                    temDuracaoReal = true
+                    if (durExo != duracaoReal) duracaoReal = durExo
+                }
+                if (!seekInicialConfirmado) {
+                    tentativasAposPrimeiroQuadro++
+                    val pertoDaRetomada = kotlin.math.abs(posReal - inicioReal) <= 15
+                    // Preserva inicioReal até o seek chegar perto da retomada ou esgotar o prazo curto (~2 s).
+                    if (!pertoDaRetomada && tentativasAposPrimeiroQuadro < 4) continue
+                    seekInicialConfirmado = true
+                }
+                val pendente = ultimoSeekManualAlvo
+                if (pendente != null) {
+                    val (alvoSeek, instanteSeek) = pendente
+                    val agora = android.os.SystemClock.uptimeMillis()
+                    val chegouPerto = kotlin.math.abs(posReal - alvoSeek) <= 2
+                    if (!chegouPerto && (agora - instanteSeek) < 1200L) {
+                        continue
+                    }
+                    ultimoSeekManualAlvo = null
+                }
+                if (posReal != posicao) posicao = posReal
             }
         } else {
             while (!pausado && posicao < duracao) {
@@ -919,9 +1043,28 @@ private fun PlayerConteudo(
     }
 
     // R20 C2: Ao acabar o episódio, segue automaticamente para o próximo se reproducaoAutomatica estiver ativa.
-    LaunchedEffect(posicao, duracao, proximoEfetivo, proximoCancelado, reproduzirProximoAuto) {
-        val proximo = proximoEfetivo
-        if (posicao >= duracao && proximo != null && !proximoCancelado && reproduzirProximoAuto) {
+    // T1 (B3): Ao retomar nos últimos 15 s, espera a contagem inteira de Próximo (12 s) antes de trocar.
+    LaunchedEffect(
+        videoApareceu,
+        temDuracaoReal,
+        posicao,
+        duracao,
+        proximoEfetivo,
+        reproduzirProximoAuto,
+        retomadaPertoDoFim,
+        contagemProximo.esgotada,
+        proximoAutoCancelado,
+    ) {
+        if (!videoApareceu || !temDuracaoReal || proximoAutoCancelado) return@LaunchedEffect
+        if (motorReal != null && motorReal.duracaoSeg <= 0) return@LaunchedEffect
+        val proximo = proximoEfetivo ?: return@LaunchedEffect
+        if (!reproduzirProximoAuto) return@LaunchedEffect
+        val podeAvancar = if (retomadaPertoDoFim) {
+            contagemProximo.esgotada
+        } else {
+            posicao >= duracao
+        }
+        if (podeAvancar) {
             aoIrParaProximo(proximo)
         }
     }
@@ -941,19 +1084,27 @@ private fun PlayerConteudo(
         }
     }
 
-    // R18-6: Voltar com aba aberta fecha a aba; com controles visíveis esconde tudo (controles, título e pausa);
+    // R18-6: Voltar com aba aberta fecha a aba e foca a pílula dela; com controles visíveis esconde tudo;
     // com tudo escondido deixa o BackHandler do App sair do player.
     BackHandler(enabled = abaAberta != null) {
+        val aba = abaAberta ?: return@BackHandler
         abaAberta = null
-        topoFocado = false
-        focarComRetry(focoBarra, continuar = { controles })
+        topoFocado = true
+        focarComRetry(focosAbas.getValue(aba), continuar = { controles })
     }
 
     BackHandler(enabled = abaAberta == null && controles) {
+        if (retomadaPertoDoFim && cardProximoAtivo && !proximoAutoCancelado) {
+            proximoAutoCancelado = true
+        }
         controles = false
         retomando = false
         topoFocado = false
         focarComRetry(focoRaiz, continuar = { !controles })
+    }
+
+    BackHandler(enabled = abaAberta == null && !controles && retomadaPertoDoFim && cardProximoAtivo && proximoVisivel && !proximoAutoCancelado) {
+        proximoAutoCancelado = true
     }
 
     Box(
@@ -988,7 +1139,11 @@ private fun PlayerConteudo(
                             }
                             Key.DirectionCenter, Key.Enter -> {
                                 if (trechoAtivo != null) {
-                                    alterarPosicao(trechoAtivo.fimSeg)
+                                    if (puloAutoAtivo && !contagemPular.esgotada) {
+                                        puloAutoCanceladoTrecho = trechoAtivo
+                                    } else {
+                                        alterarPosicao(trechoAtivo.fimSeg)
+                                    }
                                 } else {
                                     destinoAoMostrarControles = focoBarra
                                     topoFocado = false
@@ -1026,7 +1181,7 @@ private fun PlayerConteudo(
             }
             .focusable(),
     ) {
-        if (motorReal != null) {
+        if (motorReal is MotorExoPlayerReal) {
             // As falas vão para a camada de legenda própria (acima do degradê); no Personalizado, ASS traz a
             // própria linha em cada fala e ela é trocada pela escolhida.
             DisposableEffect(motorReal, estiloLegendaEfetivo, alturaTelaDp, larguraTextoPx) {
@@ -1171,7 +1326,7 @@ private fun PlayerConteudo(
                                     focoPular90
                                 },
                                 baixo = when {
-                                    estaAberta && temListaOpcoes -> focoPrimeiraOpcaoPainel
+                                    estaAberta && temListaOpcoes -> focoPainel(aba)
                                     mostrarCardProximo && proximoVisivel -> focoCardProximo
                                     mostrarBotaoPularTrecho && pularVisivel -> focoPularTrecho
                                     else -> focoBarra
@@ -1323,9 +1478,10 @@ private fun PlayerConteudo(
                             aoAbrirQualidade = {
                                 interacao++
                                 abaAberta = AbaPlayer.Qualidade
-                                focarComRetry(focosAbas.getValue(AbaPlayer.Qualidade), continuar = { controles })
+                                pedidoFocoPainelSeq++
                             },
-                            focoPrimeiraOpcao = focoPrimeiraOpcaoPainel,
+                            focoPrimeiraOpcaoPorAba = focosPainelPorAba,
+                            pedidoFocoSeq = pedidoFocoPainelSeq,
                             aoVoltarParaAba = {
                                 // Subir do menu para a aba fecha o menu (não deixa o painel aberto atrás).
                                 abaAberta = null
@@ -1348,8 +1504,8 @@ private fun PlayerConteudo(
                             } else null,
                             aoFecharPainel = {
                                 abaAberta = null
-                                topoFocado = false
-                                focarComRetry(focoBarra, continuar = { controles })
+                                topoFocado = true
+                                focarComRetry(focosAbas.getValue(aberta), continuar = { controles })
                             },
                             focarAlvo = { focarComRetry(it, continuar = { controles }) },
                         )
@@ -1408,7 +1564,8 @@ private fun PlayerConteudo(
                         animationSpec = tweenMov(180),
                         label = "alturaBarraPlayer",
                     )
-                    val fracaoAssistido = (posicao.toFloat() / duracao).coerceIn(0f, 1f)
+                    val tempoExibido = previewSeekSeg ?: posicao
+                    val fracaoAssistido = (tempoExibido.toFloat() / duracao).coerceIn(0f, 1f)
                     val bufferSeg = controleFaixasEfetivo.posicaoBufferSeg
                     val fracaoBuffer = if (bufferSeg != null) {
                         (bufferSeg.toFloat() / duracao).coerceIn(fracaoAssistido, 1f)
@@ -1481,13 +1638,13 @@ private fun PlayerConteudo(
                                         when (evento.key) {
                                             Key.DirectionLeft -> {
                                                 val alvo = (posicao - puloRetrocederSeg).coerceIn(0, duracao)
-                                                alterarPosicao(alvo)
+                                                alterarPosicao(alvo, manual = true)
                                                 mostrarPreview(alvo)
                                                 true
                                             }
                                             Key.DirectionRight -> {
                                                 val alvo = (posicao + puloAvancarSeg).coerceIn(0, duracao)
-                                                alterarPosicao(alvo)
+                                                alterarPosicao(alvo, manual = true)
                                                 mostrarPreview(alvo)
                                                 true
                                             }
@@ -1554,14 +1711,14 @@ private fun PlayerConteudo(
                     Row(Modifier.fillMaxWidth()) {
                         Texto(
                             // Durante o seek sem BIF, o tempo da esquerda acompanha a posição do seek.
-                            formatarTempo(previewSeekSeg ?: posicao),
+                            formatarTempo(tempoExibido),
                             estiloTempo,
                             Color.White.copy(alpha = 0.96f),
                             modifier = Modifier.testTag("player:tempoDecorrido"),
                             numerosFixos = true,
                         )
                         Spacer(Modifier.weight(1f))
-                        Texto("-${formatarTempo(duracao - posicao)}", estiloTempo, Color.White.copy(alpha = 0.96f), modifier = Modifier.testTag("player:tempoRestante"), numerosFixos = true)
+                        Texto("-${formatarTempo((duracao - tempoExibido).coerceAtLeast(0))}", estiloTempo, Color.White.copy(alpha = 0.96f), modifier = Modifier.testTag("player:tempoRestante"), numerosFixos = true)
                     }
                 }
             }
@@ -1618,11 +1775,15 @@ private fun PlayerConteudo(
                     },
                     aoClicar = {
                         interacao++
-                        cliquesPular++
-                        alterarPosicao(trechoAtual.fimSeg)
-                        topoFocado = false
-                        if (controles) focarComRetry(focoBarra, continuar = { controles })
-                        else focarComRetry(focoRaiz, continuar = { !controles })
+                        if (puloAutoAtivo && !contagemPular.esgotada) {
+                            puloAutoCanceladoTrecho = trechoAtivo
+                        } else {
+                            cliquesPular++
+                            alterarPosicao(trechoAtual.fimSeg)
+                            topoFocado = false
+                            if (controles) focarComRetry(focoBarra, continuar = { controles })
+                            else focarComRetry(focoRaiz, continuar = { !controles })
+                        }
                     },
                 )
             }
@@ -2169,7 +2330,9 @@ internal fun PainelAbaPlayer(
     puloRetrocederSeg: Int,
     aoEscolherRetrocederSeg: (Int) -> Unit,
     aoAbrirQualidade: () -> Unit,
-    focoPrimeiraOpcao: FocusRequester,
+    focoPrimeiraOpcaoPorAba: Map<AbaPlayer, FocusRequester> = emptyMap(),
+    focoPrimeiraOpcao: FocusRequester = remember { FocusRequester() },
+    pedidoFocoSeq: Int = 0,
     aoVoltarParaAba: () -> Unit,
     aoIrAbaAnterior: (() -> Unit)?,
     aoIrAbaSeguinte: (() -> Unit)?,
@@ -2188,11 +2351,19 @@ internal fun PainelAbaPlayer(
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        when (aba) {
+        androidx.compose.animation.Crossfade(
+            targetState = aba,
+            animationSpec = tweenMov(120),
+            label = "crossfadePainelPlayer",
+        ) { abaAtual ->
+        val focoPrimeiraDoPainel = focoPrimeiraOpcaoPorAba[abaAtual] ?: focoPrimeiraOpcao
+        Box(Modifier.focusProperties { canFocus = abaAtual == aba }) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        when (abaAtual) {
             AbaPlayer.Info -> {
                 Texto(
                     texto = anime.titulo,
-                    estilo = Textos.metaDestaque.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                    estilo = Textos.metaDestaque.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
                     cor = Color.White.copy(alpha = 0.60f),
                 )
                 Texto(
@@ -2204,7 +2375,7 @@ internal fun PainelAbaPlayer(
                     ?: "Este episódio não tem descrição."
                 Texto(
                     texto = descricaoEp,
-                    estilo = Textos.sinopseDestaque.copy(fontSize = 12.sp, lineHeight = 17.sp),
+                    estilo = Textos.sinopseDestaque.copy(fontSize = 14.sp, lineHeight = 19.sp),
                     cor = Color.White.copy(alpha = 0.80f),
                     maxLinhas = 5,
                     overflow = TextOverflow.Ellipsis,
@@ -2217,7 +2388,7 @@ internal fun PainelAbaPlayer(
                 ).joinToString(" · ")
                 Texto(
                     texto = metaExtra,
-                    estilo = Textos.metaDestaque.copy(fontSize = 11.sp),
+                    estilo = Textos.metaDestaque.copy(fontSize = 14.sp),
                     cor = Color.White.copy(alpha = 0.55f),
                 )
             }
@@ -2228,7 +2399,8 @@ internal fun PainelAbaPlayer(
                     opcoes = opcoesLegendas,
                     selecionada = legendaSelecionada,
                     prefixoTag = "player:legenda",
-                    focoPrimeiro = focoPrimeiraOpcao,
+                    focoPrimeiro = focoPrimeiraDoPainel,
+                    pedidoFocoSeq = pedidoFocoSeq,
                     aoSubirTopo = aoVoltarParaAba,
                     maxRolaveis = 5,
                     aoFechar = aoFecharPainel,
@@ -2246,7 +2418,8 @@ internal fun PainelAbaPlayer(
                     prefixoTag = "player:audio",
                     maxRolaveis = 5,
                     primeiroFixo = false,
-                    focoPrimeiro = focoPrimeiraOpcao,
+                    focoPrimeiro = focoPrimeiraDoPainel,
+                    pedidoFocoSeq = pedidoFocoSeq,
                     aoSubirTopo = aoVoltarParaAba,
                     aoFechar = aoFecharPainel,
                     aoEscolher = aoEscolherAudio,
@@ -2266,7 +2439,8 @@ internal fun PainelAbaPlayer(
                     indisponiveis = controleFaixas.qualidadesIndisponiveis,
                     selecionada = controleFaixas.qualidadeAtual,
                     prefixoTag = "player:qualidade",
-                    focoPrimeiro = focoPrimeiraOpcao,
+                    focoPrimeiro = focoPrimeiraDoPainel,
+                    pedidoFocoSeq = pedidoFocoSeq,
                     aoSubirTopo = aoVoltarParaAba,
                     aoFechar = aoFecharPainel,
                     aoEscolher = { controleFaixas.selecionarQualidade(it) },
@@ -2282,7 +2456,7 @@ internal fun PainelAbaPlayer(
                     puloRetrocederSeg = puloRetrocederSeg,
                     aoEscolherRetrocederSeg = aoEscolherRetrocederSeg,
                     aoAbrirQualidade = aoAbrirQualidade,
-                    focoPrimeiro = focoPrimeiraOpcao,
+                    focoPrimeiro = focoPrimeiraDoPainel,
                     aoSubirTopo = aoVoltarParaAba,
                     aoEsquerdaAba = aoIrAbaAnterior,
                     aoFechar = aoFecharPainel,
@@ -2291,6 +2465,9 @@ internal fun PainelAbaPlayer(
                     aoMudarEstiloTemporario = aoMudarEstiloTemporario,
                 )
             }
+        }
+        }
+        }
         }
     }
 }
@@ -2302,6 +2479,7 @@ private fun ListaOpcoesFocaveisPlayer(
     selecionada: String,
     prefixoTag: String,
     focoPrimeiro: FocusRequester,
+    pedidoFocoSeq: Int = 0,
     aoSubirTopo: () -> Unit,
     aoFechar: () -> Unit,
     aoEscolher: (String) -> Unit,
@@ -2316,7 +2494,14 @@ private fun ListaOpcoesFocaveisPlayer(
     val focos = remember(opcoes) {
         opcoes.indices.map { i -> if (i == 0) focoPrimeiro else FocusRequester() }
     }
-    Texto(titulo, Textos.botao.copy(fontSize = 12.sp), Cores.texto72)
+    LaunchedEffect(pedidoFocoSeq, opcoes) {
+        if (pedidoFocoSeq > 0 && opcoes.isNotEmpty()) {
+            val idxAtual = opcoes.indexOf(selecionada).coerceAtLeast(0)
+            withFrameNanos { }
+            tentarFocarRepetindo(tentativas = 16, intervaloMs = 16L) { focos[idxAtual].tentarFocar() }
+        }
+    }
+    Texto(titulo, Textos.botao.copy(fontSize = 14.sp), Cores.texto72)
     val item: @Composable (Int, String) -> Unit = { idx, opcao ->
         val marcada = opcao == selecionada
         ItemOpcaoPlayer(
@@ -2363,14 +2548,14 @@ private fun ListaOpcoesFocaveisPlayer(
     if (mensagemVazia != null) {
         Texto(
             texto = mensagemVazia,
-            estilo = Textos.metaDestaque.copy(fontSize = 12.sp),
+            estilo = Textos.metaDestaque.copy(fontSize = 14.sp),
             cor = Cores.texto72,
             modifier = Modifier.testTag("$prefixoTag:vazio"),
         )
     }
 }
 
-internal val AlturaItemOpcao = 36.dp
+internal val AlturaItemOpcao = 56.dp
 
 /** Rola só o necessário para o item focado aparecer (a animação é a padrão do Compose). */
 @OptIn(ExperimentalFoundationApi::class)
@@ -2410,7 +2595,7 @@ internal fun ItemOpcaoPlayer(
                         // Dentro do menu, Esquerda/Direita não fazem nada;
                         // o usuário sai subindo além do topo ou com Voltar.
                         Key.DirectionLeft, Key.DirectionRight -> true
-                        Key.Back, Key.Escape -> { aoFechar(); true }
+                        Key.Escape -> { aoFechar(); true }
                         else -> false
                     }
                 } else false
@@ -2428,7 +2613,7 @@ internal fun ItemOpcaoPlayer(
         Texto(
             texto = rotulo,
             estilo = Textos.metaDestaque.copy(
-                fontSize = 13.sp,
+                fontSize = 16.sp,
                 fontWeight = if (marcada || focado) FontWeight.SemiBold else FontWeight.Normal,
             ),
             cor = corTexto,
@@ -2440,7 +2625,7 @@ internal fun ItemOpcaoPlayer(
             if (!detalheDireita.isNullOrBlank()) {
                 Texto(
                     texto = detalheDireita,
-                    estilo = Textos.metaDestaque.copy(fontSize = 12.sp),
+                    estilo = Textos.metaDestaque.copy(fontSize = 14.sp),
                     cor = if (focado) Cores.focoTexto.copy(alpha = 0.78f) else Cores.texto72,
                 )
             }
@@ -2505,7 +2690,7 @@ private fun PainelConfiguracoesPlayer(
     )
 
     Spacer(Modifier.height(4.dp))
-    Texto("Pular", Textos.botao.copy(fontSize = 11.sp), Cores.texto72)
+    Texto("Pular", Textos.botao.copy(fontSize = 14.sp), Cores.texto72)
     LinhaChipsPulo(
         rotulo = "Avançar",
         opcoes = opcoesPulo,
@@ -2535,7 +2720,7 @@ private fun PainelConfiguracoesPlayer(
 
     Spacer(Modifier.height(4.dp))
     Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.10f)))
-    Texto("Informações da reprodução", Textos.botao.copy(fontSize = 11.sp), Cores.texto72)
+    Texto("Informações da reprodução", Textos.botao.copy(fontSize = 14.sp), Cores.texto72)
     LinhaStatPlayer("Resolução", info.resolucao)
     LinhaStatPlayer("Taxa de bits", info.taxaBits)
     LinhaStatPlayer("Codec", info.codec)
@@ -2562,7 +2747,7 @@ private fun LinhaChipsPulo(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Texto(rotulo, Textos.metaDestaque.copy(fontSize = 12.sp), Cores.texto)
+        Texto(rotulo, Textos.metaDestaque.copy(fontSize = 14.sp), Cores.texto)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             opcoes.forEachIndexed { idx, seg ->
                 val ativo = seg == selecionado
@@ -2590,7 +2775,7 @@ private fun LinhaChipsPulo(
                                     }
                                     Key.DirectionUp -> { aoSubir(); true }
                                     Key.DirectionDown -> { aoDescer(); true }
-                                    Key.Back, Key.Escape -> { aoFechar(); true }
+                                    Key.Escape -> { aoFechar(); true }
                                     else -> false
                                 }
                             } else false
@@ -2607,7 +2792,7 @@ private fun LinhaChipsPulo(
                     Texto(
                         texto = "${seg}s",
                         estilo = Textos.metaDestaque.copy(
-                            fontSize = 11.sp,
+                            fontSize = 14.sp,
                             fontWeight = if (ativo || focado) FontWeight.SemiBold else FontWeight.Normal,
                         ),
                         cor = corTexto,
@@ -2630,10 +2815,10 @@ private fun LinhaStatPlayer(rotulo: String, valor: String?) {
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Texto(rotulo, Textos.metaDestaque.copy(fontSize = 11.sp), Color.White.copy(alpha = 0.60f))
+        Texto(rotulo, Textos.metaDestaque.copy(fontSize = 14.sp), Color.White.copy(alpha = 0.60f))
         Texto(
             texto = valor?.takeIf { it.isNotBlank() } ?: "—",
-            estilo = Textos.metaDestaque.copy(fontSize = 11.sp),
+            estilo = Textos.metaDestaque.copy(fontSize = 14.sp),
             cor = Color.White.copy(alpha = 0.88f),
             numerosFixos = true,
         )
