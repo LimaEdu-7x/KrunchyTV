@@ -80,6 +80,12 @@ class SessaoSegura(
     private val armazenamento: ArmazenamentoSeguro,
     private val criptografia: Criptografia,
 ) {
+    internal fun lerDadoLocal(nome: String): String? = armazenamento.ler(nome)
+
+    internal fun guardarDadoLocal(nome: String, valor: String) = armazenamento.gravarJa(nome, valor)
+
+    internal fun apagarDadoLocal(nome: String) = armazenamento.apagar(nome)
+
     fun guardar(token: String) = gravar(ATIVO, token)
 
     fun token(): String? = ler(ATIVO)

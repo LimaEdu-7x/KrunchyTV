@@ -124,10 +124,13 @@ class Aj5Test {
         regra.waitForIdle()
     }
 
-    // P3: Próximo 25% menor (largura <= 260 dp), desce 64 dp quando o Pular créditos some.
+    // P3: Próximo 25% menor (largura <= 260 dp); ambos permanecem enquanto os créditos estão ativos.
     @Test
-    fun proximoMenorDesceQuandoPularCreditosSome() {
+    fun proximoMenorMantemPosicaoEnquantoPularCreditosFicaVisivel() {
+        dev.krunchytv.tv.ui.PreferenciasApp.salvarPularAberturaAuto(regra.activity, false)
         montarPlayer(1310)
+        regra.mainClock.advanceTimeBy(300L)
+        regra.waitForIdle()
         val antes = regra.onNodeWithTag("player:cardProximo").getBoundsInRoot()
         val larguraAntes = antes.right.value - antes.left.value
         assertTrue(
@@ -137,18 +140,19 @@ class Aj5Test {
         // Os controles abertos ao entrar congelam os botões (v0.9.6): só depois de sumirem o tempo corre.
         regra.mainClock.advanceTimeBy(5_000L)
         regra.waitForIdle()
-        // Deixa o Pular créditos sumir (5 s) e a animação de descida terminar.
+        // A contagem automática termina, mas o botão manual permanece durante os créditos.
         regra.mainClock.advanceTimeBy(5_200L)
         regra.waitForIdle()
         regra.mainClock.advanceTimeBy(400L)
         regra.waitForIdle()
-        regra.onNodeWithTag("player:pularTrecho").assertDoesNotExist()
+        regra.onNodeWithTag("player:pularTrecho").assertExists()
         val depois = regra.onNodeWithTag("player:cardProximo").getBoundsInRoot()
         assertTrue(
-            "O Próximo devia descer ~64 dp (antes bottom=${antes.bottom.value}, depois=${depois.bottom.value})",
-            depois.bottom.value - antes.bottom.value >= 50f,
+            "Pular continua ocupando a posição abaixo do cartão Próximo " +
+                "(antes=${antes.bottom.value}, depois=${depois.bottom.value})",
+            depois.bottom.value >= antes.bottom.value + 50f,
         )
-        capturar("proximo_desceu")
+        capturar("proximo_com_pular_persistente")
     }
 
     // P3: o card fica 12 s (antes 8 s) e só some depois, com fade.

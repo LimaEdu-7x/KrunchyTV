@@ -2,12 +2,12 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.pt-BR.svg">
-  <img alt="KrunchyTV v0.9.12. Um cliente da Crunchyroll para Google TV e Android TV." src="assets/banner-light.pt-BR.svg" width="100%">
+  <img alt="KrunchyTV v0.9.14. Um cliente da Crunchyroll para Google TV e Android TV." src="assets/banner-light.pt-BR.svg" width="100%">
 </picture>
 
 # <img src="assets/logo.svg" width="36" height="36" alt=""> KrunchyTV
 
-![Versão 0.9.12](assets/badge-version.svg) ![Licença Apache-2.0](assets/badge-license.svg) ![Projeto Brasileiro Open-Source](assets/badge-brasil.svg)
+![Versão 0.9.14](assets/badge-version.svg) ![Licença Apache-2.0](assets/badge-license.svg) ![Projeto Brasileiro Open-Source](assets/badge-brasil.svg)
 
 Um cliente da Crunchyroll para Google TV e Android TV: navegue pelo catálogo, gerencie perfis e assista aos episódios no player integrado. Sua sessão fica guardada no aparelho, cifrada. A interface está em português do Brasil por enquanto.
 
@@ -98,7 +98,7 @@ Sua sessão da Crunchyroll fica no aparelho, cifrada com uma chave do Android Ke
 - A reprodução usa o Widevine padrão do aparelho. Não há contorno.
 - A nota do AniList é por série, tirada da primeira temporada. Não é por episódio.
 - Feito para controle remoto. Não há suporte a toque.
-- A versão 0.9.12 ainda é anterior à 1.0.
+- A versão 0.9.14 ainda é anterior à 1.0.
 
 ## Estrutura do código
 

@@ -1,0 +1,11 @@
+{
+  "data": [
+    {
+      "id": "temporada-regular",
+      "season_number": 1,
+      "season_display_number": 1,
+      "audio_locale": "ja-JP",
+      "number_of_episodes": 2
+    }
+  ]
+}

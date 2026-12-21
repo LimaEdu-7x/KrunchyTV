@@ -5,13 +5,16 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.krunchytv.tv.dados.Anime
@@ -211,7 +214,7 @@ class Ui0912Lote1Test {
     }
 
     @Test
-    fun itemD_pularAutoMostraContagemECancelaAoClicar() {
+    fun itemD_pularAutoMostraContagemEPulaSemOK() {
         val contexto = ApplicationProvider.getApplicationContext<Context>()
         PreferenciasApp.salvarPularAberturaAuto(contexto, true)
         val repo = repositorio()
@@ -246,19 +249,22 @@ class Ui0912Lote1Test {
         regra.onNodeWithTag("player:pularTrecho").assertIsDisplayed()
         regra.onNodeWithTag("player:pularTrecho:progresso").assertExists()
 
-        // Clica no botão Pular durante a contagem -> CANCELA o pulo automático (não pula para 2:00).
+        // Sem OK, a contagem termina e o trecho pula automaticamente.
+        regra.onNodeWithTag("player:pularTrecho").performSemanticsAction(SemanticsActions.RequestFocus)
         regra.onNodeWithTag("player:pularTrecho").assertIsFocused()
-        pressionar(Key.DirectionCenter)
+        regra.onNodeWithText("Cancelar pulo", substring = true).assertExists()
+        regra.onAllNodesWithTag("player:cancelarPulo").assertCountEquals(0)
         regra.mainClock.advanceTimeBy(6_000L)
         regra.waitForIdle()
+        regra.onAllNodesWithTag("player:pularTrecho").assertCountEquals(0)
 
-        // Abre controles e confirma que não pulou para 120s (2:00).
+        // Abre controles e confirma que avançou para 2:00 ou depois.
         pressionar(Key.DirectionUp)
         val tempoAposCancelar = regra.onNodeWithTag("player:tempoDecorrido")
             .fetchSemanticsNode()
             .config[androidx.compose.ui.semantics.SemanticsProperties.Text]
             .joinToString("") { it.text }
-        assertTrue("Cancelar durante a contagem não deve pular para 2:00 (tempo=$tempoAposCancelar)", tempoAposCancelar.startsWith("0:"))
+        assertTrue("OK em Pular deve avançar para 2:00 (tempo=$tempoAposCancelar)", tempoAposCancelar.startsWith("2:") || tempoAposCancelar.startsWith("3:"))
 
         PreferenciasApp.salvarPularAberturaAuto(contexto, false)
     }

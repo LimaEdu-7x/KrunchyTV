@@ -10,6 +10,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.ForwardingSimpleBasePlayer
+import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
 import androidx.compose.runtime.getValue
@@ -23,6 +25,8 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.Futures
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.drm.DefaultDrmSessionManager
 import androidx.media3.exoplayer.drm.ExoMediaDrm
@@ -416,8 +420,8 @@ internal class MotorExoPlayerReal(
 ) : MotorPlayer {
 
     val exoPlayer: ExoPlayer = ExoPlayer.Builder(contexto)
-        .setSeekBackIncrementMs(10_000L)
-        .setSeekForwardIncrementMs(10_000L)
+        .setSeekBackIncrementMs((PreferenciasPlayer.lerRetrocederSeg(contexto) * 1000L))
+        .setSeekForwardIncrementMs((PreferenciasPlayer.lerAvancarSeg(contexto) * 1000L))
         .build()
 
     private var listenerAtual: Player.Listener? = null
@@ -597,6 +601,46 @@ internal class MotorExoPlayerReal(
         listenerAtual = null
         exoPlayer.release()
     }
+}
+
+/** Espelha comandos externos pela mesma lógica de UI/progresso do player. */
+@UnstableApi
+internal class PlayerSessaoEncaminhado(
+    player: Player,
+    private val aoMudarPlay: (Boolean) -> Unit,
+    private val aoBuscar: (Long) -> Unit,
+    private val temProximo: Boolean,
+    private val aoProximo: () -> Unit,
+) : ForwardingSimpleBasePlayer(player) {
+    override fun getState(): SimpleBasePlayer.State {
+        val state = super.getState()
+        if (!temProximo) return state
+        val comandos = state.availableCommands.buildUpon()
+            .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+            .build()
+        return state.buildUpon().setAvailableCommands(comandos).build()
+    }
+
+    override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        aoMudarPlay(playWhenReady)
+        return super.handleSetPlayWhenReady(playWhenReady)
+    }
+
+    override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
+        if (seekCommand == Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM && temProximo) {
+            aoProximo()
+            return Futures.immediateVoidFuture()
+        }
+        return executarSeekEncaminhado(positionMs) { millis ->
+            if (mediaItemIndex == player.currentMediaItemIndex && millis >= 0L) aoBuscar(millis)
+        }
+    }
+}
+
+/** O callback do app executa o seek real; a sessão não deve encaminhá-lo uma segunda vez. */
+internal fun executarSeekEncaminhado(positionMs: Long, aoBuscar: (Long) -> Unit): ListenableFuture<*> {
+    aoBuscar(positionMs)
+    return Futures.immediateVoidFuture()
 }
 
 @OptIn(UnstableApi::class)
@@ -880,6 +924,8 @@ internal class ControladorPlayerReal(
         val segura = posicaoSeg.coerceAtLeast(0)
         posicaoParaRetomarSeg = segura
         motor.buscarPara(segura)
+        val stream = streamAtual ?: return
+        escopo.launch(dispatcherIo) { salvarProgressoSeMudou(stream.episodioId, segura) }
     }
 
     fun selecionarLegenda(idioma: String?, rotulo: String? = null) {

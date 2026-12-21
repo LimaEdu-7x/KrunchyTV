@@ -107,6 +107,16 @@ object CatalogoErros {
         ),
     )
 
+    val PerfilRecusado = ErroCatalogo(
+        id = "KTV-CR-09",
+        titulo = "Não foi possível apagar o perfil",
+        oQueAconteceu = "A Crunchyroll recusou o pedido. Você ainda pode apagar este perfil pelo app da Crunchyroll.",
+        causas = listOf(
+            "A Crunchyroll não aceitou o pedido de exclusão do perfil.",
+            "Você pode tentar apagar este perfil pelo app da Crunchyroll.",
+        ),
+    )
+
     val RegiaoOuAssinatura = ErroCatalogo(
         id = "KTV-CR-403",
         titulo = "Acesso indisponível",
@@ -242,6 +252,7 @@ fun mapearErroParaCatalogo(erro: Throwable): ErroCatalogo {
 }
 
 private fun erroDadosParaCatalogo(erro: ErroDados): ErroCatalogo = when (erro.codigo) {
+    CodigoErro.PERFIL_RECUSADO -> CatalogoErros.PerfilRecusado
     CodigoErro.PERFIL_TRAVADO -> CatalogoErros.PerfilTravado
     CodigoErro.LOGIN_INVALIDO -> CatalogoErros.CredenciaisInvalidas
     CodigoErro.CODIGO_EXPIRADO -> CatalogoErros.CodigoExpirado
@@ -269,6 +280,7 @@ private fun tituloDeCodigoErro(codigo: CodigoErro, status: Int?): String = when 
     CodigoErro.CLIENTE -> "Falha ao abrir login por código"
     CodigoErro.DADOS_LOCAIS, CodigoErro.CHAVE_INVALIDA -> "Dados inválidos"
     CodigoErro.PERFIL_ATIVO -> "Perfil em uso"
+    CodigoErro.PERFIL_RECUSADO -> CatalogoErros.PerfilRecusado.titulo
     CodigoErro.DISPOSITIVO_ATUAL -> "Aparelho em uso"
     CodigoErro.LIMITE_LISTAS -> "Limite de listas atingido"
     CodigoErro.LIMITE_SERIES_LISTA -> "Limite de séries na lista"
@@ -310,6 +322,7 @@ private fun causasDeCodigoErro(codigo: CodigoErro, status: Int?): List<String> =
         "O perfil selecionado no momento não pode ser apagado.",
         "Entre em outro perfil antes de excluir este.",
     )
+    CodigoErro.PERFIL_RECUSADO -> CatalogoErros.PerfilRecusado.causas
     CodigoErro.DISPOSITIVO_ATUAL -> listOf(
         "Não é possível desativar o aparelho que está em uso.",
         "Use outro aparelho ou encerre a sessão antes.",

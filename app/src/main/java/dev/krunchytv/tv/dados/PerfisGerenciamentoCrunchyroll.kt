@@ -230,7 +230,15 @@ class PerfisGerenciamentoCrunchyroll(
     override suspend fun apagarPerfil(perfilId: String) {
         if (perfilId.isBlank()) throw ErroDados(CodigoErro.DADOS_LOCAIS)
         if (perfilId == perfilAtivoId()) throw ErroDados(CodigoErro.PERFIL_ATIVO)
-        cliente.delete("$base/accounts/v1/me/multiprofile/${perfilId.codificar()}")
+        try {
+            cliente.delete("$base/accounts/v1/me/multiprofile/${perfilId.codificar()}")
+        } catch (erro: ErroDados) {
+            // Só a resposta final do próprio DELETE significa recusa ao apagar o perfil.
+            if (erro.status == 401 && erro.respostaDaRequisicao) {
+                throw ErroDados(CodigoErro.PERFIL_RECUSADO, erro, 401)
+            }
+            throw erro
+        }
     }
 
     private suspend fun temFundoEscolhido(perfilId: String): Boolean =

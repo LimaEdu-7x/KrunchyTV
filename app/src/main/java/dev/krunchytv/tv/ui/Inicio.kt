@@ -5,7 +5,6 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -39,10 +38,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
@@ -91,6 +92,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private val ALTURA_DESTAQUE = 442.dp
@@ -119,6 +121,28 @@ sealed interface SecaoFileira {
         val acoes: List<AcaoFileira>,
         val aoEscolher: (AcaoFileira) -> Unit,
     ) : SecaoFileira
+}
+
+internal data class RotulosIdiomaDestaque(val extra: String?, val metadado: String?)
+
+internal fun rotulosIdiomaDestaque(anime: Anime): RotulosIdiomaDestaque {
+    val temLegendaPt = anime.legendas.any { idioma ->
+        val normalizado = idioma.lowercase()
+        normalizado.contains("portugu") || normalizado.contains("pt-br") || normalizado == "pt"
+    }
+    val extra = when {
+        anime.dublagemPtBrVerificada == true && temLegendaPt -> "Áudio e legendas em português"
+        anime.dublagemPtBrVerificada == true -> "Áudio em português"
+        temLegendaPt -> "Legendas em português"
+        else -> null
+    }
+    val metadado = when {
+        anime.dublagemPtBrVerificada == true && anime.legendas.isNotEmpty() -> "Dublado e legendado"
+        anime.dublagemPtBrVerificada == true -> "Dublado"
+        anime.legendas.isNotEmpty() -> "Legendado"
+        else -> null
+    }
+    return RotulosIdiomaDestaque(extra, metadado)
 }
 
 /** Botão de uma fileira de ações (ex.: Minha área: criar lista, limpar histórico). */
@@ -186,6 +210,32 @@ fun TelaInicio(
     aoAbrirPlayer: (String, String) -> Unit,
     sinalVoltarAoTopo: Int = 0,
 ) {
+    val perfilId = LocalPerfilAtual.current.id
+    key(repositorio, perfilId) {
+        TelaInicioConteudo(
+            repositorio = repositorio,
+            ativa = ativa,
+            abaAtiva = abaAtiva,
+            aoEscolherAba = aoEscolherAba,
+            aoAbrirAnime = aoAbrirAnime,
+            aoAbrirGenero = aoAbrirGenero,
+            aoAbrirPlayer = aoAbrirPlayer,
+            sinalVoltarAoTopo = sinalVoltarAoTopo,
+        )
+    }
+}
+
+@Composable
+private fun TelaInicioConteudo(
+    repositorio: Repositorio,
+    ativa: Boolean,
+    abaAtiva: Aba,
+    aoEscolherAba: (Aba) -> Unit,
+    aoAbrirAnime: (String) -> Unit,
+    aoAbrirGenero: (String) -> Unit,
+    aoAbrirPlayer: (String, String) -> Unit,
+    sinalVoltarAoTopo: Int,
+) {
     // Ao voltar para a tela, o último conteúdo carregado aparece na hora; a atualização roda por cima.
     val cacheInicial = remember { CacheTelas.inicioPara(repositorio) }
     var carregando by remember { mutableStateOf(cacheInicial == null) }
@@ -196,6 +246,11 @@ fun TelaInicio(
     var generos by remember { mutableStateOf(cacheInicial?.generos ?: emptyList()) }
     var nomesGeneros by remember { mutableStateOf(cacheInicial?.nomesGeneros ?: emptyMap()) }
     var idsMinhaLista by remember { mutableStateOf(cacheInicial?.idsMinhaLista ?: emptySet()) }
+    val cacheAtual by rememberUpdatedState(
+        CacheTelas.Inicio(continuar, recomendados, fileiras, generos, nomesGeneros, idsMinhaLista),
+    )
+    var cargaInicialTerminou by remember { mutableStateOf(false) }
+    var dubladosReleituraFeita by remember { mutableStateOf(false) }
     val medicaoNs = remember { System.nanoTime() }
     var medido by remember { mutableStateOf(false) }
     var avisoToast by remember { mutableStateOf<String?>(null) }
@@ -265,6 +320,29 @@ fun TelaInicio(
             }
         }
         carregando = false
+        cargaInicialTerminou = true
+    }
+
+    LaunchedEffect(repositorio) {
+        snapshotFlow { cargaInicialTerminou }.first { it }
+        if (dubladosReleituraFeita || fileiras.any { it.id == "dublados" }) {
+            return@LaunchedEffect
+        }
+        dubladosReleituraFeita = true
+        withFrameNanos { }
+        try {
+            repositorio.aguardarDubladosProntos()
+            val atualizadas = repositorio.fileirasInicio()
+            if (atualizadas != cacheAtual.fileiras) {
+                CacheTelas.salvarInicio(
+                    repositorio,
+                    cacheAtual.copy(fileiras = atualizadas),
+                )
+            }
+        } catch (e: Exception) {
+            if (e.cancelamentoDeVerdade()) throw e
+            // A atualização tardia é opcional para a tela; preserva as fileiras que já estão visíveis.
+        }
     }
 
     fun carregarGenerosSobDemanda() {
@@ -1638,14 +1716,14 @@ private fun BlocoDestaque(
     }
     val generosTexto = anime.generos.mapNotNull { nomesGeneros[it] }.take(2).joinToString(" · ")
     val linhaMeta = listOfNotNull("Série", generosTexto.takeIf { it.isNotEmpty() }).joinToString(" · ")
+    val rotulosIdioma = rotulosIdiomaDestaque(anime)
     val infoExtra = if (ep != null) {
         val faltam = kotlin.math.ceil((ep.duracaoSeg - ep.progressoSeg).coerceAtLeast(0) / 60.0).toInt()
-        "T${ep.temporada} E${ep.numero} · faltam $faltam min\n" +
-            if (anime.dublado) "Áudio e legendas em português" else "Legendas em português"
+        listOfNotNull("T${ep.temporada} E${ep.numero} · faltam $faltam min", rotulosIdioma.extra).joinToString("\n")
     } else {
         val linhaIdioma = listOfNotNull(
             anime.ano.takeIf { it > 0 }?.toString(),
-            if (anime.dublado) "Dublado e legendado" else "Legendado",
+            rotulosIdioma.metadado,
         ).joinToString(" · ")
         val primeiraLinha = if (anime.episodioNovo) {
             "Novo episódio disponível"

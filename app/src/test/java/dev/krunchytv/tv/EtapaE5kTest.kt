@@ -82,7 +82,7 @@ class EtapaE5kTest {
         regra.onRoot().captureRoboImage("${pasta.absolutePath}/$nomeArquivoSemExt.png")
     }
 
-    private fun criarRepositorioE5k(): Pair<Repositorio, Anime> {
+    private fun criarRepositorioE5k(dublagemVerificada: Boolean? = true): Pair<Repositorio, Anime> {
         val animeSemAno = Anime(
             id = "e5k-anime",
             titulo = "Crônicas do Mar Infinito",
@@ -90,12 +90,13 @@ class EtapaE5kTest {
             ano = 0,
             generos = listOf("aventura", "acao"),
             classificacao = "14",
-            dublado = true,
+            dublado = dublagemVerificada == true,
             episodioNovo = false,
             poster = "file:///android_asset/img/poster/101922.webp",
             paisagem = "file:///android_asset/img/paisagem/101922.webp",
-            audios = listOf("Japonês", "Português (Brasil)"),
-            legendas = listOf("Português (Brasil)", "Inglês"),
+            audios = listOf("Japonês", "pt-BR"),
+            legendas = if (dublagemVerificada == true) listOf("pt-BR", "en-US") else emptyList(),
+            dublagemPtBrVerificada = dublagemVerificada,
         )
         val animeSecundario = Anime(
             id = "e5k-anime-2",
@@ -208,6 +209,30 @@ class EtapaE5kTest {
         regra.onNodeWithText("Dublado e legendado", substring = true).assertIsDisplayed()
 
         capturarE5k("inicio")
+    }
+
+    @Test
+    fun e5k_inicioSemProvaDeIdiomaOmiteRotulos() {
+        val (repo) = criarRepositorioE5k(dublagemVerificada = null)
+        regra.setContent {
+            KrunchyTVTheme {
+                TelaInicio(
+                    repositorio = repo,
+                    abaAtiva = Aba.Inicio,
+                    aoEscolherAba = {},
+                    aoAbrirAnime = {},
+                    aoAbrirGenero = {},
+                    aoAbrirPlayer = { _, _ -> },
+                )
+            }
+        }
+        regra.waitForIdle()
+        regra.mainClock.advanceTimeBy(400L)
+        regra.waitForIdle()
+
+        assertTrue(regra.onAllNodesWithText("Dublado", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(regra.onAllNodesWithText("Legendado", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(regra.onAllNodesWithText("Legendas em português", substring = true).fetchSemanticsNodes().isEmpty())
     }
 
     @Test

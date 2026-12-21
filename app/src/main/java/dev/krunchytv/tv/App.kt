@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import dev.krunchytv.tv.dados.ExtrasReproducao
 import dev.krunchytv.tv.dados.FonteStream
 import dev.krunchytv.tv.dados.Repositorio
+import dev.krunchytv.tv.dados.PublicadorWatchNext
 import dev.krunchytv.tv.ui.Aba
 import dev.krunchytv.tv.ui.AutenticacaoFalsa
 import dev.krunchytv.tv.ui.AutenticacaoRepositorio
@@ -66,6 +67,9 @@ fun App(
     aoSairDaConta: () -> Unit = {},
     fonteStream: FonteStream? = null,
     extrasReproducao: ExtrasReproducao? = null,
+    episodioSolicitado: String? = null,
+    sequenciaDeepLink: Int = 0,
+    publicadorWatchNext: PublicadorWatchNext? = null,
 ) {
     val contexto = LocalContext.current
     val escopoApp = rememberCoroutineScope()
@@ -76,6 +80,8 @@ fun App(
     }
 
     var mostrarLogin by rememberSaveable { mutableStateOf(iniciarNoLogin) }
+    var episodioPendente by rememberSaveable { mutableStateOf(episodioSolicitado) }
+    var ultimaSolicitacaoProcessada by remember { mutableIntStateOf(-1) }
     var mostrarEscolhaPerfil by rememberSaveable { mutableStateOf(!iniciarNoLogin && iniciarNaEscolhaDePerfil) }
     var escolhaPerfilEhInicial by rememberSaveable { mutableStateOf(!iniciarNoLogin && iniciarNaEscolhaDePerfil) }
     var perfilAtual by remember(perfisRepositorio) { mutableStateOf(perfisRepositorio.atual()) }
@@ -100,6 +106,31 @@ fun App(
                 entradaConteudo.animateTo(1f, tween(200, easing = CurvaMovimento))
             }
         }
+    }
+
+    LaunchedEffect(sequenciaDeepLink, episodioSolicitado, episodioPendente, mostrarLogin, mostrarEscolhaPerfil, perfilAtual.id, repositorio) {
+        if (sequenciaDeepLink != ultimaSolicitacaoProcessada) {
+            ultimaSolicitacaoProcessada = sequenciaDeepLink
+            episodioPendente = episodioSolicitado
+        }
+        val id = episodioPendente ?: return@LaunchedEffect
+        if (!podeResolverDeepLink(mostrarLogin, mostrarEscolhaPerfil)) return@LaunchedEffect
+        val itens = buildList {
+            runCatching { repositorio.continuar() }.getOrDefault(emptyList())
+                .forEach { add(it.anime to it.episodio) }
+            for (pagina in 1..10) {
+                val historico = runCatching { repositorio.historicoEpisodios(pagina) }.getOrDefault(emptyList())
+                if (historico.isEmpty()) break
+                addAll(historico.map { it.anime to it.episodio })
+                if (any { it.second.id == id }) break
+            }
+        }
+        val destino = destinoPlayerDoEpisodio(id, itens)
+        if (destino != null) {
+            aba = Aba.Inicio
+            pilhaTexto = destino
+        }
+        episodioPendente = null
     }
 
     val fadePagina = lembrarFadeDePagina(pilhaTexto to aba, reduzirMovimento)
@@ -206,6 +237,11 @@ fun App(
                         escopoApp.launch {
                             // Só navega depois que a troca de perfil deu certo.
                             if (perfisRepositorio.escolherEAguardar(escolhido.id)) {
+                                if (escolhaPerfilEhInicial) {
+                                    publicadorWatchNext?.aoAbrirApp()
+                                } else {
+                                    publicadorWatchNext?.aoTrocarPerfil()
+                                }
                                 // Troca de perfil: o cache de telas do perfil anterior não pode aparecer.
                                 CacheTelas.limpar()
                                 perfilAtual = perfisRepositorio.atual()
@@ -278,6 +314,15 @@ fun App(
         }
     }
 }
+
+internal fun podeResolverDeepLink(mostrarLogin: Boolean, mostrarEscolhaPerfil: Boolean): Boolean =
+    !mostrarLogin && !mostrarEscolhaPerfil
+
+internal fun destinoPlayerDoEpisodio(
+    episodioId: String,
+    itens: Iterable<Pair<dev.krunchytv.tv.dados.Anime, dev.krunchytv.tv.dados.Episodio>>,
+): String? = itens.firstOrNull { it.second.id == episodioId }
+    ?.let { "player:${it.first.id}:${it.second.id}" }
 
 /**
  * Fade entre páginas. A página nova já nasce transparente e a animação espera a 1ª composição

@@ -7,6 +7,8 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.draw.rotate
 import androidx.media3.common.text.CueGroup
 import androidx.media3.ui.PlayerView
@@ -40,12 +42,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -55,6 +59,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -62,7 +67,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -81,6 +89,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.media3.session.MediaSession
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -202,6 +211,10 @@ internal enum class AbaPlayer(val rotulo: String) {
 
 /** Sombra dos títulos e dos tempos sobre o vídeo (soma-se ao degradê inferior para o contraste de 4,5:1). */
 private val SombraDoTextoDoPlayer = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.9f), Offset(0f, 1f), 6f)
+
+/** Sonda opcional de teste; null em produção, sem custo de callback por recomposição. */
+internal val LocalPlayerConteudoRecompositionProbe = compositionLocalOf<(() -> Unit)?> { null }
+internal val LocalBeforeAutoSkipFrameForTest = compositionLocalOf<(((cancelar: () -> Unit) -> Unit)?)> { null }
 
 @Composable
 fun TelaPlayer(
@@ -429,8 +442,12 @@ private fun PlayerConteudo(
     avisoDeTeste: String? = null,
     motorDeTeste: MotorPlayer? = null,
 ) {
+    val recompositionProbe = LocalPlayerConteudoRecompositionProbe.current
+    val beforeAutoSkipFrameForTest = LocalBeforeAutoSkipFrameForTest.current
+    SideEffect { recompositionProbe?.invoke() }
     val perfilDoPlayer = LocalPerfilAtual.current
     val contexto = LocalContext.current
+    val gerenciadorFoco = LocalFocusManager.current
     val escopo = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -674,7 +691,8 @@ private fun PlayerConteudo(
     var seekInicialConfirmado by remember(episodio.id, motorReal) { mutableStateOf(inicioReal == 0) }
     var tentativasAposPrimeiroQuadro by remember(episodio.id, motorReal) { mutableIntStateOf(0) }
 
-    var puloAutoCanceladoTrecho by remember(episodio.id) { mutableStateOf<TrechoPular?>(null) }
+    var puloAutoCanceladoTrecho by remember(episodio.id) { mutableStateOf<Pair<TipoTrechoPular, Int>?>(null) }
+    var geracaoSeekManual by remember(episodio.id) { mutableIntStateOf(0) }
     var ultimoSeekManualAlvo by remember(episodio.id) { mutableStateOf<Pair<Int, Long>?>(null) }
     val retomadaPertoDoFim = temDuracaoReal && inicioReal > 0 && (duracao - inicioReal) <= 15
     var proximoAutoCancelado by remember(episodio.id) { mutableStateOf(false) }
@@ -687,18 +705,17 @@ private fun PlayerConteudo(
                 proximoAutoCancelado = true
             }
             ultimoSeekManualAlvo = segura to android.os.SystemClock.uptimeMillis()
-            val trechoNoSeek = trechosEfetivos.firstOrNull { segura in it.inicioSeg until it.fimSeg }
-            val trechoAtualPos = trechosEfetivos.firstOrNull { posicao in it.inicioSeg until it.fimSeg }
-            if (trechoNoSeek != null) {
-                puloAutoCanceladoTrecho = trechoNoSeek
-            } else if (trechoAtualPos != null) {
-                puloAutoCanceladoTrecho = trechoAtualPos
-            }
+            geracaoSeekManual++
         }
         posicao = segura
         controladorReal?.buscarPara(segura)
     }
 
+    LaunchedEffect(ultimoSeekManualAlvo) {
+        val seek = ultimoSeekManualAlvo ?: return@LaunchedEffect
+        delay(1_200L)
+        if (ultimoSeekManualAlvo == seek) ultimoSeekManualAlvo = null
+    }
     LaunchedEffect(previewSeekSeg) {
         if (previewSeekSeg != null) {
             delay(1200L)
@@ -726,6 +743,28 @@ private fun PlayerConteudo(
         val novoPausado = !pausado
         pausado = novoPausado
         if (novoPausado) controladorReal?.pausar() else controladorReal?.retomar()
+    }
+
+    DisposableEffect(motorReal, controladorReal, episodio.id, proximoEfetivo?.id) {
+        val motor = motorReal as? MotorExoPlayerReal ?: return@DisposableEffect onDispose {}
+        val encaminhado = PlayerSessaoEncaminhado(
+            motor.exoPlayer,
+            aoMudarPlay = { tocando ->
+                pausado = !tocando
+                if (tocando) controladorReal?.retomar() else controladorReal?.pausar()
+                controles = true
+                interacao++
+            },
+            aoBuscar = { millis ->
+                alterarPosicao((millis / 1000L).toInt(), manual = true)
+                controles = true
+                interacao++
+            },
+            temProximo = proximoEfetivo != null,
+            aoProximo = { proximoEfetivo?.let(aoIrParaProximo) },
+        )
+        val sessaoMidia = MediaSession.Builder(contexto, encaminhado).build()
+        onDispose { sessaoMidia.release() }
     }
 
     val perfilAtual = LocalPerfilAtual.current
@@ -781,9 +820,11 @@ private fun PlayerConteudo(
     val trechoAtivo: TrechoPular? = remember(trechosEfetivos, posicao) {
         trechosEfetivos.firstOrNull { posicao in it.inicioSeg until it.fimSeg }
     }
+    val trechoAtivoAtual by rememberUpdatedState(trechoAtivo)
+    val trechoAtivoId = trechoAtivo?.let { it.tipo to it.inicioSeg }
     val ehTrechoAuto = trechoAtivo != null &&
         (trechoAtivo.tipo == TipoTrechoPular.Abertura || trechoAtivo.tipo == TipoTrechoPular.Creditos)
-    val puloAutoAtivo = pularAberturaAuto && ehTrechoAuto && puloAutoCanceladoTrecho != trechoAtivo
+    val puloAutoAtivo = pularAberturaAuto && ehTrechoAuto && puloAutoCanceladoTrecho != trechoAtivoId
 
     val videoApareceu = motorReal?.primeiroQuadroRenderizado ?: true
 
@@ -804,36 +845,52 @@ private fun PlayerConteudo(
     // Esgotado, o botão só reaparece enquanto a interface está aberta, sem nova contagem.
     var contagemPular by remember { mutableStateOf(ContagemBotao(5_000L)) }
     var contagemProximo by remember { mutableStateOf(ContagemBotao(12_000L)) }
-    val segundosRestantesProximo = if (retomadaPertoDoFim) {
-        ((contagemProximo.totalMs - contagemProximo.decorridoMs + 999L) / 1000L).toInt().coerceAtLeast(0)
-    } else {
-        (duracao - posicao).coerceAtLeast(0)
-    }
+    val segundosRestantesProximo = (duracao - posicao).coerceAtLeast(0)
     var prazoPosPular by remember { mutableStateOf<ContagemBotao?>(null) }
     var cliquesPular by remember { mutableIntStateOf(0) }
     val interfaceAberta = controles || abaAberta != null
     // Player limpo = controles ocultos, nenhum menu, não pausado e primeiro quadro já exibido.
     fun playerLimpo() = !controles && abaAberta == null && !pausado && videoApareceu
-    val pularVisivel = if (puloAutoAtivo) true else contagemPular.visivel(interfaceAberta)
+    // O botão manual acompanha todo o trecho; a contagem só governa o pulo automático.
+    val pularVisivel = trechoAtivo != null
     val proximoVisivel = !proximoAutoCancelado && contagemProximo.visivel(interfaceAberta) &&
         prazoPosPular?.visivel(interfaceAberta) != false
-    // Ajustes 3: progresso DENTRO do botão Pular (só enquanto ainda há tempo).
-    val pularMostraProgresso = !contagemPular.esgotada
+    // Progresso dentro da pílula apenas enquanto o pulo automático está contando.
+    val pularMostraProgresso = puloAutoAtivo && !contagemPular.esgotada
     // O progresso é lido só na fase de desenho do botão (lambda), sem recompor o player a cada 32 ms.
     val pularProgresso: () -> Float = { contagemPular.progresso }
     var ultimoTrechoDoBotao by remember { mutableStateOf<TrechoPular?>(null) }
+    var trechoAtivoAnterior by remember(episodio.id) { mutableStateOf<TrechoPular?>(null) }
+    var trechosEfetivosAnteriores by remember(episodio.id) { mutableStateOf(trechosEfetivos) }
+    var botaoPularEstavaVisivel by remember(episodio.id) { mutableStateOf(false) }
 
-    LaunchedEffect(trechoAtivo?.tipo, trechoAtivo?.inicioSeg) {
+    fun logPlayerPulo(evento: String, motivo: String) {
+        Log.i("KrunchyTV", "PlayerPulo evento=$evento motivo=$motivo")
+    }
+
+    LaunchedEffect(trechoAtivo?.tipo, trechoAtivo?.inicioSeg, geracaoSeekManual, puloAutoAtivo) {
+        val geracao = geracaoSeekManual
+        while (geracao == geracaoSeekManual && ultimoSeekManualAlvo != null) delay(32L)
+        if (geracao != geracaoSeekManual) return@LaunchedEffect
+        if (!puloAutoAtivo) return@LaunchedEffect
         val nova = ContagemBotao(5_000L)
         contagemPular = nova
         val trecho = trechoAtivo ?: return@LaunchedEffect
         while (!nova.esgotada) {
             delay(32L)
-            nova.avancar(32L, playerLimpo())
+            nova.avancar(32L, playerLimpo() && ultimoSeekManualAlvo == null)
         }
         val ehAuto = trecho.tipo == TipoTrechoPular.Abertura || trecho.tipo == TipoTrechoPular.Creditos
-        if (pularAberturaAuto && ehAuto && puloAutoCanceladoTrecho != trecho && trechoAtivo == trecho) {
-            alterarPosicao(trecho.fimSeg)
+        withFrameNanos {
+            val idAntesDoPulo = trechoAtivoAtual?.let { it.tipo to it.inicioSeg }
+            beforeAutoSkipFrameForTest?.invoke { puloAutoCanceladoTrecho = idAntesDoPulo }
+        }
+        val trechoAtual = trechoAtivoAtual
+        val idAtual = trechoAtual?.let { it.tipo to it.inicioSeg }
+        if (trechoAtual != null && pularAberturaAuto && ehAuto && puloAutoCanceladoTrecho != idAtual &&
+            idAtual == (trecho.tipo to trecho.inicioSeg)) {
+            logPlayerPulo("auto-executado", "contagem-esgotada")
+            alterarPosicao(trechoAtual.fimSeg)
         }
     }
     LaunchedEffect(cardProximoAtivo, proximoEfetivo?.id) {
@@ -856,8 +913,44 @@ private fun PlayerConteudo(
             }
         }
     }
-    LaunchedEffect(trechoAtivo) {
-        if (trechoAtivo != null) ultimoTrechoDoBotao = trechoAtivo
+    LaunchedEffect(trechosEfetivos, trechoAtivo?.tipo, trechoAtivo?.inicioSeg) {
+        val anterior = trechoAtivoAnterior
+        val identidadeAnterior = anterior?.let { it.tipo to it.inicioSeg }
+        val identidadeAtual = trechoAtivo?.let { it.tipo to it.inicioSeg }
+        val cancelamentoAnterior = puloAutoCanceladoTrecho
+        val listaCorrigida = trechosEfetivos != trechosEfetivosAnteriores
+        val mesmaAberturaCorrigida = listaCorrigida && anterior != null && trechoAtivo != null &&
+            cancelamentoAnterior == identidadeAnterior && anterior.tipo == trechoAtivo.tipo &&
+            posicao in anterior.inicioSeg until anterior.fimSeg &&
+            posicao in trechoAtivo.inicioSeg until trechoAtivo.fimSeg
+        if (cancelamentoAnterior != null && cancelamentoAnterior != identidadeAtual) {
+            if (mesmaAberturaCorrigida) {
+                puloAutoCanceladoTrecho = identidadeAtual
+            } else {
+                puloAutoCanceladoTrecho = null
+                logPlayerPulo(
+                    "cancelamento-zerado",
+                    if (trechoAtivo == null) "fora-do-trecho" else "trecho-ativo-mudou",
+                )
+            }
+        }
+        if (trechoAtivo != null) {
+            ultimoTrechoDoBotao = trechoAtivo
+        }
+        trechoAtivoAnterior = trechoAtivo
+        trechosEfetivosAnteriores = trechosEfetivos
+    }
+    LaunchedEffect(mostrarBotaoPularTrecho) {
+        if (botaoPularEstavaVisivel && !mostrarBotaoPularTrecho) {
+            val motivo = when {
+                !videoApareceu -> "video-ainda-nao-apareceu"
+                abaAberta != null -> "aba-aberta"
+                trechoAtivo == null -> "fora-do-trecho"
+                else -> "condicao-de-renderizacao"
+            }
+            logPlayerPulo("botao-some", motivo)
+        }
+        botaoPularEstavaVisivel = mostrarBotaoPularTrecho
     }
 
     fun nomeAlvo(alvo: FocusRequester): String = when (alvo) {
@@ -911,13 +1004,12 @@ private fun PlayerConteudo(
         else -> focosAbas.getValue(abaAberta ?: AbaPlayer.Info)
     }
 
-    // E5l: foco automático ao aparecer "Pular abertura/créditos" roda UMA única vez por trecho
-    // (não re-dispara quando controles/raizFocada mudam, nem rouba o foco se os extras chegarem atrasados no topo).
-    LaunchedEffect(mostrarBotaoPularTrecho, trechoAtivo, mostrarCardProximo, controles) {
-        if (!mostrarBotaoPularTrecho) {
+    // O foco acompanha a pílula quando ela surge ou quando os controles fecham.
+    LaunchedEffect(mostrarBotaoPularTrecho, pularVisivel, trechoAtivo, mostrarCardProximo, controles) {
+        if (!mostrarBotaoPularTrecho || !pularVisivel) {
             val estavaNoBotao = pularTrechoFocado
             pularTrechoFocado = false
-            if (trechoAtivo == null) {
+            if (trechoAtivo == null || !pularVisivel) {
                 ultimoTrechoFocadoAuto = null
             }
             if (estavaNoBotao && !topoFocado) {
@@ -937,7 +1029,7 @@ private fun PlayerConteudo(
         val focoNoPular = trecho.tipo == TipoTrechoPular.Abertura ||
             trecho.tipo == TipoTrechoPular.Recapitulacao ||
             !mostrarCardProximo
-        if (focoNoPular && trecho != ultimoTrechoFocadoAuto && !(pausado && barraFocada)) {
+        if (focoNoPular && (trecho != ultimoTrechoFocadoAuto || !pularTrechoFocado) && !(pausado && barraFocada)) {
             ultimoTrechoFocadoAuto = trecho
             focarComRetry(
                 focoPularTrecho,
@@ -977,11 +1069,17 @@ private fun PlayerConteudo(
         }
     }
 
-    // Controles ocultos e nenhum botão flutuante VISÍVEL com o foco: devolve o foco à raiz. Usa a visibilidade
-    // real (mostrar e não esgotado), senão o botão que sumiu e a barra que fechou deixariam o foco solto.
-    val pularReal = mostrarBotaoPularTrecho && pularVisivel
+    // Se nenhum botão flutuante visível ficou com o foco, devolve o foco à raiz.
+    val pularReal = mostrarBotaoPularTrecho
     val proximoReal = mostrarCardProximo && proximoVisivel
-    LaunchedEffect(controles, raizFocada, pularReal, proximoReal) {
+    fun logPlayerTecla(tecla: Key, foco: String, acao: String) {
+        Log.i(
+            "KrunchyTV",
+            "PlayerTecla tecla=$tecla foco=$foco controles=$controles " +
+                "pularVisivel=$pularVisivel pularReal=$pularReal puloAuto=$puloAutoAtivo acao=$acao",
+        )
+    }
+    LaunchedEffect(controles, raizFocada, pularReal, proximoReal, pularTrechoFocado, proximoFocado) {
         fun botaoFocado() = (pularReal && pularTrechoFocado) || (proximoReal && proximoFocado)
         if (!controles && !raizFocada && !botaoFocado()) {
             topoFocado = false
@@ -1126,9 +1224,69 @@ private fun PlayerConteudo(
             }
             .onPreviewKeyEvent { evento ->
                 if (evento.type == KeyEventType.KeyDown) {
+                    when (dev.krunchytv.tv.comandoTeclaMidia(evento.nativeKeyEvent.keyCode)) {
+                        dev.krunchytv.tv.ComandoTeclaMidia.PLAY_PAUSE -> {
+                            alternarPausa(); controles = true; interacao++; return@onPreviewKeyEvent true
+                        }
+                        dev.krunchytv.tv.ComandoTeclaMidia.PLAY -> {
+                            pausado = false; controladorReal?.retomar(); controles = true; interacao++; return@onPreviewKeyEvent true
+                        }
+                        dev.krunchytv.tv.ComandoTeclaMidia.PAUSE -> {
+                            pausado = true; controladorReal?.pausar(); controles = true; interacao++; return@onPreviewKeyEvent true
+                        }
+                        dev.krunchytv.tv.ComandoTeclaMidia.AVANCAR -> {
+                            alterarPosicao(posicao + puloAvancarSeg, manual = true); controles = true; interacao++; return@onPreviewKeyEvent true
+                        }
+                        dev.krunchytv.tv.ComandoTeclaMidia.VOLTAR -> {
+                            alterarPosicao(posicao - puloRetrocederSeg, manual = true); controles = true; interacao++; return@onPreviewKeyEvent true
+                        }
+                        dev.krunchytv.tv.ComandoTeclaMidia.PROXIMO -> {
+                            val proximo = proximoEfetivo ?: return@onPreviewKeyEvent false
+                            aoIrParaProximo(proximo); return@onPreviewKeyEvent true
+                        }
+                        null -> Unit
+                    }
+                    val ehOk = evento.key == Key.DirectionCenter || evento.key == Key.Enter
+                    val focoAtual = when {
+                        pularTrechoFocado -> "botao"
+                        barraFocada -> "barra"
+                        proximoFocado -> "botao"
+                        raizFocada -> "raiz"
+                        else -> "outro"
+                    }
+                    val acaoLog = when {
+                        ehOk && !controles && pularReal && !proximoFocado ->
+                            if (puloAutoAtivo && !contagemPular.esgotada) "cancelar-pulo" else "pular-manual"
+                        ehOk && !controles && trechoAtivo != null -> "abrir-controles"
+                        ehOk && barraFocada -> "pausar"
+                        evento.key == Key.DirectionUp && barraFocada && mostrarBotaoPularTrecho && pularVisivel -> "foco-botao"
+                        evento.key == Key.DirectionUp && barraFocada -> "foco-abas"
+                        evento.key == Key.DirectionUp && pularTrechoFocado -> if (controles) "foco-abas" else "abrir-controles"
+                        evento.key == Key.DirectionDown && pularTrechoFocado -> if (controles) "foco-barra" else "abrir-controles"
+                        evento.key == Key.DirectionLeft || evento.key == Key.DirectionRight -> "seta"
+                        else -> "delegar"
+                    }
+                    if (!(controles && barraFocada && evento.key == Key.DirectionUp)) {
+                        logPlayerTecla(evento.key, focoAtual, acaoLog)
+                    }
+                    if (!controles && pularReal && ehOk && evento.nativeKeyEvent.repeatCount == 0 &&
+                        !proximoFocado
+                    ) {
+                        val trechoParaPular = checkNotNull(trechoAtivo)
+                        interacao++
+                        if (puloAutoAtivo && !contagemPular.esgotada) {
+                            logPlayerPulo("cancelado", "ok-durante-contagem")
+                            puloAutoCanceladoTrecho = trechoParaPular.tipo to trechoParaPular.inicioSeg
+                            focoPularTrecho.tentarFocar()
+                        } else {
+                            cliquesPular++
+                            alterarPosicao(trechoParaPular.fimSeg)
+                        }
+                        return@onPreviewKeyEvent true
+                    }
                     nomeTeclaDpadOuOk(evento.key)?.let { logFoco("tecla=$it") }
                     interacao++
-                    if (!controles && !pularTrechoFocado && !proximoFocado) {
+                    if (!controles && raizFocada && !pularTrechoFocado && !proximoFocado) {
                         when (evento.key) {
                             Key.DirectionUp -> {
                                 // O primeiro Up foca a BARRA de progresso, não a aba Info.
@@ -1138,17 +1296,9 @@ private fun PlayerConteudo(
                                 true
                             }
                             Key.DirectionCenter, Key.Enter -> {
-                                if (trechoAtivo != null) {
-                                    if (puloAutoAtivo && !contagemPular.esgotada) {
-                                        puloAutoCanceladoTrecho = trechoAtivo
-                                    } else {
-                                        alterarPosicao(trechoAtivo.fimSeg)
-                                    }
-                                } else {
-                                    destinoAoMostrarControles = focoBarra
-                                    topoFocado = false
-                                    controles = true
-                                }
+                                destinoAoMostrarControles = focoBarra
+                                topoFocado = false
+                                controles = true
                                 true
                             }
                             Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight -> {
@@ -1560,7 +1710,7 @@ private fun PlayerConteudo(
 
                     // Barra de progresso em pílula: fina (4 dp) sem foco; com foco fica grossa e ganha o thumb.
                     val alturaBarra by animateDpAsState(
-                        targetValue = if (barraFocada) 8.dp else 4.dp,
+                        targetValue = if (barraFocada) 6.dp else 4.dp,
                         animationSpec = tweenMov(180),
                         label = "alturaBarraPlayer",
                     )
@@ -1607,7 +1757,8 @@ private fun PlayerConteudo(
                         Box(
                             Modifier
                                 .fillMaxWidth()
-                                .height(12.dp)
+                                .requiredHeight(20.dp)
+                                .align(Alignment.Center)
                                 .testTag("player:barra")
                                 .focusRequester(focoBarra)
                                 .focusProperties {
@@ -1636,6 +1787,18 @@ private fun PlayerConteudo(
                                     if (evento.type == KeyEventType.KeyDown) {
                                         interacao++
                                         when (evento.key) {
+                                            Key.DirectionUp -> {
+                                                val (destino, acao) = when {
+                                                    mostrarCardProximo -> focoCardProximo to "foco-proximo"
+                                                    pularReal -> focoPularTrecho to "foco-botao"
+                                                    else -> focosAbas.getValue(abaAberta ?: AbaPlayer.Info) to "foco-abas"
+                                                }
+                                                logPlayerTecla(Key.DirectionUp, "barra", acao)
+                                                if (!destino.tentarFocar()) {
+                                                    focarComRetry(destino, continuar = { controles && barraFocada })
+                                                }
+                                                true
+                                            }
                                             Key.DirectionLeft -> {
                                                 val alvo = (posicao - puloRetrocederSeg).coerceIn(0, duracao)
                                                 alterarPosicao(alvo, manual = true)
@@ -1666,35 +1829,40 @@ private fun PlayerConteudo(
                                     .fillMaxWidth()
                                     .height(alturaBarra)
                                     .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.25f)),
+                                    .background(Color.White.copy(alpha = 0.18f))
+                                    .testTag("player:barra:trilho"),
+                                contentAlignment = Alignment.CenterStart,
                             ) {
                                 Box(
                                     Modifier
                                         .fillMaxWidth(fracaoBuffer)
                                         .fillMaxHeight()
                                         .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.45f)),
+                                        .background(Color.White.copy(alpha = 0.54f)),
                                 )
                                 Box(
                                     Modifier
                                         .fillMaxWidth(fracaoAssistido)
                                         .fillMaxHeight()
                                         .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.90f)),
+                                        .background(Color.White.copy(alpha = 0.98f))
+                                        .testTag("player:barra:assistido"),
                                 )
                             }
                             // Thumb branco na posição atual, só com a barra focada.
                             if (barraFocada) {
-                                val thumbPx = with(LocalDensity.current) { 14.dp.roundToPx() }
+                                val thumbLarguraPx = with(LocalDensity.current) { 20.dp.roundToPx() }
                                 val fracaoThumb = ((previewSeekSeg?.toFloat() ?: posicao.toFloat()) / duracao)
                                     .coerceIn(0f, 1f)
-                                val deslocamentoThumbPx =
-                                    ((larguraBarraPx - thumbPx) * fracaoThumb).roundToInt()
+                                val deslocamentoThumbPx = (larguraBarraPx * fracaoThumb).roundToInt()
+                                    .minus(thumbLarguraPx / 2)
+                                    .coerceIn(0, (larguraBarraPx - thumbLarguraPx).coerceAtLeast(0))
                                 Box(
                                     Modifier
                                         .align(Alignment.CenterStart)
                                         .offset { IntOffset(deslocamentoThumbPx, 0) }
-                                        .size(14.dp)
+                                        .size(width = 20.dp, height = 10.dp)
+                                        .shadow(3.dp, CircleShape, clip = false)
                                         .clip(CircleShape)
                                         .background(Color.White)
                                         .testTag("player:barra:thumb"),
@@ -1746,8 +1914,12 @@ private fun PlayerConteudo(
             val trechoAtual = trechoAtivo ?: ultimoTrechoDoBotao
             if (trechoAtual != null) {
                 BotaoPularTrecho(
-                    rotulo = trechoAtual.tipo.rotulo,
-                    progresso = if (pularMostraProgresso) pularProgresso else null,
+                    rotulo = if (puloAutoAtivo && !contagemPular.esgotada) "Cancelar pulo" else trechoAtual.tipo.rotulo,
+                    mostrarContagem = puloAutoAtivo && !contagemPular.esgotada,
+                    contagem = contagemPular,
+                    progresso = if (pularMostraProgresso && puloAutoCanceladoTrecho != trechoAtual.let { it.tipo to it.inicioSeg }) {
+                        pularProgresso
+                    } else null,
                     foco = focoPularTrecho,
                     focoCima = when {
                         mostrarCardProximo && proximoVisivel -> focoCardProximo
@@ -1776,7 +1948,9 @@ private fun PlayerConteudo(
                     aoClicar = {
                         interacao++
                         if (puloAutoAtivo && !contagemPular.esgotada) {
-                            puloAutoCanceladoTrecho = trechoAtivo
+                            logPlayerPulo("cancelado", "ok-durante-contagem")
+                            puloAutoCanceladoTrecho = trechoAtual.tipo to trechoAtual.inicioSeg
+                            focoPularTrecho.tentarFocar()
                         } else {
                             cliquesPular++
                             alterarPosicao(trechoAtual.fimSeg)
@@ -1804,6 +1978,8 @@ private fun PlayerConteudo(
                 CardProximoEpisodio(
                     proximo = proximo,
                     segundosRestantes = segundosRestantesProximo,
+                    retomadaPertoDoFim = retomadaPertoDoFim,
+                    contagem = contagemProximo,
                     reproducaoAutomatica = controleFaixasEfetivo.reproducaoAutomatica,
                     foco = focoCardProximo,
                     focoCima = when {
@@ -1850,6 +2026,8 @@ private fun PlayerConteudo(
 @Composable
 private fun BotaoPularTrecho(
     rotulo: String,
+    mostrarContagem: Boolean,
+    contagem: ContagemBotao,
     foco: FocusRequester,
     focoCima: FocusRequester?,
     focoBaixo: FocusRequester?,
@@ -1861,8 +2039,20 @@ private fun BotaoPularTrecho(
     progresso: (() -> Float)? = null,
 ) {
     var focado by remember { mutableStateOf(false) }
-    val corFundo = if (focado) Cores.focoFundo else Color(0xFF14151A).copy(alpha = 0.88f)
-    val corTexto = if (focado) Cores.focoTexto else Cores.texto
+    val segundosRestantes by remember(contagem) {
+        derivedStateOf { ((contagem.totalMs - contagem.decorridoMs + 999L) / 1000L).toInt() }
+    }
+    val corFundo by animateColorAsState(
+        if (focado) Cores.focoFundo else Color(0xFF14151A).copy(alpha = 0.88f),
+        animationSpec = tweenMov(180), label = "fundoPularPlayer",
+    )
+    val corTexto by animateColorAsState(
+        if (focado) Cores.focoTexto else Cores.texto,
+        animationSpec = tweenMov(180), label = "textoPularPlayer",
+    )
+    val escala by androidx.compose.animation.core.animateFloatAsState(
+        if (focado) 1.04f else 1f, animationSpec = tweenMov(180), label = "escalaPularPlayer",
+    )
     val forma = RoundedCornerShape(10.dp)
     Box(
         modifier
@@ -1889,6 +2079,7 @@ private fun BotaoPularTrecho(
                 focado = it.isFocused
                 aoMudarFoco(it.isFocused)
             }
+            .graphicsLayer { scaleX = escala; scaleY = escala }
             // Sombra suave (bitmap pré-renderizado em cache, como nos cartões).
             .drawBehind {
                 val w = size.width.roundToInt()
@@ -1930,7 +2121,7 @@ private fun BotaoPularTrecho(
             Box(Modifier.matchParentSize().testTag("player:pularTrecho:progresso"))
         }
         Texto(
-            texto = rotulo,
+            texto = if (mostrarContagem) "$rotulo · $segundosRestantes" else rotulo,
             estilo = Textos.botao.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
             cor = corTexto,
         )
@@ -1941,6 +2132,8 @@ private fun BotaoPularTrecho(
 private fun CardProximoEpisodio(
     proximo: Episodio,
     segundosRestantes: Int,
+    retomadaPertoDoFim: Boolean,
+    contagem: ContagemBotao,
     reproducaoAutomatica: Boolean,
     foco: FocusRequester,
     focoCima: FocusRequester?,
@@ -1952,6 +2145,13 @@ private fun CardProximoEpisodio(
     aoMudarFoco: (Boolean) -> Unit = {},
 ) {
     var focado by remember { mutableStateOf(false) }
+    val segundosCabecalho by remember(retomadaPertoDoFim, contagem, segundosRestantes) {
+        derivedStateOf {
+            if (retomadaPertoDoFim) {
+                ((contagem.totalMs - contagem.decorridoMs + 999L) / 1000L).toInt().coerceAtLeast(0)
+            } else segundosRestantes
+        }
+    }
     val forma = RoundedCornerShape(14.dp)
     Row(
         modifier
@@ -2007,7 +2207,7 @@ private fun CardProximoEpisodio(
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             val cabecalho = if (reproducaoAutomatica) {
-                "PRÓXIMO EPISÓDIO · EM ${segundosRestantes / 60}:${(segundosRestantes % 60).toString().padStart(2, '0')}"
+                "PRÓXIMO EPISÓDIO · EM ${segundosCabecalho / 60}:${(segundosCabecalho % 60).toString().padStart(2, '0')}"
             } else {
                 "PRÓXIMO EPISÓDIO"
             }

@@ -1,0 +1,11 @@
+{
+  "data": [
+    {
+      "id": "temporada-ptbr",
+      "season_number": 1,
+      "season_display_number": 1,
+      "audio_locale": "pt-BR",
+      "number_of_episodes": 3
+    }
+  ]
+}

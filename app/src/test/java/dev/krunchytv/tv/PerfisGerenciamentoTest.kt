@@ -172,6 +172,71 @@ class PerfisGerenciamentoTest {
     }
 
     @Test
+    fun delete401NasDuasTentativasViraPerfilRecusado() = runBlocking {
+        entrar()
+        transporte.respostas += json("auth/multiprofile_limite.json")
+        transporte.respostas += RespostaHttpCrua(401, ByteArray(0)) // DELETE inicial
+        transporte.respostas += json("auth/token_renovado.json") // refresh token
+        transporte.respostas += RespostaHttpCrua(401, ByteArray(0)) // DELETE repetido
+
+        val erro = runCatching { gerenciamento().apagarPerfil("perfil-2") }.exceptionOrNull() as ErroDados
+
+        assertEquals(CodigoErro.PERFIL_RECUSADO, erro.codigo)
+        assertEquals(401, erro.status)
+        assertEquals(2, transporte.pedidos.count { it.metodo == "DELETE" })
+        assertTrue(transporte.pedidos.any { it.url.endsWith("/auth/v1/token") && String(it.corpo!!).contains("grant_type=refresh_token") })
+    }
+
+    @Test
+    fun refreshRecusadoDuranteDeleteContinuaSessaoExpirada() = runBlocking {
+        entrar()
+        transporte.respostas += json("auth/multiprofile_limite.json")
+        transporte.respostas += RespostaHttpCrua(401, ByteArray(0)) // DELETE inicial
+        transporte.respostas += RespostaHttpCrua(401, ByteArray(0)) // refresh recusado
+
+        val erro = runCatching { gerenciamento().apagarPerfil("perfil-2") }.exceptionOrNull() as ErroDados
+
+        assertEquals(CodigoErro.SESSAO, erro.codigo)
+        assertEquals(401, erro.status) // Status do refresh recusado, preservado como sessão.
+        assertFalse(erro.respostaDaRequisicao)
+        assertEquals(1, transporte.pedidos.count { it.metodo == "DELETE" })
+    }
+
+    @Test
+    fun refreshRecusadoAntesDoDeleteContinuaSessaoExpiradaSemEnviarDelete() = runBlocking {
+        entrar()
+        agora += 600_000L // O access token venceu.
+        transporte.respostas += RespostaHttpCrua(401, ByteArray(0)) // refresh recusado
+        val gerenciamento = PerfisGerenciamentoCrunchyroll(
+            ClienteCrunchyroll(transporte, sessao),
+            perfilAtivo = { "perfil-1" }, // perfil ativo conhecido sem consultar a rede
+        )
+
+        val erro = runCatching { gerenciamento.apagarPerfil("perfil-2") }.exceptionOrNull() as ErroDados
+
+        assertEquals(CodigoErro.SESSAO, erro.codigo)
+        assertEquals(401, erro.status)
+        assertFalse(erro.respostaDaRequisicao)
+        assertEquals(0, transporte.pedidos.count { it.metodo == "DELETE" })
+    }
+
+    @Test
+    fun outraRotaCom401AposRenovacaoContinuaSessaoExpirada() = runBlocking {
+        entrar()
+        transporte.respostas += RespostaHttpCrua(401, ByteArray(0))
+        transporte.respostas += json("auth/token_renovado.json")
+        transporte.respostas += RespostaHttpCrua(401, ByteArray(0))
+
+        val erro = runCatching {
+            ClienteCrunchyroll(transporte, sessao).get("https://www.crunchyroll.com/content/v2/x")
+        }.exceptionOrNull() as ErroDados
+
+        assertEquals(CodigoErro.SESSAO, erro.codigo)
+        assertEquals(401, erro.status) // O retry da própria rota também segue como sessão.
+        assertTrue(erro.respostaDaRequisicao)
+    }
+
+    @Test
     fun apagarPerfilAtivoEhBloqueado() = runBlocking {
         entrar()
         transporte.respostas += json("auth/multiprofile_limite.json")

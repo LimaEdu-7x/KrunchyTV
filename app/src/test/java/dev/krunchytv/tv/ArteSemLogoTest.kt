@@ -12,8 +12,14 @@ import dev.krunchytv.tv.dados.SessaoSegura
 import dev.krunchytv.tv.dados.TransporteHttp
 import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -22,6 +28,11 @@ import org.robolectric.annotation.Config
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
 class ArteSemLogoTest {
+
+    private val escopoTeste = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+    @After
+    fun cancelarVerificacoesDoTeste() { escopoTeste.cancel() }
 
     private class ArmazenamentoMemoria : ArmazenamentoSeguro {
         val valores = mutableMapOf<String, String>()
@@ -55,7 +66,10 @@ class ArteSemLogoTest {
             "credencial-ficticia", "aparelho-ficticio", { 1_000_000L }, userAgent = "Teste/1.0",
         )
         runBlocking { sessao.entrarComSenha("pessoa@example.com", "senha-ficticia") }
-        return RepositorioCrunchyroll(ClienteCrunchyroll(transporte, sessao), sessao)
+        return RepositorioCrunchyroll(
+            ClienteCrunchyroll(transporte, sessao), sessao,
+            escopoDeVerificacaoDublados = escopoTeste,
+        )
     }
 
     private fun arte(id: String) =
@@ -66,7 +80,8 @@ class ArteSemLogoTest {
         corpo = """{"data":[{"id":"GY5P48XEY","title":"Serie Ficticia"}]}"""
         val anime = repositorio().anime("GY5P48XEY")
         assertEquals(arte("GY5P48XEY"), anime.arteSemLogo)
-        assertEquals(1, urls.size) // só a chamada da própria série; a arte não é conferida
+        assertTrue(urls.any { it.contains("/content/v2/cms/series/GY5P48XEY") })
+        assertTrue(urls.none { it.contains("keyart") })
     }
 
     @Test

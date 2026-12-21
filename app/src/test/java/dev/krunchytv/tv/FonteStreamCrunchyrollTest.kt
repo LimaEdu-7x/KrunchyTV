@@ -7,6 +7,7 @@ import dev.krunchytv.tv.dados.ClienteCrunchyroll
 import dev.krunchytv.tv.dados.CodigoErro
 import dev.krunchytv.tv.dados.ErroDados
 import dev.krunchytv.tv.dados.FonteStreamCrunchyroll
+import dev.krunchytv.tv.dados.PublicacaoWatchNext
 import dev.krunchytv.tv.dados.LimpezaUnica
 import dev.krunchytv.tv.dados.RequisicaoHttp
 import dev.krunchytv.tv.dados.RespostaHttpCrua
@@ -96,6 +97,7 @@ class FonteStreamCrunchyrollTest {
         maxBifBytes: Int = 32 * 1024 * 1024,
         abertas: SessoesAbertas? = null,
         baixarLegenda: (suspend (String) -> String?)? = null,
+        publicacaoWatchNext: PublicacaoWatchNext? = null,
         logar: (String) -> Unit = {},
     ) =
         FonteStreamCrunchyroll(
@@ -106,6 +108,7 @@ class FonteStreamCrunchyrollTest {
             abertas = abertas,
             limpeza = LimpezaUnica(), // cada fonte() é um processo novo
             baixarLegenda = baixarLegenda,
+            publicacaoWatchNext = publicacaoWatchNext,
         )
 
     @Test
@@ -1190,6 +1193,25 @@ class FonteStreamCrunchyrollTest {
         val corpo = JSONObject(String(pedido.corpo!!))
         assertEquals("ep-1", corpo.getString("content_id"))
         assertEquals(123, corpo.getInt("playhead"))
+    }
+
+    @Test
+    fun salvarProgressoAtualizaWatchNextEEngoleFalhaDoPublicador() = runBlocking {
+        entrar()
+        transporte.respostas += RespostaHttpCrua(200, "{}".toByteArray())
+        val ids = mutableListOf<String>()
+        val publicacao = object : PublicacaoWatchNext {
+            override suspend fun atualizar(episodioId: String) {
+                ids += episodioId
+                error("provider indisponível")
+            }
+            override suspend fun aoSairDoPlayer(episodioId: String) = Unit
+        }
+
+        fonte(publicacaoWatchNext = publicacao).salvarProgresso("ep-1", 123)
+
+        assertEquals(listOf("ep-1"), ids)
+        assertEquals("POST", transporte.pedidos.last().metodo)
     }
 
     @Test

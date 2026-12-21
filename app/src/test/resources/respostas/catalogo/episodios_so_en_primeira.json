@@ -1,0 +1,19 @@
+{
+  "data": [
+    {
+      "id": "episodio-en-1",
+      "episode_number": 1,
+      "season_number": 1,
+      "audio_locale": "en-US",
+      "versions": [{ "guid": "episodio-en-1", "audio_locale": "en-US", "original": false }]
+    },
+    {
+      "id": "episodio-en-2",
+      "episode_number": 2,
+      "season_number": 1,
+      "audio_locale": "en-US",
+      "versions": [{ "guid": "episodio-en-2", "audio_locale": "en-US", "original": false }]
+    }
+  ],
+  "total": 2
+}

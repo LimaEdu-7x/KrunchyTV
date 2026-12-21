@@ -247,6 +247,7 @@ class FocoPlayerTest {
 
     @Test
     fun botaoPularTemProgressoDoTempoAteSumir() {
+        dev.krunchytv.tv.ui.PreferenciasApp.salvarPularAberturaAuto(regra.activity, true)
         compor(45)
         avancar(400L)
         // Foca o Pular pela barra e deixa o progresso avançar até o meio dos 5 s.
@@ -258,20 +259,20 @@ class FocoPlayerTest {
     }
 
     @Test
-    fun botoesSaemComFadeOut() {
+    fun pularPermaneceAposEsgotarContagem() {
         compor(45)
         avancar(400L)
-        // Controles abertos congelam o tempo (v0.9.6); com o player limpo, aos 5 s o botão começa a sair.
+        // Controles abertos congelam a contagem; ao esgotar, o botão manual segue visível.
         avancar(5_000L)
         avancar(3_700L)
         assertTrue(
-            "Antes dos 5 s o botão está na tela",
+            "Antes de esgotar a contagem o botão está na tela",
             regra.onAllNodesWithTag("player:pularTrecho").fetchSemanticsNodes().isNotEmpty(),
         )
         avancar(1_900L)
         assertTrue(
-            "Depois do fade-out o botão sai",
-            regra.onAllNodesWithTag("player:pularTrecho").fetchSemanticsNodes().isEmpty(),
+            "Depois da contagem o botão manual permanece no trecho",
+            regra.onAllNodesWithTag("player:pularTrecho").fetchSemanticsNodes().isNotEmpty(),
         )
     }
 

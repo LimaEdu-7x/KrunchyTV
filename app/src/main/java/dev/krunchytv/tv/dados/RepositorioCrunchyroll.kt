@@ -2,15 +2,24 @@ package dev.krunchytv.tv.dados
 
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.OffsetDateTime
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import android.util.Log
 
 /** Larguras-alvo em pixels na TV 1920x1080 (960x540 dp, densidade 2) com 1,25x de folga. */
 internal object LargurasImagem {
@@ -76,6 +85,15 @@ private const val MAX_IDS_PROGRESSO = 1000
 
 /** Orçamento de consultas de up_next por carga do "Continuar assistindo". */
 private const val MAX_UP_NEXT = 16
+private const val VALIDADE_CACHE_DUBLADOS_MS = 7L * 24 * 60 * 60_000
+private const val CHAVE_CACHE_DUBLADOS = "catalogo.dublagem_pt_br.v4"
+private const val COBERTURA_MINIMA_DUBLAGEM = 0.90
+private const val INTERVALO_FALHA_DUBLAGEM_MS = 5L * 60_000
+private const val INTERVALO_INDETERMINADO_DUBLAGEM_MS = 24L * 60 * 60_000
+private const val MAX_RETRY_AFTER_DUBLAGEM_MS = 30L * 60_000
+private const val PAUSA_ENTRE_SERIES_DUBLAGEM_MS = 200L
+private const val MAX_MEMORIA_DUBLAGEM = 300
+private const val MINIMO_APROVADOS_PARA_SEGUNDA_PAGINA = 8
 
 /**
  * Repositório real do catálogo Crunchyroll (etapa 5).
@@ -106,11 +124,58 @@ class RepositorioCrunchyroll(
     private val aniListLigado: () -> Boolean = { false },
     private val buscaAniList: BuscaAniList = BuscaAniList(),
     private val nomeOriginalAniList: NomeOriginalAniList = NomeOriginalAniList(),
+    private val escopoDeVerificacaoDublados: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : Repositorio {
 
     private data class EntradaCache(val valor: Any?, val expiraEm: Long)
 
     private val cache = java.util.concurrent.ConcurrentHashMap<String, EntradaCache>()
+
+    private data class ResultadoDublagem(
+        val dublado: Boolean,
+        val verificadoEm: Long,
+        val temporada: Int,
+        val totalEpisodios: Int,
+        val episodiosPtBr: Int,
+        val origem: String,
+        val totalTemporadas: Int = 0,
+        val campoTipoPresente: Boolean = false,
+        val temporadasPtBr: Int = 0,
+        val temporadasComAudio: Int = 0,
+        val ultimaTemporada: String = "-",
+        val ultimaPtBr: String = "-",
+    )
+
+    private val verificacaoDubladosEmAndamento = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val versaoDublados = java.util.concurrent.atomic.AtomicInteger()
+    private val limiteDeVerificacaoDublados = Semaphore(2)
+    private val limiteDeVerificacaoPrioritaria = Semaphore(1)
+    @Volatile
+    private var conclusaoDublados = CompletableDeferred(Unit)
+    private val inicioDublados = CompletableDeferred<Unit>()
+    private val trancaConclusaoDublados = Any()
+    private val candidatosJaTentados = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val falhasDublagemAte = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val indeterminadasDublagemAte = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val bloqueioDublagem429Ate = java.util.concurrent.atomic.AtomicLong(0)
+    @Volatile private var jobLoteDublados: Job? = null
+    @Volatile private var identidadeVerificacao: String? = null
+    @Volatile private var segundaPaginaDubladosBuscada = false
+
+    /** Cache de conteúdo público, sem identidade de conta ou perfil. Ausência = não verificado. */
+    private val dublagemPtBrPorSerie = java.util.concurrent.ConcurrentHashMap<String, ResultadoDublagem>()
+    private val trancasDublagem = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+    private val trancasTemporadasApi = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+    private val trancasFontesDublagem = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+
+    private val carregamentoCacheDublados = escopoDeVerificacaoDublados.async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+        withContext(Dispatchers.IO) { carregarCacheDublados() }
+    }
+
+    private suspend fun assegurarCacheDubladosCarregado() {
+        carregamentoCacheDublados.start()
+        carregamentoCacheDublados.await()
+    }
 
     /** Última geração de sessão vista pelo cache. */
     @Volatile
@@ -141,7 +206,132 @@ class RepositorioCrunchyroll(
             cache.clear()
             geracaoDoCache = geracao
         }
-        return "${sessao.contaId ?: "-"}/${sessao.perfilAtual ?: "-"}/$geracao"
+        val identidade = "${sessao.contaId ?: "-"}/${sessao.perfilAtual ?: "-"}/$geracao"
+        synchronized(trancaConclusaoDublados) {
+            val anterior = identidadeVerificacao
+            if (anterior != null && anterior != identidade) {
+                val loteAnterior = jobLoteDublados
+                loteAnterior?.cancel()
+                jobLoteDublados = null
+                verificacaoDubladosEmAndamento.set(false)
+                candidatosJaTentados.clear()
+                falhasDublagemAte.clear()
+                indeterminadasDublagemAte.clear()
+                segundaPaginaDubladosBuscada = false
+                conclusaoDublados.complete(Unit)
+                val conclusaoDaNovaIdentidade = CompletableDeferred<Unit>()
+                conclusaoDublados = conclusaoDaNovaIdentidade
+                if (loteAnterior == null) conclusaoDaNovaIdentidade.complete(Unit)
+                else loteAnterior.invokeOnCompletion {
+                    conclusaoDaNovaIdentidade.complete(Unit)
+                }
+            }
+            identidadeVerificacao = identidade
+        }
+        return identidade
+    }
+
+    private fun carregarCacheDublados() {
+        val agora = relogio()
+        val guardado = try {
+            sessao.lerCachePublico(CHAVE_CACHE_DUBLADOS)
+        } catch (_: Exception) {
+            null
+        } ?: return
+        try {
+            val itens = JSONArray(guardado)
+            for (i in 0 until itens.length()) {
+                val item = itens.optJSONObject(i) ?: continue
+                val id = item.optString("id")
+                val data = item.optLong("verificadoEm", 0)
+                if (id.isBlank() || data <= 0 || data > agora || agora - data > VALIDADE_CACHE_DUBLADOS_MS || !item.has("dublado")) continue
+                val resultado = ResultadoDublagem(
+                    dublado = item.optBoolean("dublado"),
+                    verificadoEm = data,
+                    temporada = item.optInt("temporada"),
+                    totalEpisodios = item.optInt("totalEpisodios"),
+                    episodiosPtBr = item.optInt("episodiosPtBr"),
+                    origem = item.optString("origem"),
+                    totalTemporadas = item.optInt("totalTemporadas"),
+                    campoTipoPresente = item.optBoolean("campoTipoPresente"),
+                    temporadasPtBr = item.optInt("temporadasPtBr"),
+                    temporadasComAudio = item.optInt("temporadasComAudio"),
+                    ultimaTemporada = item.optString("ultimaTemporada", "-"),
+                    ultimaPtBr = item.optString("ultimaPtBr", "-"),
+                )
+                if (resultadoValido(resultado)) dublagemPtBrPorSerie[id] = resultado
+            }
+            limitarCacheDubladosEmMemoria()
+        } catch (_: Exception) {
+            dublagemPtBrPorSerie.clear()
+            try {
+                sessao.apagarCachePublico(CHAVE_CACHE_DUBLADOS)
+            } catch (_: Exception) {
+                // Cache corrompido continua fora da memória se a remoção do disco falhar.
+            }
+        }
+    }
+
+    private fun resultadoValido(resultado: ResultadoDublagem): Boolean =
+        resultado.temporada > 0 && resultado.totalEpisodios > 0 &&
+            resultado.episodiosPtBr in 0..resultado.totalEpisodios &&
+            resultado.origem in setOf("temporada", "episodios")
+
+    private fun limitarCacheDubladosEmMemoria() {
+        synchronized(dublagemPtBrPorSerie) {
+            val agora = relogio()
+            dublagemPtBrPorSerie.entries.removeIf { (_, resultado) ->
+                !resultadoValido(resultado) || resultado.verificadoEm > agora || agora - resultado.verificadoEm > VALIDADE_CACHE_DUBLADOS_MS
+            }
+            val excedentes = dublagemPtBrPorSerie.size - MAX_MEMORIA_DUBLAGEM
+            if (excedentes > 0) {
+                dublagemPtBrPorSerie.entries.sortedBy { it.value.verificadoEm }.take(excedentes)
+                    .forEach { dublagemPtBrPorSerie.remove(it.key, it.value) }
+            }
+        }
+    }
+
+    private fun resultadoDublagemAtual(id: String): ResultadoDublagem? {
+        val atual = dublagemPtBrPorSerie[id] ?: return null
+        val agora = relogio()
+        if (atual.verificadoEm <= agora && agora - atual.verificadoEm <= VALIDADE_CACHE_DUBLADOS_MS) return atual
+        dublagemPtBrPorSerie.remove(id, atual)
+        return null
+    }
+
+    private fun guardarResultadoDublagem(id: String, resultado: ResultadoDublagem, persistir: Boolean = true) {
+        if (!resultadoValido(resultado)) return
+        dublagemPtBrPorSerie[id] = resultado
+        limitarCacheDubladosEmMemoria()
+        if (persistir) escopoDeVerificacaoDublados.launch { withContext(Dispatchers.IO) { persistirCacheDublados() } }
+    }
+
+    private fun persistirCacheDublados() {
+        synchronized(dublagemPtBrPorSerie) {
+            val json = JSONArray()
+            dublagemPtBrPorSerie.entries
+                .filter { it.value.verificadoEm <= relogio() && relogio() - it.value.verificadoEm <= VALIDADE_CACHE_DUBLADOS_MS }
+                .sortedBy { it.value.verificadoEm }
+                .takeLast(MAX_MEMORIA_DUBLAGEM)
+                .forEach { (id, resultado) ->
+                    json.put(JSONObject()
+                        .put("id", id)
+                        .put("dublado", resultado.dublado)
+                        .put("verificadoEm", resultado.verificadoEm)
+                        .put("temporada", resultado.temporada)
+                        .put("totalEpisodios", resultado.totalEpisodios)
+                        .put("episodiosPtBr", resultado.episodiosPtBr)
+                        .put("origem", resultado.origem)
+                        .put("totalTemporadas", resultado.totalTemporadas)
+                        .put("campoTipoPresente", resultado.campoTipoPresente)
+                        .put("temporadasPtBr", resultado.temporadasPtBr)
+                        .put("temporadasComAudio", resultado.temporadasComAudio)
+                        .put("ultimaTemporada", resultado.ultimaTemporada)
+                        .put("ultimaPtBr", resultado.ultimaPtBr))
+                }
+            if (json.length() == 0) sessao.apagarCachePublico(CHAVE_CACHE_DUBLADOS)
+            else sessao.guardarCachePublico(CHAVE_CACHE_DUBLADOS, json.toString())
+        }
     }
 
     /** Remove a chave em qualquer identidade (conta/perfil/geração). */
@@ -250,7 +440,7 @@ class RepositorioCrunchyroll(
         }
 
         val baixados = coroutineScope {
-            escolhidos.keys.map { id -> id to async { runCatchingSemCancelamento { anime(id) }.getOrNull() } }
+            escolhidos.keys.map { id -> id to async { runCatchingSemCancelamento { animeComContagem(id, null) }.getOrNull() } }
                 .map { (id, tarefa) -> id to tarefa.await() }
                 .toMap()
         }
@@ -268,26 +458,45 @@ class RepositorioCrunchyroll(
         val terminado: Boolean,
     )
 
-    override suspend fun fileirasInicio(): List<Fileira> = comCache("inicio") {
+    override suspend fun fileirasInicio(): List<Fileira> {
+        assegurarCacheDubladosCarregado()
+        try {
+        return comCache("inicio", { versaoDublados.get() }) {
         coroutineScope {
         val emAltaTarefa = async { runCatchingSemCancelamento { emAlta() } }
         val consultas = listOf(
             ConsultaFileira("novidades", "Novidades", "sort_by=newly_added", 0),
             ConsultaFileira("acao", "Ação sem fôlego", "sort_by=popularity&categories=action", 0),
-            ConsultaFileira("dublados", "Dublados em português", "sort_by=popularity&is_dubbed=true", 0),
-            ConsultaFileira("maratonar", "Para maratonar", "sort_by=popularity", 14),
+            ConsultaFileira("maratonar", "Populares", "sort_by=popularity", 14),
         )
         val tarefas = consultas.map { consulta ->
             consulta to async {
                 runCatchingSemCancelamento { browse(consulta.filtro, 14, consulta.inicio) }
             }
         }
+        val candidatosDubladosTarefa = async {
+            runCatchingSemCancelamento { browse("sort_by=popularity&is_dubbed=true", 28) }
+        }
         val resultados = tarefas.map { (consulta, tarefa) -> consulta to tarefa.await() }
+        val candidatosDublados = candidatosDubladosTarefa.await()
         val emAlta = emAltaTarefa.await()
+        val conhecidos = candidatosDublados.getOrNull()?.mapNotNull { anime ->
+            resultadoDublagemAtual(anime.id)?.let { aplicarResultadoDublagem(anime, it) }
+        }?.filter { it.dublado }?.take(14).orEmpty()
+        iniciarVerificacaoDublados(
+            candidatosDublados.getOrNull().orEmpty(),
+            podeBuscarMais = candidatosDublados.isSuccess,
+        ) { browse("sort_by=popularity&is_dubbed=true", 28, 28) }
         val fileiras = buildList {
             emAlta.getOrNull()?.takeIf { it.isNotEmpty() }
                 ?.let { add(Fileira("em-alta", "Em alta na Crunchyroll", it.distinctBy { anime -> anime.id })) }
-            resultados.forEach { (consulta, resultado) ->
+            resultados.filterNot { it.first.id == "maratonar" }.forEach { (consulta, resultado) ->
+                resultado.getOrNull()?.takeIf { it.isNotEmpty() }
+                    ?.let { add(Fileira(consulta.id, consulta.titulo, it.distinctBy { anime -> anime.id })) }
+            }
+            conhecidos.takeIf { it.isNotEmpty() }
+                ?.let { add(Fileira("dublados", "Dublados em português", it)) }
+            resultados.firstOrNull { it.first.id == "maratonar" }?.let { (consulta, resultado) ->
                 resultado.getOrNull()?.takeIf { it.isNotEmpty() }
                     ?.let { add(Fileira(consulta.id, consulta.titulo, it.distinctBy { anime -> anime.id })) }
             }
@@ -299,7 +508,319 @@ class RepositorioCrunchyroll(
         }
         fileiras
         }
+        }
+        } finally {
+            inicioDublados.complete(Unit)
+        }
     }
+
+    /** A tela pode aguardar este sinal depois de desenhar o resultado inicial e recarregar as fileiras. */
+    override suspend fun aguardarDubladosProntos() {
+        inicioDublados.await()
+        val atual = conclusaoDublados
+        atual.await()
+    }
+
+    /** Valida candidatos fora da chamada inicial; resultados guardados aparecem sem refazer as temporadas. */
+    private fun iniciarVerificacaoDublados(
+        candidatos: List<Anime>,
+        podeBuscarMais: Boolean,
+        buscarMais: suspend () -> List<Anime>,
+    ) {
+        synchronized(trancaConclusaoDublados) {
+            if (!verificacaoDubladosEmAndamento.compareAndSet(false, true)) return
+            val agora = relogio()
+            val pendentes = candidatos.distinctBy { it.id }.filter { anime ->
+                val resultado = resultadoDublagemAtual(anime.id)
+                if (resultado != null) {
+                    candidatosJaTentados.add(anime.id)
+                    false
+                } else {
+                    candidatosJaTentados.remove(anime.id)
+                    falhasDublagemAte[anime.id]?.let { it > agora } != true &&
+                        indeterminadasDublagemAte[anime.id]?.let { it > agora } != true
+                }
+            }
+            val aprovadosConhecidos = candidatos.count { resultadoDublagemAtual(it.id)?.dublado == true }
+            val buscarSegundaPagina = podeBuscarMais && !segundaPaginaDubladosBuscada &&
+                aprovadosConhecidos < MINIMO_APROVADOS_PARA_SEGUNDA_PAGINA
+            if (pendentes.isEmpty() && !buscarSegundaPagina) {
+                verificacaoDubladosEmAndamento.set(false)
+                return
+            }
+            val conclusao = CompletableDeferred<Unit>()
+            conclusaoDublados = conclusao
+            jobLoteDublados = escopoDeVerificacaoDublados.launch {
+                var houveMudanca = false
+                try {
+                    try {
+                        val primeira = if (pendentes.isEmpty()) emptyList() else verificarCandidatosDublados(
+                            pendentes,
+                            invalidarInicioAoFinal = false,
+                            aoMudarResultado = { houveMudanca = true },
+                        )
+                        val aprovados = aprovadosConhecidos + primeira.count { it.dublagemPtBrVerificada == true }
+                        if (buscarSegundaPagina && aprovados < MINIMO_APROVADOS_PARA_SEGUNDA_PAGINA &&
+                            relogio() >= bloqueioDublagem429Ate.get()) {
+                            segundaPaginaDubladosBuscada = true
+                            val mais = buscarMais().filterNot { it.id in candidatosJaTentados }
+                            if (mais.isNotEmpty()) verificarCandidatosDublados(
+                                mais,
+                                invalidarInicioAoFinal = false,
+                                aoMudarResultado = { houveMudanca = true },
+                            )
+                        }
+                    } catch (falha: kotlinx.coroutines.CancellationException) {
+                        throw falha
+                    } catch (_: Exception) {
+                        // Sinaliza o fim mesmo se a validação falhar; não gira em novas tentativas.
+                    }
+                    if (houveMudanca) {
+                        versaoDublados.incrementAndGet()
+                        invalidar("inicio")
+                    }
+                } finally {
+                    synchronized(trancaConclusaoDublados) {
+                        if (conclusaoDublados === conclusao) {
+                            verificacaoDubladosEmAndamento.set(false)
+                            jobLoteDublados = null
+                        }
+                        conclusao.complete(Unit)
+                    }
+                }
+            }
+        }
+    }
+
+    /** O lote usa duas vagas comuns; a série aberta pode usar uma terceira vaga prioritária. */
+    internal suspend fun verificarCandidatosDublados(
+        candidatos: List<Anime>,
+        invalidarInicioAoFinal: Boolean = true,
+        aoMudarResultado: (() -> Unit)? = null,
+    ): List<Anime> {
+        assegurarCacheDubladosCarregado()
+        val resultado = mutableListOf<Anime>()
+        var houveMudanca = false
+        for ((indice, anime) in candidatos.distinctBy { it.id }.withIndex()) {
+            if (relogio() < bloqueioDublagem429Ate.get()) break
+            val eraConhecida = resultadoDublagemAtual(anime.id) != null
+            val validacao = verificarDublagemDaSerie(
+                anime.id, prioritaria = false, persistir = false, invalidarInicio = false,
+            )
+            if (validacao == null) resultado += anime.copy(dublado = false, dublagemPtBrVerificada = null)
+            else {
+                if (!eraConhecida) houveMudanca = true
+                candidatosJaTentados.add(anime.id)
+                falhasDublagemAte.remove(anime.id)
+                indeterminadasDublagemAte.remove(anime.id)
+                resultado += aplicarResultadoDublagem(anime, validacao)
+            }
+            if (indice < candidatos.size - 1 && relogio() >= bloqueioDublagem429Ate.get()) delay(PAUSA_ENTRE_SERIES_DUBLAGEM_MS)
+        }
+        if (resultado.any { it.dublagemPtBrVerificada != null }) {
+            escopoDeVerificacaoDublados.launch { withContext(Dispatchers.IO) { persistirCacheDublados() } }
+        }
+        if (houveMudanca) {
+            aoMudarResultado?.invoke()
+            if (invalidarInicioAoFinal) {
+                versaoDublados.incrementAndGet()
+                invalidar("inicio")
+            }
+        }
+        return resultado
+    }
+
+    private fun aplicarResultadoDublagem(anime: Anime, resultado: ResultadoDublagem): Anime = anime.copy(
+        dublado = resultado.dublado,
+        dublagemPtBrVerificada = resultado.dublado,
+        audios = if (resultado.dublado) (anime.audios + nomeAudio("pt-BR")).distinct() else anime.audios,
+    )
+
+    private suspend fun verificarDublagemDaSerie(
+        animeId: String,
+        prioritaria: Boolean = true,
+        persistir: Boolean = true,
+        invalidarInicio: Boolean = true,
+    ): ResultadoDublagem? {
+        assegurarCacheDubladosCarregado()
+        resultadoDublagemAtual(animeId)?.let {
+            registrarDecisaoDublagem(animeId, it)
+            return it
+        }
+        val bloqueio = maxOf(
+            bloqueioDublagem429Ate.get(),
+            falhasDublagemAte[animeId] ?: 0L,
+            indeterminadasDublagemAte[animeId] ?: 0L,
+        )
+        if (relogio() < bloqueio) return null
+        val limite = if (prioritaria) limiteDeVerificacaoPrioritaria else limiteDeVerificacaoDublados
+        var falhaNaChecagem = false
+        val resultado = limite.withPermit {
+            trancasDublagem.computeIfAbsent(animeId) { Mutex() }.withLock {
+                resultadoDublagemAtual(animeId)?.let {
+                    registrarDecisaoDublagem(animeId, it)
+                    return@withLock it
+                }
+                try {
+                    inspecionarDublagemPtBr(animeId)
+                        ?.copy(verificadoEm = relogio())
+                        ?.also { guardarResultadoDublagem(animeId, it, persistir) }
+                } catch (falha: kotlinx.coroutines.CancellationException) {
+                    throw falha
+                } catch (falha: Exception) {
+                    if (falha is ErroDados && falha.status == 429) {
+                        val retryAfterMs = (falha.retryAfterSeg ?: 0L).coerceAtLeast(0L)
+                            .coerceAtMost(MAX_RETRY_AFTER_DUBLAGEM_MS / 1000) * 1000
+                        val aguardar = maxOf(INTERVALO_FALHA_DUBLAGEM_MS, retryAfterMs)
+                        bloqueioDublagem429Ate.set(relogio() + aguardar)
+                    }
+                    falhaNaChecagem = true
+                    falhasDublagemAte[animeId] = relogio() + INTERVALO_FALHA_DUBLAGEM_MS
+                    null
+                }
+            }
+        }
+        if (resultado == null && falhaNaChecagem) {
+            falhasDublagemAte.putIfAbsent(animeId, relogio() + INTERVALO_FALHA_DUBLAGEM_MS)
+        } else if (resultado == null) {
+            indeterminadasDublagemAte[animeId] = relogio() + INTERVALO_INDETERMINADO_DUBLAGEM_MS
+        } else {
+            falhasDublagemAte.remove(animeId)
+            indeterminadasDublagemAte.remove(animeId)
+            candidatosJaTentados.add(animeId)
+        }
+        resultado?.let {
+            registrarDecisaoDublagem(animeId, it)
+            if (invalidarInicio) {
+                versaoDublados.incrementAndGet()
+                invalidar("inicio")
+            }
+        }
+        return resultado
+    }
+
+    override suspend fun verificarDublagemAnime(animeId: String): Boolean? =
+        verificarDublagemDaSerie(animeId, prioritaria = true)?.dublado
+
+    private fun registrarDecisaoDublagem(animeId: String, resultado: ResultadoDublagem) {
+        Log.i(
+            "KrunchyTV",
+            "Dublagem série=$animeId temporada=${resultado.temporada} total=${resultado.totalEpisodios} " +
+                "ptBR=${resultado.episodiosPtBr} origem=${resultado.origem} temporadas=${resultado.totalTemporadas} " +
+                "campoTipoPresente=${resultado.campoTipoPresente} temporadasPtBr=${resultado.temporadasPtBr} " +
+                "temporadasComAudio=${resultado.temporadasComAudio} ultimaTemporada=${resultado.ultimaTemporada} " +
+                "ultimaPtBr=${resultado.ultimaPtBr}",
+        )
+    }
+
+    /** Usa a primeira temporada regular; áudio explícito de episódios prevalece sobre a temporada. */
+    private suspend fun inspecionarDublagemPtBr(animeId: String): ResultadoDublagem? {
+        val temporadas = temporadasApi(animeId)
+        val temNumeroDeclarado = temporadas.any { it.numeroApiDeclarado }
+        val numeradas = temporadas.filter {
+            (!temNumeroDeclarado || it.numeroApiDeclarado) && it.numeroApi > 0 && it.numero > 0
+        }
+        val tiposNaoRegulares = setOf("special", "movie", "ova", "music")
+        val regulares = numeradas.filterNot { temporada -> temporada.tiposConteudo.any { it in tiposNaoRegulares } }
+        val primeira = regulares.minOfOrNull { it.numeroApi } ?: return null
+        val versoesDaPrimeira = regulares.filter { it.numeroApi == primeira }
+        val temporada = versoesDaPrimeira.firstOrNull { temporada ->
+            temporada.audio.equals("pt-BR", ignoreCase = true) ||
+                temporada.audios.any { it.equals("pt-BR", ignoreCase = true) }
+        } ?: versoesDaPrimeira.first()
+        val temporadaPtBr = temporada.audio.equals("pt-BR", true) || temporada.audios.any { it.equals("pt-BR", true) }
+        val temporadasOrdenadas = listOf(temporada) + versoesDaPrimeira.filterNot { it.id == temporada.id }
+        val fontes = fontesDaPrimeiraTemporada(animeId, temporadasOrdenadas, temporada.numero) ?: return null
+        val episodios = fontes.filter { it.episodio.numero > 0 || (it.episodio.numero == 0 && it.numeroDeclarado) }
+            .groupBy { it.episodio.numero }
+        val episodiosComSinal = episodios.values.filter { grupo ->
+            grupo.any { it.audioDeclarado.isNotBlank() || it.versoes.isNotEmpty() }
+        }
+        val episodiosPtBr = episodiosComSinal.count { grupo ->
+            grupo.any { fonte ->
+                fonte.audioDeclarado.equals("pt-BR", ignoreCase = true) ||
+                    fonte.versoes.any { it.audio.equals("pt-BR", ignoreCase = true) }
+            }
+        }
+        val decisaoPorEpisodios = episodiosComSinal.isNotEmpty()
+        val totalEpisodios = maxOf(versoesDaPrimeira.maxOf { it.total }, episodios.size)
+        val cobertura = if (totalEpisodios > 0) episodiosPtBr.toDouble() / totalEpisodios else 0.0
+        val temporadaTemDadosDeAudio = temporada.audio.isNotBlank() || temporada.audios.isNotEmpty()
+        if (!decisaoPorEpisodios && !temporadaTemDadosDeAudio) return null
+        val primeiraTemporadaDublada = if (decisaoPorEpisodios) cobertura >= COBERTURA_MINIMA_DUBLAGEM else temporadaPtBr
+        val porNumero = regulares.groupBy { it.numeroApi }
+        val temporadasComIdiomas = porNumero.map { (numero, grupo) ->
+            numero to grupo.flatMap { versao -> listOf(versao.audio) + versao.audios }.filter { it.isNotBlank() }
+        }
+        val temporadasComAudio = temporadasComIdiomas.count { it.second.isNotEmpty() }
+        val temporadasPtBr = temporadasComIdiomas.count { (_, idiomas) ->
+            idiomas.any { it.equals("pt-BR", ignoreCase = true) }
+        }
+        val serieDublada = porNumero.size == 1 || temporadasComAudio == 0 ||
+            temporadasPtBr.toDouble() / temporadasComAudio >= COBERTURA_MINIMA_DUBLAGEM
+        val algumaPosteriorSemAudio = temporadasComIdiomas.any { (numero, idiomas) -> numero != primeira && idiomas.isEmpty() }
+        val ultima = porNumero.keys.maxOrNull() ?: primeira
+        var ultimaTemporadaLog = "-"
+        var ultimaPtBrLog = "-"
+        val ultimaTemporadaDublada = if (ultima != primeira && algumaPosteriorSemAudio) {
+            val versoesDaUltima = porNumero.getValue(ultima).sortedByDescending { versao ->
+                versao.audio.equals("pt-BR", true) || versao.audios.any { it.equals("pt-BR", true) }
+            }
+            val fontesUltima = fontesDaTemporada(animeId, versoesDaUltima, ultima) ?: return null
+            if (fontesUltima.isEmpty()) return null
+            val episodiosUltima = fontesUltima
+                .filter { it.episodio.numero > 0 || (it.episodio.numero == 0 && it.numeroDeclarado) }
+                .groupBy { it.episodio.numero }
+            val totalUltimo = maxOf(versoesDaUltima.maxOf { it.total }, episodiosUltima.size)
+            if (totalUltimo <= 0) return null
+            val ptBrUltimo = episodiosUltima.values.count { grupo ->
+                grupo.any { fonte ->
+                    fonte.audioDeclarado.equals("pt-BR", true) || fonte.versoes.any { it.audio.equals("pt-BR", true) }
+                }
+            }
+            ultimaTemporadaLog = ultima.toString()
+            ultimaPtBrLog = "$ptBrUltimo/$totalUltimo"
+            ptBrUltimo.toDouble() / totalUltimo >= COBERTURA_MINIMA_DUBLAGEM
+        } else true
+        val dublado = primeiraTemporadaDublada && serieDublada && ultimaTemporadaDublada
+        val origem = if (decisaoPorEpisodios) "episodios" else "temporada"
+        return ResultadoDublagem(
+            dublado, 0, temporada.numeroApi, totalEpisodios, episodiosPtBr, origem,
+            totalTemporadas = temporadas.size,
+            campoTipoPresente = temporadas.any { it.tipoConteudoDeclarado },
+            temporadasPtBr = temporadasPtBr,
+            temporadasComAudio = temporadasComAudio,
+            ultimaTemporada = ultimaTemporadaLog,
+            ultimaPtBr = ultimaPtBrLog,
+        )
+    }
+
+    private suspend fun fontesDaTemporada(animeId: String, temporadas: List<TemporadaApi>, numero: Int): List<EpisodioFonte>? {
+        val identidade = identidadeDaSessao()
+        val chave = "dublagem:fontes:$animeId:$numero"
+        val trava = trancasFontesDublagem.computeIfAbsent("$identidade:$chave") { Mutex() }
+        return trava.withLock {
+            lerCache<List<EpisodioFonte>>(chave, identidade)?.let { return@withLock it }
+            val fontes = mutableListOf<EpisodioFonte>()
+            val temporadasParaLer = listOf(temporadas.first()) + temporadas.drop(1).filter { it.total <= 0 }
+            for (temporada in temporadasParaLer) {
+                val fontesDaVersao = fontesDaTemporadaApi(animeId, temporada)
+                if (temporada.total <= 0 && fontesDaVersao.isEmpty()) return@withLock null
+                fontes += fontesDaVersao
+            }
+            if (fontes.isNotEmpty()) gravarCache(chave, fontes, identidade = identidade)
+            if (fontes.isEmpty() && temporadas.first().total <= 0) null else fontes
+        }
+    }
+
+    private suspend fun fontesDaPrimeiraTemporada(
+        animeId: String,
+        temporadas: List<TemporadaApi>,
+        numero: Int,
+    ): List<EpisodioFonte>? = fontesDaTemporada(animeId, temporadas, numero)
+
+    internal suspend fun temDublagemPtBrNaPrimeiraTemporada(animeId: String): Boolean =
+        verificarDublagemDaSerie(animeId)?.dublado == true
 
     /**
      * "Em alta" como a home oficial: procura no home_feed a fileira Trending/Popular do
@@ -398,6 +919,28 @@ class RepositorioCrunchyroll(
 
     override suspend fun animesDoGenero(id: String): List<Anime> =
         browse("sort_by=popularity&categories=${id.codificar()}", 24)
+
+    override suspend fun relacionados(animeId: String, generoFallbackId: String): List<Anime> {
+        return try {
+            val json = jsonSeguro(
+                cliente.getPrincipal(
+                    "/content/v2/discover/${conta()}/similar_to/${animeId.codificar()}?n=24&start=0&locale=${locale.codificar()}",
+                ),
+            )
+            val similares = (json.optJSONArray("data") ?: JSONArray()).paraAnimes()
+                .filter { it.id != animeId }
+            if (similares.isNotEmpty()) similares
+            else if (generoFallbackId.isBlank()) emptyList()
+            else animesDoGenero(generoFallbackId).filter { it.id != animeId }
+        } catch (falha: kotlinx.coroutines.CancellationException) {
+            throw falha
+        } catch (falha: ErroDados) {
+            if (falha.codigo == CodigoErro.SESSAO || falha.codigo == CodigoErro.LIMITE || falha.status == 429) throw falha
+            if (generoFallbackId.isBlank()) emptyList() else animesDoGenero(generoFallbackId).filter { it.id != animeId }
+        } catch (_: Exception) {
+            if (generoFallbackId.isBlank()) emptyList() else animesDoGenero(generoFallbackId).filter { it.id != animeId }
+        }
+    }
 
     override suspend fun minhaLista(): List<Anime> = comCache("minhaLista", { versaoDaMinhaLista.get() }) { animesDeItens(itensDaWatchlist()) }
 
@@ -824,7 +1367,17 @@ class RepositorioCrunchyroll(
 
     override suspend fun listasDoAnime(animeId: String): List<String> = indiceDeListas("indiceListas").porAnime[animeId].orEmpty()
 
-    override suspend fun anime(id: String): Anime = animeComContagem(id, null)
+    override suspend fun anime(id: String): Anime {
+        assegurarCacheDubladosCarregado()
+        val identidade = identidadeDaSessao()
+        val base = animeComContagem(id, null)
+        val resultado = resultadoDublagemAtual(id)
+        if (resultado == null) {
+            escopoDeVerificacaoDublados.launch { verificarDublagemDaSerie(id, prioritaria = true) }
+        }
+        val comDublagem = resultado?.let { aplicarResultadoDublagem(base, it) } ?: base
+        return comSeloGuardado(comDublagem, identidade)
+    }
 
     private suspend fun animeComContagem(id: String, aoPedir: (() -> Unit)?): Anime {
         val identidade = identidadeDaSessao()
@@ -843,6 +1396,10 @@ class RepositorioCrunchyroll(
         val episodio: Episodio,
         /** Outras dublagens do mesmo episódio (`versions[]`), cada uma com o seu id. */
         val versoes: List<Versao> = emptyList(),
+        /** Locale declarado no próprio episódio, sem herdar o da temporada. */
+        val audioDeclarado: String = "",
+        /** Número explicitamente presente; permite contar o episódio 0 sem contar ausências como 0. */
+        val numeroDeclarado: Boolean = false,
     ) {
         /** Flag de `versions[]`; sem `versions[]` (temporada própria por áudio), o japonês. */
         val original: Boolean
@@ -871,7 +1428,11 @@ class RepositorioCrunchyroll(
         /** Número exibido (season_display_number, ou season_number); o mesmo que [Episodio.temporada]. */
         val numero: Int,
         val numeroApi: Int,
+        val numeroApiDeclarado: Boolean,
+        val tiposConteudo: List<String>,
+        val tipoConteudoDeclarado: Boolean,
         val audio: String,
+        val audios: List<String>,
         val titulo: String,
         val total: Int,
     )
@@ -908,22 +1469,45 @@ class RepositorioCrunchyroll(
         return (0 until dados.length()).mapNotNull { dados.optJSONObject(it) }.mapNotNull { t ->
             val id = t.optString("id")
             if (id.isBlank()) return@mapNotNull null
+            val numeroApiDeclarado = t.has("season_number")
             val numeroApi = t.optInt("season_number", 1)
+            val camposTipo = listOf("content_type", "season_type", "type")
+            val tiposConteudo = camposTipo.mapNotNull { campo ->
+                t.optString(campo).takeIf { it.isNotBlank() }?.lowercase()
+            }
+            val audios = (textos(t, "audio_locales") + audiosDeVersoes(t)).distinct()
             TemporadaApi(
                 id = id,
                 numero = t.optInt("season_display_number", 0).takeIf { it > 0 } ?: numeroApi,
                 numeroApi = numeroApi,
+                numeroApiDeclarado = numeroApiDeclarado,
+                tiposConteudo = tiposConteudo,
+                tipoConteudoDeclarado = camposTipo.any(t::has),
                 audio = t.optString("audio_locale"),
+                audios = audios,
                 titulo = t.optString("title"),
                 total = t.optInt("number_of_episodes", 0),
             )
         }
     }
 
+    private fun audiosDeVersoes(temporada: JSONObject): List<String> {
+        val versoes = temporada.optJSONArray("versions") ?: return emptyList()
+        return (0 until versoes.length()).mapNotNull { indice ->
+            versoes.optJSONObject(indice)?.optString("audio_locale")?.takeIf { it.isNotBlank() }
+        }
+    }
+
     private suspend fun temporadasApi(animeId: String, aoPedir: (() -> Unit)? = null): List<TemporadaApi> {
         val identidade = identidadeDaSessao()
-        lerCache<List<TemporadaApi>>("temporadasApi:$animeId", identidade)?.let { return it }
-        return lerTemporadasApi(animeId, aoPedir).also { if (it.isNotEmpty()) gravarCache("temporadasApi:$animeId", it, identidade = identidade) }
+        val chave = "temporadasApi:$animeId"
+        val trava = trancasTemporadasApi.computeIfAbsent("$identidade:$animeId") { Mutex() }
+        return trava.withLock {
+            lerCache<List<TemporadaApi>>(chave, identidade)?.let { return@withLock it }
+            lerTemporadasApi(animeId, aoPedir).also {
+                if (it.isNotEmpty()) gravarCache(chave, it, identidade = identidade)
+            }
+        }
     }
 
     /** Todas as páginas de episódios de uma temporada da API. */
@@ -955,6 +1539,8 @@ class RepositorioCrunchyroll(
                         item.optString("audio_locale").ifBlank { temporada.audio },
                         episodio,
                         versoesDoEpisodio(item),
+                        item.optString("audio_locale"),
+                        item.has("episode_number") || item.has("sequence_number"),
                     )
                 }
                 if (itens.length() == 0) break
@@ -2265,7 +2851,7 @@ class RepositorioCrunchyroll(
         val meta = painel.optJSONObject("episode_metadata")
         val serieId = meta?.optString("series_id").orEmpty()
             .ifBlank { painel.optString("series_id") }
-        val base = animeDe(painel)
+        val base = animeDe(painel, serieId)
         if (serieId.isBlank()) return if (meta == null) base else null
         val tituloSerie = meta?.optString("series_title").orEmpty()
             .ifBlank { painel.optString("series_title") }
@@ -2276,10 +2862,13 @@ class RepositorioCrunchyroll(
         )
     }
 
-    private fun animeDe(objeto: JSONObject): Anime {
+    private fun animeDe(objeto: JSONObject, idDublagem: String = ""): Anime {
         val meta = objeto.optJSONObject("series_metadata") ?: objeto
         val id = objeto.optString("id").ifBlank { meta.optString("id") }
+        val serieId = idDublagem.ifBlank { id }
         val audios = textos(objeto, "audio_locales").ifEmpty { textos(meta, "audio_locales") }
+        val resultadoDublagem = resultadoDublagemAtual(serieId)
+        val dubladoPtBr = resultadoDublagem?.dublado == true
         // Pôster e paisagem se cobrem: painel de episódio só tem miniatura, e lista
         // personalizada às vezes só tem a wide. Nunca devolver vazio se há uma imagem.
         val poster = melhorImagem(objeto, LargurasImagem.POSTER, "poster_tall")
@@ -2293,11 +2882,12 @@ class RepositorioCrunchyroll(
             ano = anoDe(objeto, meta),
             generos = generosDe(objeto).ifEmpty { generosDe(meta) },
             classificacao = classificacaoDe(objeto, meta),
-            dublado = audios.any { it.equals("pt-BR", ignoreCase = true) },
+            dublado = dubladoPtBr,
             episodioNovo = false,
             poster = poster ?: paisagem ?: "",
             paisagem = paisagem ?: poster ?: "",
-            audios = audios.map(::nomeAudio).distinct(),
+            audios = (audios + if (dubladoPtBr) listOf("pt-BR") else emptyList())
+                .map(::nomeAudio).distinct(),
             legendas = textos(objeto, "subtitle_locales").ifEmpty { textos(meta, "subtitle_locales") }
                 .map(::nomeAudio).distinct(),
             estudio = null,
@@ -2309,6 +2899,7 @@ class RepositorioCrunchyroll(
                 objeto.has("is_simulcast") -> objeto.optBoolean("is_simulcast")
                 else -> null
             },
+            dublagemPtBrVerificada = resultadoDublagem?.dublado,
         )
     }
 

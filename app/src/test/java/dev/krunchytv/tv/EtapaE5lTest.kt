@@ -363,12 +363,12 @@ class EtapaE5lTest {
     fun item6_carregamentoSobDemandaRelacionadosNaPaginaDoAnime() {
         val base = repositorioFalso()
         val primeiroAnime = runBlocking { base.fileirasInicio() }.first().animes.first()
-        var chamadasAnimesGenero = 0
+        var chamadasRelacionados = 0
 
         val repoEspiao = object : Repositorio by base {
-            override suspend fun animesDoGenero(id: String): List<Anime> {
-                chamadasAnimesGenero++
-                return base.animesDoGenero(id)
+            override suspend fun relacionados(animeId: String, generoFallbackId: String): List<Anime> {
+                chamadasRelacionados++
+                return base.relacionados(animeId, generoFallbackId)
             }
         }
 
@@ -382,12 +382,14 @@ class EtapaE5lTest {
             }
         }
         regra.waitForIdle()
-        assertEquals("Relacionados não deve carregar antes de descer na página do anime", 0, chamadasAnimesGenero)
+        assertEquals("Relacionados não deve carregar antes de descer na página do anime", 0, chamadasRelacionados)
 
         // Desce para episódios -> dispara carregamento sob demanda de relacionados.
         pressionar(Key.DirectionDown)
-        regra.waitUntil(3_000) { chamadasAnimesGenero > 0 }
-        assertTrue(chamadasAnimesGenero >= 1)
+        regra.waitUntil(3_000) { chamadasRelacionados == 1 }
+        regra.mainClock.advanceTimeBy(350L)
+        regra.waitForIdle()
+        assertEquals("Relacionados carrega uma vez só", 1, chamadasRelacionados)
     }
 
     @Test

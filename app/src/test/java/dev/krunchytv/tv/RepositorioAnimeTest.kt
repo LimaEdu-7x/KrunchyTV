@@ -14,36 +14,100 @@ import dev.krunchytv.tv.dados.RespostaHttpCrua
 import dev.krunchytv.tv.dados.SessaoCrunchyroll
 import dev.krunchytv.tv.dados.SessaoSegura
 import dev.krunchytv.tv.dados.TransporteHttp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import javax.crypto.spec.SecretKeySpec
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
 class RepositorioAnimeTest {
+
+    private val escopoTeste = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+    @After
+    fun cancelarVerificacoesDoTeste() { escopoTeste.cancel() }
 
     private fun resposta(nome: String): String =
         javaClass.classLoader!!.getResourceAsStream("respostas/$nome")!!.bufferedReader().readText()
 
     private fun json(nome: String) = RespostaHttpCrua(200, resposta(nome).toByteArray())
 
+    private fun temporadas(numero: Int) = RespostaHttpCrua(
+        200,
+        """{"data":[{"id":"t1","season_number":1,"season_display_number":1,"audio_locale":"ja-JP","number_of_episodes":$numero}]}""".toByteArray(),
+    )
+
+    private fun temporadasDaSerie(total: Int, ptBr: Set<Int>, declararAudio: Boolean = true) = RespostaHttpCrua(
+        200,
+        buildString {
+            append("{\"data\":[")
+            repeat(total) { indice ->
+                if (indice > 0) append(',')
+                val numero = indice + 1
+                val audio = when {
+                    !declararAudio -> ""
+                    numero in ptBr -> ",\"audio_locale\":\"pt-BR\""
+                    else -> ",\"audio_locale\":\"ja-JP\""
+                }
+                append("{\"id\":\"season-$numero\",\"season_number\":$numero,\"number_of_episodes\":1$audio}")
+            }
+            append("]}")
+        }.toByteArray(),
+    )
+
+    private fun episodios(total: Int, ptBr: Int, numeroInicial: Int = 1) = RespostaHttpCrua(
+        200,
+        buildString {
+            append("{\"data\":[")
+            repeat(total) { indice ->
+                if (indice > 0) append(',')
+                val locale = if (indice < ptBr) "pt-BR" else "en-US"
+                append("{\"id\":\"ep-$indice\",\"episode_number\":${indice + numeroInicial},\"audio_locale\":\"$locale\",\"versions\":[{\"guid\":\"ep-$indice\",\"audio_locale\":\"$locale\"}]}")
+            }
+            append("],\"total\":$total}")
+        }.toByteArray(),
+    )
+
     private class ArmazenamentoMemoria : ArmazenamentoSeguro {
         val valores = mutableMapOf<String, String>()
-        override fun ler(nome: String): String? = valores[nome]
-        override fun gravar(nome: String, valor: String) { valores[nome] = valor }
+        var gravacoesCacheDublagem = 0
+        val threadsLeituraCache = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val threadsGravacaoCache = java.util.Collections.synchronizedList(mutableListOf<String>())
+        override fun ler(nome: String): String? {
+            if (nome == "catalogo.dublagem_pt_br.v4") threadsLeituraCache += Thread.currentThread().name
+            return valores[nome]
+        }
+        override fun gravar(nome: String, valor: String) {
+            valores[nome] = valor
+            if (nome == "catalogo.dublagem_pt_br.v4") {
+                gravacoesCacheDublagem++
+                threadsGravacaoCache += Thread.currentThread().name
+            }
+        }
         override fun apagar(nome: String) { valores.remove(nome) }
     }
 
     private class TransporteGravado : TransporteHttp {
         val respostas = ArrayDeque<RespostaHttpCrua>()
         val pedidos = mutableListOf<RequisicaoHttp>()
+        var interceptar: (suspend (RequisicaoHttp) -> RespostaHttpCrua?)? = null
         override suspend fun executar(requisicao: RequisicaoHttp): RespostaHttpCrua {
             pedidos += requisicao
+            interceptar?.invoke(requisicao)?.let { return it }
             check(respostas.isNotEmpty()) { "Sem resposta gravada para ${requisicao.metodo}" }
             return respostas.removeFirst()
         }
@@ -51,10 +115,12 @@ class RepositorioAnimeTest {
 
     private val transporte = TransporteGravado()
     private var agora = 1_000_000L
+    private var relogioCache = 1_000_000L
+    private val armazenamento = ArmazenamentoMemoria()
     private val sessao = SessaoCrunchyroll(
         transporte,
         SessaoSegura(
-            ArmazenamentoMemoria(),
+            armazenamento,
             AesGcmCriptografia(SecretKeySpec(ByteArray(16) { (it + 1).toByte() }, "AES")),
         ),
         "credencial-ficticia", "aparelho-ficticio", { agora }, userAgent = "Teste/1.0",
@@ -65,7 +131,10 @@ class RepositorioAnimeTest {
         sessao.entrarComSenha("pessoa@example.com", "senha-ficticia")
     }
 
-    private fun repositorio() = RepositorioCrunchyroll(ClienteCrunchyroll(transporte, sessao), sessao)
+    private fun repositorio() = RepositorioCrunchyroll(
+        ClienteCrunchyroll(transporte, sessao), sessao, relogio = { relogioCache },
+        escopoDeVerificacaoDublados = escopoTeste,
+    )
 
     @Test
     fun animeCaiEmSeriesMetadataParaOsCampos() = runBlocking {
@@ -77,6 +146,760 @@ class RepositorioAnimeTest {
         assertEquals(listOf("Português (Brasil)"), anime.legendas)
         assertEquals(listOf("drama"), anime.generos)
         assertEquals("18", anime.classificacao)
+    }
+
+    @Test
+    fun declaracaoDeAudioPtBrSoNaSerieNaoComprovaDublagem() = runBlocking {
+        entrar()
+        transporte.respostas += json("catalogo/serie.json")
+        val anime = repositorio().anime("serie-1")
+        assertFalse(anime.dublado)
+        assertEquals(null, anime.dublagemPtBrVerificada)
+        assertTrue(anime.audios.contains("Português (Brasil)"))
+    }
+
+    @Test
+    fun animeDubladoForaDaFileiraMantemPtBrDepoisDaChecagemDaPagina() = runBlocking {
+        entrar()
+        transporte.respostas += json("catalogo/serie.json")
+        transporte.respostas += json("catalogo/temporadas_audio_ja_primeira.json")
+        transporte.respostas += json("catalogo/episodios_versions.json")
+        val repo = repositorio()
+
+        val anime = repo.anime("serie-1")
+        assertFalse(anime.dublado)
+        assertTrue(anime.audios.contains("Português (Brasil)"))
+        assertEquals(true, repo.verificarDublagemAnime("serie-1"))
+
+        val atualizado = repo.anime("serie-1")
+        assertTrue(atualizado.dublado)
+        assertEquals(true, atualizado.dublagemPtBrVerificada)
+        assertTrue(atualizado.audios.contains("Português (Brasil)"))
+        assertEquals(1, transporte.pedidos.count { it.url.contains("/seasons?") })
+    }
+
+    @Test
+    fun verificacaoDePaginaTravadaNaoAtrasaAnime() = runBlocking {
+        entrar()
+        val temporadasIniciadas = kotlinx.coroutines.CompletableDeferred<Unit>()
+        transporte.interceptar = { requisicao ->
+                if (requisicao.url.contains("/cms/series/") && !requisicao.url.contains("/seasons")) json("catalogo/serie.json")
+                else if (requisicao.url.contains("/seasons")) {
+                    temporadasIniciadas.complete(Unit)
+                    kotlinx.coroutines.awaitCancellation()
+                }
+                else {
+                    null
+                }
+        }
+        val repo = repositorio()
+        try {
+            val anime = kotlinx.coroutines.withTimeout(500) { repo.anime("serie-1") }
+            assertEquals("serie-1", anime.id)
+            kotlinx.coroutines.withTimeout(1_000) { temporadasIniciadas.await() }
+        } finally {
+            transporte.interceptar = null
+        }
+    }
+
+    @Test
+    fun coberturaMinimaDublagemExigeNoventaPorCentoDosEpisodios() = runBlocking {
+        entrar()
+        val repo = repositorio()
+        suspend fun verificar(total: Int, ptBr: Int): Boolean {
+            transporte.respostas += temporadas(total)
+            transporte.respostas += episodios(total, ptBr)
+            val anime = dev.krunchytv.tv.dados.Anime(
+                id = "serie-$total-$ptBr", titulo = "Série", sinopse = "", ano = 0,
+                generos = emptyList(), classificacao = "", dublado = false,
+                episodioNovo = false, poster = "", paisagem = "",
+            )
+            return repo.verificarCandidatosDublados(listOf(anime)).single().dublado
+        }
+
+        assertFalse(verificar(61, 1))
+        assertTrue(verificar(61, 61))
+        assertTrue(verificar(25, 24))
+    }
+
+    @Test
+    fun temporadaPtBrCurtaNuncaUsaSeuTotalComoDenominador() = runBlocking {
+        entrar()
+        val repo = repositorio()
+        for (ptBrPrimeiro in listOf(true, false)) {
+            val ordem = if (ptBrPrimeiro) listOf("pt", "ja") else listOf("ja", "pt")
+            transporte.interceptar = { pedido ->
+                when {
+                    pedido.url.contains("/cms/series/ordem-$ptBrPrimeiro/seasons") -> {
+                        val temporada = ordem.joinToString(",") { tipo ->
+                            if (tipo == "pt") """{"id":"temp-pt","season_number":1,"season_display_number":1,"audio_locale":"pt-BR","number_of_episodes":12}"""
+                            else """{"id":"temp-ja","season_number":1,"season_display_number":1,"audio_locale":"ja-JP","number_of_episodes":100}"""
+                        }
+                        RespostaHttpCrua(200, """{"data":[$temporada]}""".toByteArray())
+                    }
+                    pedido.url.contains("/seasons/temp-pt/episodes") -> episodios(12, 12)
+                    pedido.url.contains("/seasons/temp-ja/episodes") -> episodios(100, 0)
+                    else -> null
+                }
+            }
+            assertEquals(false, repo.verificarDublagemAnime("ordem-$ptBrPrimeiro"))
+        }
+        transporte.interceptar = null
+    }
+
+    @Test
+    fun serieDeTrintaEUmaTemporadasComUmaDubladaFicaFora() = runBlocking {
+        entrar()
+        transporte.interceptar = { pedido ->
+            when {
+                pedido.url.contains("/cms/series/serie-31/seasons") -> temporadasDaSerie(31, setOf(1))
+                pedido.url.contains("/seasons/season-1/episodes") -> episodios(1, 1)
+                else -> null
+            }
+        }
+
+        assertEquals(false, repositorio().verificarDublagemAnime("serie-31"))
+        transporte.interceptar = null
+    }
+
+    @Test
+    fun seriesComTresDeTresOuNoveDeDezTemporadasPtBrEntram() = runBlocking {
+        entrar()
+        transporte.interceptar = { pedido ->
+            when {
+                pedido.url.contains("/cms/series/serie-3/seasons") -> temporadasDaSerie(3, setOf(1, 2, 3))
+                pedido.url.contains("/cms/series/serie-10/seasons") -> temporadasDaSerie(10, (1..9).toSet())
+                pedido.url.contains("/seasons/season-1/episodes") -> episodios(1, 1)
+                else -> null
+            }
+        }
+
+        assertEquals(true, repositorio().verificarDublagemAnime("serie-3"))
+        assertEquals(true, repositorio().verificarDublagemAnime("serie-10"))
+        transporte.interceptar = null
+    }
+
+    @Test
+    fun semAudioDeclaradoNaSerieValeAProvaDaPrimeiraTemporada() = runBlocking {
+        entrar()
+        transporte.interceptar = { pedido ->
+            when {
+                pedido.url.contains("/cms/series/sem-audio/seasons") -> temporadasDaSerie(3, emptySet(), declararAudio = false)
+                pedido.url.contains("/seasons/season-1/episodes") -> episodios(1, 1)
+                pedido.url.contains("/seasons/season-3/episodes") -> episodios(1, 1)
+                else -> null
+            }
+        }
+
+        assertEquals(true, repositorio().verificarDublagemAnime("sem-audio"))
+        transporte.interceptar = null
+    }
+
+    @Test
+    fun serieSemAudioNasTemporadasValidaTambemUltimaTemporada() = runBlocking {
+        entrar()
+        transporte.interceptar = { pedido ->
+            when {
+                pedido.url.contains("/cms/series/31-sem-audio/seasons") -> temporadasDaSerie(31, emptySet(), declararAudio = false)
+                pedido.url.contains("/seasons/season-1/episodes") -> episodios(61, 61)
+                pedido.url.contains("/seasons/season-31/episodes") -> episodios(61, 0)
+                else -> null
+            }
+        }
+
+        assertEquals(false, repositorio().verificarDublagemAnime("31-sem-audio"))
+        transporte.interceptar = null
+    }
+
+    @Test
+    fun serieSemAudioNasTemporadasEntraQuandoPrimeiraEUltimaSaoPtBr() = runBlocking {
+        entrar()
+        transporte.interceptar = { pedido ->
+            when {
+                pedido.url.contains("/cms/series/31-sem-audio-pt/seasons") -> temporadasDaSerie(31, emptySet(), declararAudio = false)
+                pedido.url.contains("/seasons/season-1/episodes") -> episodios(61, 61)
+                pedido.url.contains("/seasons/season-31/episodes") -> episodios(61, 61)
+                else -> null
+            }
+        }
+
+        assertEquals(true, repositorio().verificarDublagemAnime("31-sem-audio-pt"))
+        transporte.interceptar = null
+    }
+
+    @Test
+    fun serieDeUmaTemporadaSoExigeAProvaDaPrimeira() = runBlocking {
+        entrar()
+        transporte.interceptar = { pedido ->
+            when {
+                pedido.url.contains("/cms/series/uma-temporada/seasons") -> temporadasDaSerie(1, emptySet(), declararAudio = false)
+                pedido.url.contains("/seasons/season-1/episodes") -> episodios(61, 61)
+                else -> null
+            }
+        }
+
+        assertEquals(true, repositorio().verificarDublagemAnime("uma-temporada"))
+        assertEquals(1, transporte.pedidos.count { it.url.contains("/seasons/") && it.url.contains("/episodes") })
+        transporte.interceptar = null
+    }
+
+    @Test
+    fun falhaAoBuscarUltimaTemporadaDeixaDublagemIndeterminada() = runBlocking {
+        entrar()
+        transporte.interceptar = { pedido ->
+            when {
+                pedido.url.contains("/cms/series/ultima-falha/seasons") -> temporadasDaSerie(2, emptySet(), declararAudio = false)
+                pedido.url.contains("/seasons/season-1/episodes") -> episodios(61, 61)
+                pedido.url.contains("/seasons/season-2/episodes") -> error("Falha simulada ao buscar a última temporada")
+                else -> null
+            }
+        }
+
+        assertEquals(null, repositorio().verificarDublagemAnime("ultima-falha"))
+        transporte.interceptar = null
+    }
+
+    @Test
+    fun temporadaOriginalSemTotalUsaContagemDasVersoesNasDuasOrdens() = runBlocking {
+        entrar()
+        val repo = repositorio()
+        for (ptBrPrimeiro in listOf(true, false)) {
+            val id = "sem-total-$ptBrPrimeiro"
+            val ordem = if (ptBrPrimeiro) listOf("pt", "ja") else listOf("ja", "pt")
+            transporte.interceptar = { pedido ->
+                when {
+                    pedido.url.contains("/cms/series/$id/seasons") -> {
+                        val lista = ordem.joinToString(",") { tipo ->
+                            if (tipo == "pt") """{"id":"temp-pt","season_number":1,"audio_locale":"pt-BR","number_of_episodes":12}"""
+                            else """{"id":"temp-ja","season_number":1,"audio_locale":"ja-JP"}"""
+                        }
+                        RespostaHttpCrua(200, """{"data":[$lista]}""".toByteArray())
+                    }
+                    pedido.url.contains("/seasons/temp-pt/episodes") -> episodios(12, 12)
+                    pedido.url.contains("/seasons/temp-ja/episodes") -> episodios(100, 0)
+                    else -> null
+                }
+            }
+            assertEquals(false, repo.verificarDublagemAnime(id))
+        }
+        transporte.interceptar = null
+    }
+
+    @Test
+    fun temporadaOriginalSemTotalEVaziaDevolveIndeterminado() = runBlocking {
+        entrar()
+        transporte.interceptar = { pedido ->
+            when {
+                pedido.url.contains("/cms/series/original-vazia/seasons") -> RespostaHttpCrua(
+                    200,
+                    """{"data":[{"id":"temp-pt","season_number":1,"audio_locale":"pt-BR","number_of_episodes":12},{"id":"temp-ja","season_number":1,"audio_locale":"ja-JP"}]}""".toByteArray(),
+                )
+                pedido.url.contains("/seasons/temp-pt/episodes") -> episodios(12, 12)
+                pedido.url.contains("/seasons/temp-ja/episodes") -> RespostaHttpCrua(200, """{"data":[],"total":0}""".toByteArray())
+                else -> null
+            }
+        }
+
+        assertEquals(null, repositorio().verificarDublagemAnime("original-vazia"))
+        transporte.interceptar = null
+    }
+
+    @Test
+    fun fixtureDeAudioSemTotalMasComTodosEpisodiosPtBrEntra() = runBlocking {
+        entrar()
+        transporte.interceptar = { pedido ->
+            when {
+                pedido.url.contains("/seasons/temp-pt/episodes") -> episodios(3, 3)
+                pedido.url.contains("/seasons/temp-ja/episodes") -> episodios(3, 3)
+                else -> null
+            }
+        }
+        transporte.respostas += json("catalogo/temporadas_audio.json")
+
+        assertEquals(true, repositorio().verificarDublagemAnime("fixture-audio"))
+        transporte.interceptar = null
+    }
+
+    @Test
+    fun temporadaSemSeasonNumberEmTodaASerieUsaPadraoUm() = runBlocking {
+        entrar()
+        transporte.interceptar = { pedido ->
+            when {
+                pedido.url.contains("/cms/series/sem-numero/seasons") -> json("catalogo/temporadas_sem_numero_audio.json")
+                pedido.url.contains("/seasons/temp-pt/episodes") -> episodios(3, 3)
+                else -> null
+            }
+        }
+
+        assertEquals(true, repositorio().verificarDublagemAnime("sem-numero"))
+        transporte.interceptar = null
+    }
+
+    @Test
+    fun temporadaQueComecaNoEpisodioZeroContaOsCincoEpisodios() = runBlocking {
+        entrar()
+        transporte.respostas += temporadas(5)
+        transporte.respostas += episodios(5, 5, numeroInicial = 0)
+        assertEquals(true, repositorio().verificarDublagemAnime("serie-zero"))
+    }
+
+    @Test
+    fun temporadaPtBrEscolhidaMesmoQuandoApiListaOutraDublagemPrimeiro() = runBlocking {
+        entrar()
+        transporte.respostas += RespostaHttpCrua(
+            200,
+            """{"data":[{"id":"temp-en","season_number":1,"season_display_number":1,"audio_locale":"en-US","number_of_episodes":1},{"id":"temp-pt","season_number":1,"season_display_number":1,"audio_locale":"pt-BR","number_of_episodes":1}]}""".toByteArray(),
+        )
+        transporte.respostas += RespostaHttpCrua(200, """{"data":[{"id":"ep-pt","episode_number":1}],"total":1}""".toByteArray())
+        transporte.respostas += RespostaHttpCrua(200, """{"data":[{"id":"ep-en","episode_number":1}],"total":1}""".toByteArray())
+
+        assertEquals(true, repositorio().verificarDublagemAnime("serie-audio-pt"))
+    }
+
+    @Test
+    fun episodiosSemSinalNaoApagamProvaDaTemporada() = runBlocking {
+        entrar()
+        transporte.respostas += RespostaHttpCrua(
+            200,
+            """{"data":[{"id":"t1","season_number":1,"season_display_number":1,"audio_locale":"pt-BR","number_of_episodes":1}]}""".toByteArray(),
+        )
+        transporte.respostas += RespostaHttpCrua(200, """{"data":[{"id":"ep-1","episode_number":1}],"total":1}""".toByteArray())
+
+        assertEquals(true, repositorio().verificarDublagemAnime("serie-sem-sinal"))
+    }
+
+    @Test
+    fun temporadaOriginalSemCampoDeTipoComPtBrEntraComoDublada() = runBlocking {
+        entrar()
+        transporte.respostas += json("catalogo/temporadas_ptbr_sem_tipo.json")
+        transporte.respostas += episodios(3, 3)
+        val repo = repositorio()
+        val resultado = repo.verificarDublagemAnime("serie-ptbr-sem-tipo")
+        assertEquals("pedidos=${transporte.pedidos.map { it.url }}", true, resultado)
+        kotlinx.coroutines.withTimeout(2_000) {
+            while (armazenamento.gravacoesCacheDublagem == 0) delay(5)
+        }
+        assertEquals(1, armazenamento.gravacoesCacheDublagem)
+    }
+
+    @Test
+    fun temporadaDeFilmeOuOvaNaoComprovaSerieDublada() = runBlocking {
+        entrar()
+        val repo = repositorio()
+        transporte.interceptar = { pedido ->
+            when {
+                pedido.url.contains("/seasons?") -> json("catalogo/temporadas_campos_tipo_hipoteticos.json")
+                pedido.url.contains("/seasons/movie/episodes") -> episodios(1, 1)
+                else -> null
+            }
+        }
+        for (tipo in listOf("movie", "ova", "special", "music")) {
+            assertEquals(null, repo.verificarDublagemAnime("serie-$tipo"))
+        }
+        transporte.interceptar = null
+    }
+
+    @Test
+    fun cacheDaVerificacaoNaoEncurtaEpisodiosDaPagina() = runBlocking {
+        entrar()
+        val temporadas = """{"data":[{"id":"temp-pt","season_number":1,"season_display_number":1,"audio_locale":"pt-BR","number_of_episodes":1},{"id":"temp-ja","season_number":1,"season_display_number":1,"audio_locale":"ja-JP","number_of_episodes":2}]}"""
+        transporte.interceptar = { pedido ->
+            when {
+                pedido.url.contains("/cms/series/serie-partial/seasons") -> RespostaHttpCrua(200, temporadas.toByteArray())
+                pedido.url.contains("/seasons/temp-pt/episodes") -> RespostaHttpCrua(200, """{"data":[{"id":"ep-1","episode_number":1,"audio_locale":"pt-BR","versions":[{"guid":"ep-1","audio_locale":"pt-BR"}]}],"total":1}""".toByteArray())
+                pedido.url.contains("/seasons/temp-ja/episodes") -> RespostaHttpCrua(200, """{"data":[{"id":"ep-2","episode_number":2,"audio_locale":"ja-JP"}],"total":1}""".toByteArray())
+                else -> null
+            }
+        }
+        val repo = repositorio()
+
+        assertEquals(false, repo.verificarDublagemAnime("serie-partial"))
+        val episodios = repo.episodiosDaTemporada("serie-partial", 1)
+
+        assertEquals(listOf("ep-1", "ep-2"), episodios.map { it.id })
+        assertEquals(3, transporte.pedidos.count { it.url.contains("/episodes?") })
+        transporte.interceptar = null
+    }
+
+    @Test
+    fun serieAbertaPassaNaFrenteDeDuasVerificacoesEmAndamento() = runBlocking {
+        entrar()
+        val lentasIniciadas = java.util.concurrent.CountDownLatch(2)
+        val liberarLentas = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val alvoIniciado = kotlinx.coroutines.CompletableDeferred<Unit>()
+        transporte.interceptar = { pedido ->
+            when {
+                pedido.url.contains("/series/lenta-1/seasons") || pedido.url.contains("/series/lenta-2/seasons") -> {
+                    lentasIniciadas.countDown()
+                    liberarLentas.await()
+                    temporadas(1)
+                }
+                pedido.url.contains("/series/alvo/seasons") -> {
+                    alvoIniciado.complete(Unit)
+                    temporadas(1)
+                }
+                pedido.url.contains("/seasons/t1/episodes") -> episodios(1, 1)
+                else -> null
+            }
+        }
+        val repo = repositorio()
+        fun anime(id: String) = dev.krunchytv.tv.dados.Anime(
+            id = id, titulo = "Série", sinopse = "", ano = 0, generos = emptyList(),
+            classificacao = "", dublado = false, episodioNovo = false, poster = "", paisagem = "",
+        )
+        val lote1 = async { repo.verificarCandidatosDublados(listOf(anime("lenta-1"))) }
+        val lote2 = async { repo.verificarCandidatosDublados(listOf(anime("lenta-2"))) }
+        try {
+            kotlinx.coroutines.withTimeout(2_000) {
+                while (lentasIniciadas.count > 0) delay(5)
+            }
+            assertEquals(true, kotlinx.coroutines.withTimeout(500) { repo.verificarDublagemAnime("alvo") })
+            assertTrue(alvoIniciado.isCompleted)
+        } finally {
+            liberarLentas.complete(Unit)
+            lote1.cancel()
+            lote2.cancel()
+            transporte.interceptar = null
+        }
+    }
+
+    @Test
+    fun loteDeDublagemGravaCacheEmDiscoUmaVez() = runBlocking {
+        entrar()
+        val candidatos = (1..3).map { indice ->
+            transporte.respostas += json("catalogo/temporadas_audio_ja_primeira.json")
+            transporte.respostas += json("catalogo/episodios_versions.json")
+            dev.krunchytv.tv.dados.Anime(
+                id = "serie-lote-$indice", titulo = "Série", sinopse = "", ano = 0,
+                generos = emptyList(), classificacao = "", dublado = false,
+                episodioNovo = false, poster = "", paisagem = "",
+            )
+        }
+        val antes = armazenamento.gravacoesCacheDublagem
+
+        repositorio().verificarCandidatosDublados(candidatos)
+
+        kotlinx.coroutines.withTimeout(2_000) {
+            while (armazenamento.gravacoesCacheDublagem == antes) delay(5)
+        }
+        assertEquals(1, armazenamento.gravacoesCacheDublagem - antes)
+    }
+
+    @Test
+    fun loteInvalidaInicioUmaVezERevalidacaoDeResultadoGuardadoNaoInvalida() = runBlocking {
+        entrar()
+        val candidatos = (1..3).map { indice ->
+            transporte.respostas += json("catalogo/temporadas_audio_ja_primeira.json")
+            transporte.respostas += json("catalogo/episodios_versions.json")
+            dev.krunchytv.tv.dados.Anime(
+                id = "serie-invalida-inicio-$indice", titulo = "Série", sinopse = "", ano = 0,
+                generos = emptyList(), classificacao = "", dublado = false,
+                episodioNovo = false, poster = "", paisagem = "",
+            )
+        }
+        val repo = repositorio()
+        val versao = repo.javaClass.getDeclaredField("versaoDublados").apply { isAccessible = true }
+        val contador = versao.get(repo) as java.util.concurrent.atomic.AtomicInteger
+        val antes = contador.get()
+
+        repo.verificarCandidatosDublados(candidatos)
+        assertEquals(antes + 1, contador.get())
+        repo.verificarCandidatosDublados(candidatos)
+        assertEquals(antes + 1, contador.get())
+    }
+
+    @Test
+    fun cacheDeDublagemSoLeEGravaEmIoENaoLeNaConstrucao() = runBlocking {
+        entrar()
+        val threadPrincipalDoTeste = Thread.currentThread().name
+        transporte.respostas += json("catalogo/temporadas_audio_ja_primeira.json")
+        transporte.respostas += json("catalogo/episodios_versions.json")
+        val repo = repositorio()
+        assertTrue(armazenamento.threadsLeituraCache.isEmpty())
+
+        assertEquals(true, repo.verificarDublagemAnime("serie-io"))
+        kotlinx.coroutines.withTimeout(2_000) {
+            while (armazenamento.threadsGravacaoCache.isEmpty()) delay(5)
+        }
+
+        assertTrue(armazenamento.threadsLeituraCache.all { it != threadPrincipalDoTeste })
+        assertTrue(armazenamento.threadsGravacaoCache.all { it != threadPrincipalDoTeste })
+    }
+
+    @Test
+    fun cacheInvalidoEDemaisEntradasSaoDescartadosNaCarga() = runBlocking {
+        entrar()
+        val itens = org.json.JSONArray()
+        repeat(301) { indice ->
+            itens.put(org.json.JSONObject()
+                .put("id", "cache-$indice")
+                .put("dublado", true)
+                .put("verificadoEm", relogioCache - (301 - indice))
+                .put("temporada", 1)
+                .put("totalEpisodios", 20)
+                .put("episodiosPtBr", 20)
+                .put("origem", "episodios"))
+        }
+        itens.put(org.json.JSONObject()
+            .put("id", "invalido")
+            .put("verificadoEm", relogioCache)
+            .put("temporada", 0)
+            .put("totalEpisodios", 0)
+            .put("episodiosPtBr", 0)
+            .put("origem", "episodios"))
+        armazenamento.valores["catalogo.dublagem_pt_br.v4"] = itens.toString()
+        val repo = repositorio()
+
+        assertEquals(true, repo.verificarDublagemAnime("cache-300"))
+        val campo = repo.javaClass.getDeclaredField("dublagemPtBrPorSerie").apply { isAccessible = true }
+        assertEquals(300, (campo.get(repo) as Map<*, *>).size)
+        assertEquals(0, armazenamento.gravacoesCacheDublagem)
+        assertTrue(armazenamento.threadsLeituraCache.all { it != Thread.currentThread().name })
+    }
+
+    @Test
+    fun cacheDeDublagemCorrompidoEApagadoDoDisco() = runBlocking {
+        entrar()
+        armazenamento.valores["catalogo.dublagem_pt_br.v4"] = "não-json"
+        transporte.interceptar = { pedido ->
+            if (pedido.url.contains("/cms/series/cache-corrompido/seasons"))
+                RespostaHttpCrua(200, """{"data":[]}""".toByteArray())
+            else null
+        }
+
+        assertEquals(null, repositorio().verificarDublagemAnime("cache-corrompido"))
+        assertFalse(armazenamento.valores.containsKey("catalogo.dublagem_pt_br.v4"))
+        transporte.interceptar = null
+    }
+
+    @Test
+    fun cacheV3ComDubladoTrueEIgnorado() = runBlocking {
+        entrar()
+        armazenamento.valores["catalogo.dublagem_pt_br.v3"] = org.json.JSONArray().put(
+            org.json.JSONObject()
+                .put("id", "serie-cache-v3")
+                .put("dublado", true)
+                .put("verificadoEm", relogioCache)
+                .put("temporada", 1)
+                .put("totalEpisodios", 2)
+                .put("episodiosPtBr", 2)
+                .put("origem", "episodios"),
+        ).toString()
+        transporte.respostas += json("catalogo/temporadas_audio_ja_primeira.json")
+        transporte.respostas += json("catalogo/episodios_so_en_primeira.json")
+
+        assertEquals(false, repositorio().verificarDublagemAnime("serie-cache-v3"))
+        assertEquals(1, transporte.pedidos.count { it.url.contains("/seasons?") })
+    }
+
+    @Test
+    fun rateLimitInterrompeLoteERetryAfterEBackoffSaoRespeitados() = runBlocking {
+        entrar()
+        val primeiro = dev.krunchytv.tv.dados.Anime(
+            id = "serie-rate-1", titulo = "Série", sinopse = "", ano = 0, generos = emptyList(),
+            classificacao = "", dublado = false, episodioNovo = false, poster = "", paisagem = "",
+        )
+        val segundo = primeiro.copy(id = "serie-rate-2")
+        val repo = repositorio()
+        transporte.respostas += RespostaHttpCrua(429, ByteArray(0), retryAfterSeg = 3_600)
+
+        val interrompido = repo.verificarCandidatosDublados(listOf(primeiro, segundo))
+
+        assertEquals(1, interrompido.size)
+        assertEquals(1, transporte.pedidos.count { it.url.contains("/seasons?") })
+        relogioCache += 5L * 60_000 + 1
+        assertEquals(null, repo.verificarDublagemAnime(primeiro.id))
+        assertEquals(1, transporte.pedidos.count { it.url.contains("/seasons?") })
+
+        relogioCache += 25L * 60_000 + 1
+        transporte.respostas += json("catalogo/temporadas_audio_ja_primeira.json")
+        transporte.respostas += json("catalogo/episodios_versions.json")
+        assertEquals(true, repo.verificarDublagemAnime(primeiro.id))
+        assertEquals(2, transporte.pedidos.count { it.url.contains("/seasons?") })
+    }
+
+    @Test
+    fun dublagemEmInglesNaPrimeiraTemporadaFicaFora() = runBlocking {
+        entrar()
+        transporte.respostas += json("catalogo/temporadas_audio_ja_primeira.json")
+        transporte.respostas += json("catalogo/episodios_so_en_primeira.json")
+        val repo = repositorio()
+        val candidato = repo.verificarCandidatosDublados(listOf(dev.krunchytv.tv.dados.Anime(
+            id = "serie-candidata", titulo = "Série", sinopse = "", ano = 0, generos = emptyList(),
+            classificacao = "", dublado = true, audios = listOf("Português (Brasil)"),
+            episodioNovo = false, poster = "", paisagem = "",
+        ))).single()
+        assertFalse(candidato.dublado)
+    }
+
+    @Test
+    fun ptBrSoEmTemporadaEspecialNaoComprovaDublagem() = runBlocking {
+        entrar()
+        transporte.interceptar = { pedido ->
+            when {
+                pedido.url.contains("/seasons?") -> json("catalogo/temporadas_campos_tipo_hipoteticos.json")
+                pedido.url.contains("/seasons/movie/episodes") -> episodios(1, 1)
+                else -> null
+            }
+        }
+        val repo = repositorio()
+        assertEquals(null, repo.verificarDublagemAnime("serie-candidata"))
+        assertEquals(1, transporte.pedidos.count { it.url.contains("/seasons?") })
+        assertEquals(0, armazenamento.gravacoesCacheDublagem)
+        transporte.interceptar = null
+    }
+
+    @Test
+    fun resultadoIndeterminadoEsperaVinteEQuatroHorasEmMemoria() = runBlocking {
+        entrar()
+        var pedidosTemporada = 0
+        transporte.interceptar = { pedido ->
+            if (pedido.url.contains("/seasons?")) {
+                pedidosTemporada++
+                json("catalogo/temporadas_especial_ptbr.json")
+            } else null
+        }
+        val repo = repositorio()
+
+        assertEquals(null, repo.verificarDublagemAnime("indeterminado"))
+        relogioCache += 5L * 60_000 + 1
+        assertEquals(null, repo.verificarDublagemAnime("indeterminado"))
+        assertEquals(1, pedidosTemporada)
+        relogioCache += 24L * 60 * 60_000
+        assertEquals(null, repo.verificarDublagemAnime("indeterminado"))
+        assertEquals(2, pedidosTemporada)
+        transporte.interceptar = null
+    }
+
+    @Test
+    fun versaoPtBrEmTodosOsEpisodiosDaPrimeiraTemporadaComprovaDublagem() = runBlocking {
+        entrar()
+        transporte.respostas += json("catalogo/temporadas_audio_ja_primeira.json")
+        transporte.respostas += json("catalogo/episodios_versions.json")
+        val repo = repositorio()
+        val candidata = dev.krunchytv.tv.dados.Anime(
+            id = "serie-candidata", titulo = "Série", sinopse = "", ano = 0, generos = emptyList(),
+            classificacao = "", dublado = false, episodioNovo = false, poster = "", paisagem = "",
+        )
+        val validada = repo.verificarCandidatosDublados(listOf(candidata)).single()
+        assertTrue(validada.dublado)
+        assertTrue(validada.audios.contains("Português (Brasil)"))
+    }
+
+    @Test
+    fun falhaNaChecagemDeDublagemFalhaFechado() = runBlocking {
+        entrar()
+        transporte.respostas += RespostaHttpCrua(500, ByteArray(0))
+        val repo = repositorio()
+        val candidato = dev.krunchytv.tv.dados.Anime(
+            id = "serie-candidata", titulo = "Série", sinopse = "", ano = 0, generos = emptyList(),
+            classificacao = "", dublado = true, episodioNovo = false, poster = "", paisagem = "",
+        )
+        val semProva = repo.verificarCandidatosDublados(listOf(candidato)).single()
+        assertFalse(semProva.dublado)
+        assertEquals(null, semProva.dublagemPtBrVerificada)
+
+        relogioCache += 5L * 60_000 + 1
+        transporte.respostas += json("catalogo/temporadas_audio_ja_primeira.json")
+        transporte.respostas += json("catalogo/episodios_versions.json")
+        val depois = repo.verificarCandidatosDublados(listOf(candidato)).single()
+        assertTrue(depois.dublado)
+        assertEquals(true, depois.dublagemPtBrVerificada)
+    }
+
+    @Test
+    fun cacheDeDublagemPersisteSeteDiasEDepoisVence() = runBlocking {
+        entrar()
+        val candidato = dev.krunchytv.tv.dados.Anime(
+            id = "serie-cache", titulo = "Série", sinopse = "", ano = 0, generos = emptyList(),
+            classificacao = "", dublado = false, episodioNovo = false, poster = "", paisagem = "",
+        )
+        transporte.respostas += json("catalogo/temporadas_audio_ja_primeira.json")
+        transporte.respostas += json("catalogo/episodios_versions.json")
+        val primeira = repositorio().verificarCandidatosDublados(listOf(candidato)).single()
+        assertTrue(primeira.dublado)
+        val pedidosDepoisDaPrimeira = transporte.pedidos.count { it.url.contains("/seasons?") }
+
+        val naAberturaSeguinte = RepositorioCrunchyroll(
+            ClienteCrunchyroll(transporte, sessao), sessao, relogio = { relogioCache },
+            escopoDeVerificacaoDublados = escopoTeste,
+        )
+            .verificarCandidatosDublados(listOf(candidato)).single()
+        assertTrue(naAberturaSeguinte.dublado)
+        assertEquals(pedidosDepoisDaPrimeira, transporte.pedidos.count { it.url.contains("/seasons?") })
+
+        relogioCache += 7L * 24 * 60 * 60_000 + 1
+        transporte.respostas += json("catalogo/temporadas_audio_ja_primeira.json")
+        transporte.respostas += json("catalogo/episodios_so_en_primeira.json")
+        val vencida = RepositorioCrunchyroll(
+            ClienteCrunchyroll(transporte, sessao), sessao, relogio = { relogioCache },
+            escopoDeVerificacaoDublados = escopoTeste,
+        )
+            .verificarCandidatosDublados(listOf(candidato)).single()
+        assertFalse(vencida.dublado)
+        assertEquals(pedidosDepoisDaPrimeira + 1, transporte.pedidos.count { it.url.contains("/seasons?") })
+    }
+
+    @Test
+    fun episodioPrevaleceQuandoDivergeDoAudioDaTemporada() = runBlocking {
+        entrar()
+        transporte.respostas += RespostaHttpCrua(
+            200,
+            """{"data":[{"id":"t1","season_number":1,"season_display_number":1,"audio_locale":"pt-BR","number_of_episodes":2}]}""".toByteArray(),
+        )
+        transporte.respostas += json("catalogo/episodios_so_en_primeira.json")
+        val candidato = dev.krunchytv.tv.dados.Anime(
+            id = "serie-divergente", titulo = "Série", sinopse = "", ano = 0, generos = emptyList(),
+            classificacao = "", dublado = false, episodioNovo = false, poster = "", paisagem = "",
+        )
+
+        val resultado = repositorio().verificarCandidatosDublados(listOf(candidato)).single()
+
+        assertFalse(resultado.dublado)
+        assertEquals(false, resultado.dublagemPtBrVerificada)
+    }
+
+    @Test
+    fun checagemDubladaLimitaConcorrenciaEUsaCachePorSerie() = runBlocking {
+        val ativas = AtomicInteger()
+        val maximas = AtomicInteger()
+        val temporadasPedidas = AtomicInteger()
+        val transporteLento = object : TransporteHttp {
+            override suspend fun executar(requisicao: RequisicaoHttp): RespostaHttpCrua {
+                if (requisicao.url.contains("/seasons?")) {
+                    temporadasPedidas.incrementAndGet()
+                    val agoraAtivas = ativas.incrementAndGet()
+                    maximas.updateAndGet { maxOf(it, agoraAtivas) }
+                    delay(20)
+                    ativas.decrementAndGet()
+                    return RespostaHttpCrua(200, """{"data":[{"id":"t1","season_number":1,"season_display_number":1,"audio_locale":"pt-BR","number_of_episodes":12}]}""".toByteArray())
+                }
+                return RespostaHttpCrua(200, resposta("auth/token.json").toByteArray())
+            }
+        }
+        val sessaoLenta = SessaoCrunchyroll(
+            transporteLento,
+            SessaoSegura(
+                ArmazenamentoMemoria(),
+                AesGcmCriptografia(SecretKeySpec(ByteArray(16) { (it + 1).toByte() }, "AES")),
+            ),
+            "credencial-ficticia", "aparelho-ficticio", { agora }, userAgent = "Teste/1.0",
+        )
+        sessaoLenta.entrarComSenha("pessoa@example.com", "senha-ficticia")
+        val repo = RepositorioCrunchyroll(
+            ClienteCrunchyroll(transporteLento, sessaoLenta), sessaoLenta,
+            escopoDeVerificacaoDublados = escopoTeste,
+        )
+        val candidatos = (1..7).map { id ->
+            dev.krunchytv.tv.dados.Anime(
+                id = "serie-$id", titulo = "Série $id", sinopse = "", ano = 0, generos = emptyList(),
+                classificacao = "", dublado = false, episodioNovo = false, poster = "", paisagem = "",
+            )
+        }
+        assertTrue(repo.verificarCandidatosDublados(candidatos).all { it.dublado })
+        repo.verificarCandidatosDublados(candidatos)
+        assertTrue(maximas.get() <= 3)
+        assertEquals(7, temporadasPedidas.get())
     }
 
     @Test
@@ -242,6 +1065,7 @@ class RepositorioAnimeTest {
 
     private fun repositorioSemCache(doApp: String? = null) = RepositorioCrunchyroll(
         ClienteCrunchyroll(transporte, sessao), sessao, validadeCacheMs = 0, audioDoApp = { doApp },
+        escopoDeVerificacaoDublados = escopoTeste,
     )
 
     private fun leiturasDoPerfil() = transporte.pedidos.count { it.url.endsWith("/accounts/v1/me/multiprofile") }
@@ -543,7 +1367,10 @@ class RepositorioAnimeTest {
         transporte.respostas += json("catalogo/episodios_pagina1.json")
         transporte.respostas += json("catalogo/episodios_pagina2.json")
         transporte.respostas += json("catalogo/playheads_vazio.json")
-        val repo = RepositorioCrunchyroll(ClienteCrunchyroll(transporte, sessao), sessao, tamanhoPagina = 2)
+        val repo = RepositorioCrunchyroll(
+            ClienteCrunchyroll(transporte, sessao), sessao, tamanhoPagina = 2,
+            escopoDeVerificacaoDublados = escopoTeste,
+        )
         assertEquals(3, repo.episodios("serie-1").size)
         assertEquals(2, transporte.pedidos.count { it.url.contains("/seasons/temp-1/episodes") })
         assertTrue(transporte.pedidos.any { it.url.contains("start=0") })

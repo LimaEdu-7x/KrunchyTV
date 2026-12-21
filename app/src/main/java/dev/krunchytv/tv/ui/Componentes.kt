@@ -2484,8 +2484,8 @@ internal fun <T> tweenMov(ms: Int, reduzir: Boolean): androidx.compose.animation
     if (reduzir) androidx.compose.animation.core.snap() else tween(ms, easing = CurvaMovimento)
 
 /**
- * Barra fina de rolagem (3 dp) com alça proporcional ao conteúdo (mínimo 24 dp)
- * na posição real, com fade-out em 180 ms após 700 ms sem rolagem.
+ * Pílula fina de rolagem (3 x 28 dp) na posição real, com fade-out em 180 ms
+ * após 700 ms sem rolagem, a menos que [visivelSempre] esteja ativo.
  */
 @Composable
 internal fun BarraRolagemFina(
@@ -2517,26 +2517,18 @@ internal fun BarraRolagemFina(
         label = "alfaBarraRolagemFina",
     )
     val densidade = androidx.compose.ui.platform.LocalDensity.current
-    val minAlcaPx = with(densidade) { 24.dp.toPx() }
+    val alturaAlcaPx = with(densidade) { 28.dp.toPx() }
     Box(
         modifier
             .width(3.dp)
             .fillMaxHeight()
             .graphicsLayer { alpha = alfa }
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.14f)),
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val trilhoPx = size.height
-            if (trilhoPx <= 0f) return@Canvas
+            val areaMovimentoPx = (size.height - alturaAlcaPx).coerceAtLeast(0f)
             val maxVal = scroll.maxValue.toFloat().coerceAtLeast(1f)
-            val viewportPx = scroll.viewportSize.toFloat().coerceAtLeast(1f)
-            val conteudoPx = (viewportPx + maxVal).coerceAtLeast(1f)
-            val alturaAlcaPx = (trilhoPx * (viewportPx / conteudoPx))
-                .coerceAtLeast(minAlcaPx)
-                .coerceAtMost(trilhoPx)
             val fracao = (scroll.value.toFloat() / maxVal).coerceIn(0f, 1f)
-            val offsetY = fracao * (trilhoPx - alturaAlcaPx)
+            val offsetY = fracao * areaMovimentoPx
             drawRoundRect(
                 color = Color.White.copy(alpha = 0.58f),
                 topLeft = androidx.compose.ui.geometry.Offset(0f, offsetY),

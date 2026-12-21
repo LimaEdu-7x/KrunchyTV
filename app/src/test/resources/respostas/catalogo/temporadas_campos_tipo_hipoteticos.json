@@ -1,0 +1,8 @@
+{
+  "data": [
+    { "id": "movie", "season_number": 1, "season_display_number": 1, "content_type": "movie", "audio_locale": "pt-BR", "number_of_episodes": 1 },
+    { "id": "ova", "season_number": 1, "season_display_number": 1, "content_type": "ova", "audio_locale": "pt-BR", "number_of_episodes": 1 },
+    { "id": "special", "season_number": 1, "season_display_number": 1, "content_type": "special", "audio_locale": "pt-BR", "number_of_episodes": 1 },
+    { "id": "music", "season_number": 1, "season_display_number": 1, "content_type": "music", "audio_locale": "pt-BR", "number_of_episodes": 1 }
+  ]
+}

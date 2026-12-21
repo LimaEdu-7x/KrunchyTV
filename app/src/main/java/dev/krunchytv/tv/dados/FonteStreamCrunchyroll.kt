@@ -122,6 +122,7 @@ class FonteStreamCrunchyroll(
     private val limpeza: LimpezaUnica = LimpezaUnica.DO_PROCESSO,
     /** Confere o conteúdo das legendas antes de listar; null (testes) não confere. */
     private val baixarLegenda: (suspend (String) -> String?)? = null,
+    private val publicacaoWatchNext: PublicacaoWatchNext? = null,
 ) : FonteStream {
 
     /** O que não pode sair do Backend. */
@@ -381,6 +382,7 @@ class FonteStreamCrunchyroll(
         ) {
             return
         }
+        publicarSaidaWatchNext(stream.episodioId)
         limparBif(stream.episodioId)
         if (play == null) return
         try {
@@ -434,6 +436,11 @@ class FonteStreamCrunchyroll(
                 .add(chave)
             sessao.versaoSelo.incrementAndGet()
         }
+        runCatching { publicacaoWatchNext?.atualizar(episodioId) }
+    }
+
+    private suspend fun publicarSaidaWatchNext(episodioId: String) {
+        runCatching { publicacaoWatchNext?.aoSairDoPlayer(episodioId) }
     }
 
     /** Ponto salvo do episódio (0 se nunca visto); null se não deu para ler. */

@@ -6,6 +6,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.draw.rotate
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineStart
 import dev.krunchytv.tv.dados.chaveDeTitulo
 import dev.krunchytv.tv.dados.runCatchingSemCancelamento
 import androidx.activity.compose.BackHandler
@@ -25,6 +26,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,9 +64,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -136,12 +140,16 @@ import dev.krunchytv.tv.dados.avisoDeErro
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** R21 A1: Chave de teste para confirmar que o número de linhas da sinopse não muda com foco. */
 val ChaveLinhasSinopse = SemanticsPropertyKey<Int>("SinopseLineCount")
+val ChaveIdsFileiraEpisodios = SemanticsPropertyKey<List<String>>("EpisodeRowIds")
 
 @Composable
 fun TelaAnime(
@@ -157,7 +165,7 @@ fun TelaAnime(
     val cacheInicial = remember(animeId) { CacheTelas.animePara(repositorio, animeId) }
     var carregando by remember { mutableStateOf(cacheInicial == null) }
     var erro by remember { mutableStateOf<String?>(null) }
-    var anime by remember { mutableStateOf(cacheInicial?.anime) }
+    var anime by remember(animeId) { mutableStateOf(cacheInicial?.anime) }
     var episodios by remember { mutableStateOf(cacheInicial?.episodios ?: emptyList()) }
     // Séries longas: a lista de temporadas vem primeiro; os episódios, temporada por temporada.
     var listaTemporadas by remember { mutableStateOf(cacheInicial?.temporadas ?: emptyList()) }
@@ -166,13 +174,22 @@ fun TelaAnime(
     var temporadasComErro by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var retomadaAnime by remember(animeId) { mutableStateOf<Retomada?>(null) }
     var retomadaCarregada by remember(animeId) { mutableStateOf(false) }
+    var acaoPendenteRetomada by remember(animeId) { mutableStateOf<String?>(null) }
+    var solicitarAberturaSerieTerminada by remember(animeId) { mutableStateOf(false) }
+    var abrindoSerieTerminadaPendente by remember(animeId) { mutableStateOf(false) }
+    var jobAbrirSerieTerminada by remember(animeId) { mutableStateOf<Job?>(null) }
+    var episodioPrincipalId by remember(animeId) { mutableStateOf<String?>(null) }
+    var usuarioMexeuNaFileiraNestaVisita by remember(animeId) { mutableStateOf(false) }
+    var usuarioMexeuNasAbasNestaVisita by remember(animeId) { mutableStateOf(false) }
+    var direcaoSegurada by remember { mutableIntStateOf(0) }
+    var movimentoPendente by remember { mutableStateOf<Triple<Int, Int, String>?>(null) }
     // Temporadas em que o usuário apertou "Tentar de novo": o botão mostra "Carregando…" só nelas, até a carga acabar.
     var temporadasTentando by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var focoPendenteTemporada by remember { mutableStateOf<Int?>(null) }
     var focarAoChegar by remember { mutableStateOf(false) }
     // O foco está no botão "Tentar de novo" ou no esqueleto da temporada: ao chegar, vai ao 1º episódio.
     var focoNoEsqueleto by remember { mutableStateOf(false) }
-    var relacionados by remember { mutableStateOf(cacheInicial?.relacionados ?: emptyList()) }
+    var relacionados by remember(animeId) { mutableStateOf(cacheInicial?.relacionados ?: emptyList()) }
     var nomesGeneros by remember { mutableStateOf(cacheInicial?.nomesGeneros ?: emptyMap()) }
     var naMinhaLista by remember { mutableStateOf(cacheInicial?.naMinhaLista ?: false) }
     val medicaoNs = remember { System.nanoTime() }
@@ -268,8 +285,31 @@ fun TelaAnime(
     var imagemDesfocada by remember(animeId) { mutableStateOf<ImageBitmap?>(null) }
     var urlArteCarregada by remember(animeId) { mutableStateOf("") }
 
-    var relacionadosCarregadosParaId by remember {
+    var relacionadosCarregadosParaId by remember(animeId) {
         mutableStateOf(cacheInicial?.takeIf { it.relacionados.isNotEmpty() }?.anime?.id)
+    }
+
+    var dublagemPtBrVerificada by remember(animeId) {
+        mutableStateOf(cacheInicial?.anime?.dublagemPtBrVerificada)
+    }
+
+    // A prova de dublagem é consultada sem bloquear a página. Estado e cache são sempre por anime.
+    LaunchedEffect(animeId, repositorio) {
+        val idConsultado = animeId
+        val prova = runCatching { repositorio.verificarDublagemAnime(idConsultado) }
+            .onFailure { if (it.cancelamentoDeVerdade()) throw it }
+            .getOrNull()
+        if (kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]?.isActive != true) return@LaunchedEffect
+        if (prova != null) {
+            dublagemPtBrVerificada = prova
+            anime?.takeIf { it.id == idConsultado }?.let { atual ->
+                val atualizado = atual.copy(dublagemPtBrVerificada = prova)
+                anime = atualizado
+                CacheTelas.animePara(repositorio, idConsultado)?.let { dados ->
+                    CacheTelas.salvarAnime(repositorio, idConsultado, dados.copy(anime = atualizado))
+                }
+            }
+        }
     }
 
     LaunchedEffect(animeId, tentativa) {
@@ -299,12 +339,25 @@ fun TelaAnime(
             }
             val a = animeNovo.await().getOrThrow()
             val tl = temporadasNovas.await().getOrThrow()
-            val retomada = retomadaNova.await().getOrNull()
-            retomadaAnime = retomada
-            retomadaCarregada = true
             val gs = generosNovos.await().getOrDefault(emptyList())
+            val minhaListaAtual = minhaListaNova.await().getOrDefault(emptyList())
+            // Primeiro mostramos a página já conhecida, mantendo o botão no estado neutro
+            // enquanto só resta a chamada de retomada.
+            val animeComProva = a.copy(
+                dublagemPtBrVerificada = dublagemPtBrVerificada ?: a.dublagemPtBrVerificada,
+            )
+            anime = animeComProva
+            listaTemporadas = tl
+            nomesGeneros = gs.associate { it.id to it.nome }
+            naMinhaLista = minhaListaAtual.any { it.id == animeId }
+            carregando = false
+            val resultadoRetomada = withTimeoutOrNull(PRAZO_RETOMADA_MS) { retomadaNova.await() }
+            if (resultadoRetomada == null) retomadaNova.cancel()
+            val retomada = resultadoRetomada?.getOrNull()
             // Abre na temporada em que o perfil parou; só ela vem agora (a vizinha chega em segundo plano).
-            val alvo = retomada?.temporada?.takeIf { t -> tl.any { it.numero == t } }
+            val ordemTemporadas = tl.map { it.numero }.distinct().sorted()
+            val alvo = retomada?.temporada
+                ?.takeIf { t -> tl.any { it.numero == t } }
                 ?: tl.firstOrNull()?.numero ?: 1
             val daAlvo = if (tl.isEmpty()) {
                 Result.success(emptyList())
@@ -312,9 +365,7 @@ fun TelaAnime(
                 runCatching { repositorio.episodiosDaTemporada(animeId, alvo) }
                     .onFailure { if (it.cancelamentoDeVerdade()) throw it }
             }
-            val eps = episodios.filter { it.temporada != alvo } + daAlvo.getOrDefault(emptyList())
-            anime = a
-            listaTemporadas = tl
+            var eps = episodios.filter { it.temporada != alvo } + daAlvo.getOrDefault(emptyList())
             episodios = eps
             if (daAlvo.isSuccess) {
                 temporadasProntas = temporadasProntas + alvo
@@ -322,8 +373,21 @@ fun TelaAnime(
             } else {
                 temporadasComErro = temporadasComErro + alvo
             }
-            nomesGeneros = gs.associate { it.id to it.nome }
-            naMinhaLista = minhaListaNova.await().getOrDefault(emptyList()).any { it.id == animeId }
+            val temporadaResolvida = temporadaDoEpisodioParaRetomada(retomada, ordemTemporadas, eps)
+            if (temporadaResolvida != null && temporadaResolvida != alvo) {
+                val epsProxima = runCatching { repositorio.episodiosDaTemporada(animeId, temporadaResolvida) }
+                    .onFailure { if (it.cancelamentoDeVerdade()) throw it }
+                eps = eps.filter { it.temporada != temporadaResolvida } + epsProxima.getOrDefault(emptyList())
+                episodios = eps
+                if (epsProxima.isSuccess) temporadasProntas = temporadasProntas + temporadaResolvida
+                else temporadasComErro = temporadasComErro + temporadaResolvida
+            }
+            eps = eps.sortedWith(compareBy<Episodio> { it.temporada }.thenBy { it.numero })
+            episodios = eps
+            val episodioResolvido = resolverEpisodioPrincipal(eps, retomada, ordemTemporadas)
+            episodioPrincipalId = episodioResolvido?.id
+            retomadaAnime = retomada
+            retomadaCarregada = true
             // O "+" vira "✓" também quando o anime está só numa Crunchylist (chamada fora do caminho da página).
             if (!naMinhaLista) {
                 launch {
@@ -332,11 +396,25 @@ fun TelaAnime(
                     if (emOutra) naMinhaLista = true
                 }
             }
-            if (cacheInicial == null || temporadaAtiva !in tl.map { it.numero }) temporadaAtiva = alvo
+            if (!usuarioMexeuNaFileiraNestaVisita && !usuarioMexeuNasAbasNestaVisita && episodioResolvido != null) {
+                temporadaAtiva = episodioResolvido.temporada
+            } else if (!usuarioMexeuNaFileiraNestaVisita && !usuarioMexeuNasAbasNestaVisita && retomada?.terminado == true) {
+                temporadaAtiva = alvo
+            } else if (cacheInicial == null || temporadaAtiva !in tl.map { it.numero }) {
+                temporadaAtiva = alvo
+            }
             CacheTelas.salvarAnime(
                 repositorio,
                 animeId,
-                CacheTelas.PaginaAnime(a, eps, nomesGeneros, naMinhaLista, notaSerie, relacionados, tl),
+                CacheTelas.PaginaAnime(
+                    anime?.takeIf { it.id == animeId } ?: animeComProva,
+                    eps,
+                    nomesGeneros,
+                    naMinhaLista,
+                    notaSerie,
+                    relacionados,
+                    tl,
+                ),
             )
         } catch (e: Exception) {
             if (e.cancelamentoDeVerdade()) throw e
@@ -344,6 +422,12 @@ fun TelaAnime(
             if (anime == null) erro = "Não foi possível abrir o anime."
         }
         carregando = false
+        if (!retomadaCarregada) {
+            retomadaAnime = null
+            episodioPrincipalId = episodios.sortedWith(compareBy<Episodio> { it.temporada }.thenBy { it.numero })
+                .let(::episodioParaContinuar)?.id
+            retomadaCarregada = true
+        }
     }
 
     // E5l: Relacionados carregam sob demanda quando o usuário desce na página do anime.
@@ -352,12 +436,15 @@ fun TelaAnime(
         if (blocoFocado < 1 || relacionadosCarregadosParaId == atual.id) return@LaunchedEffect
         val generoId = atual.generos.firstOrNull()
         relacionadosCarregadosParaId = atual.id
-        if (generoId != null) {
-            relacionados = runCatching {
-                repositorio.animesDoGenero(generoId).filter { it.id != atual.id }.take(12)
-            }.onFailure { if (it.cancelamentoDeVerdade()) throw it }.getOrDefault(emptyList())
+        val novosRelacionados = runCatching {
+            repositorio.relacionados(atual.id, generoId.orEmpty())
+                .filter { it.id != atual.id }
+                .take(12)
+        }.onFailure { if (it.cancelamentoDeVerdade()) throw it }.getOrDefault(emptyList())
+        if (anime?.id == atual.id) {
+            relacionados = novosRelacionados
             CacheTelas.animePara(repositorio, atual.id)?.let {
-                CacheTelas.salvarAnime(repositorio, atual.id, it.copy(relacionados = relacionados))
+                CacheTelas.salvarAnime(repositorio, atual.id, it.copy(relacionados = novosRelacionados))
             }
         }
     }
@@ -447,45 +534,104 @@ fun TelaAnime(
     }
 
     // R20 B2: Temporadas contínuas — uma única fileira horizontal com todos os episódios em sequência.
-    val todosEpisodios = remember(episodios) {
+    val todosEpisodiosDisponiveis = remember(episodios) {
         episodios.sortedWith(compareBy({ it.temporada }, { it.numero }))
     }
-    val temporadas = remember(todosEpisodios, listaTemporadas) {
-        if (listaTemporadas.isNotEmpty()) listaTemporadas.map { it.numero }.sorted()
-        else todosEpisodios.map { it.temporada }.distinct().sorted()
+    val temporadas = remember(todosEpisodiosDisponiveis, listaTemporadas) {
+        if (listaTemporadas.isNotEmpty()) listaTemporadas.map { it.numero }.distinct().sorted()
+        else todosEpisodiosDisponiveis.map { it.temporada }.distinct().sorted()
     }
     val totalEpisodios = remember(episodios, listaTemporadas) {
         listaTemporadas.sumOf { it.episodios }.takeIf { it > 0 } ?: episodios.size
+    }
+    var temporadasRetidas by remember(animeId) { mutableStateOf<Set<Int>>(emptySet()) }
+    val temporadasNaJanela = remember(temporadas, temporadaAtiva, temporadasRetidas) {
+        (janelaTemporadas(temporadas, temporadaAtiva) + temporadasRetidas).toSet()
+    }
+    val todosEpisodios = remember(todosEpisodiosDisponiveis, temporadasNaJanela) {
+        todosEpisodiosDisponiveis.filter { it.temporada in temporadasNaJanela }
+    }
+    val listaEpisodios = rememberLazyListState()
+    val registroEpisodios = remember(animeId) { RegistroFoco() }
+    var ultimoEpisodioPorTemporada by rememberSaveable(animeId) { mutableStateOf<Map<Int, String>>(emptyMap()) }
+    var episodioFocadoNaFileira by remember { mutableStateOf(false) }
+    val episodiosDaFileiraMaisRecentes by rememberUpdatedState(todosEpisodios)
+    var temporadaPelaFileira by remember { mutableStateOf(false) }
+    var sequenciaMudancaTemporada by remember { mutableIntStateOf(0) }
+    LaunchedEffect(sequenciaMudancaTemporada, temporadasRetidas, temporadaAtiva) {
+        if (!temporadaPelaFileira || temporadasRetidas.isEmpty()) return@LaunchedEffect
+        snapshotFlow { direcaoSegurada == 0 && !listaEpisodios.isScrollInProgress && !listaVertical.isScrollInProgress }
+            .collectLatest { parado ->
+                if (!parado) return@collectLatest
+                delay(1_000L)
+                if (direcaoSegurada != 0 || listaEpisodios.isScrollInProgress || listaVertical.isScrollInProgress) return@collectLatest
+                val exibidos = todosEpisodios
+                val itemVisivel = listaEpisodios.layoutInfo.visibleItemsInfo.firstOrNull()
+                val idVisivel = itemVisivel?.let { exibidos.getOrNull(it.index)?.id }
+                val deslocamento = listaEpisodios.firstVisibleItemScrollOffset
+                val idFocado = ultimoEpisodioPorTemporada[temporadaAtiva]
+                val cartaoFocado = listaEpisodios.layoutInfo.visibleItemsInfo.firstOrNull { info ->
+                    exibidos.getOrNull(info.index)?.id == idFocado
+                }
+                val janelaFinal = janelaTemporadas(temporadas, temporadaAtiva).toSet()
+                val listaFinal = todosEpisodiosDisponiveis.filter { it.temporada in janelaFinal }
+                if (idVisivel != null) {
+                    val novoIndice = listaFinal.indexOfFirst { it.id == idVisivel }
+                    if (novoIndice >= 0) {
+                        listaEpisodios.requestScrollToItem(novoIndice, deslocamento)
+                    } else if (idFocado != null && cartaoFocado != null) {
+                        val indiceFocado = listaFinal.indexOfFirst { it.id == idFocado }
+                        if (indiceFocado >= 0) listaEpisodios.requestScrollToItem(indiceFocado, -cartaoFocado.offset)
+                    }
+                }
+                temporadasRetidas = emptySet()
+            }
+    }
+    fun acompanharTemporadaDoFoco(nova: Int) {
+        if (temporadaAtiva != nova) {
+            val janelaNova = janelaTemporadas(temporadas, nova).toSet()
+            val indicesDaFaixa = (temporadasNaJanela + janelaNova).mapNotNull(temporadas::indexOf).filter { it >= 0 }
+            val faixaContinua = if (indicesDaFaixa.isEmpty()) emptySet() else {
+                temporadas.subList(indicesDaFaixa.min(), indicesDaFaixa.max() + 1).toSet()
+            }
+            temporadasRetidas = faixaContinua - janelaNova
+            temporadaPelaFileira = true
+            sequenciaMudancaTemporada++
+            temporadaAtiva = nova
+        }
     }
     val temporadaPronta = temporadaAtiva in temporadasProntas
     val focoTentarTemporada = remember { FocusRequester() }
     val entradaTemporada = remember(temporadaAtiva) { Animatable(if (temporadaPronta) 1f else 0f) }
     LaunchedEffect(temporadaPronta) { if (temporadaPronta) entradaTemporada.animateTo(1f, tweenMov(220, reduzirMovimento)) }
-    val episodioGeralAtual = remember(todosEpisodios) { episodioParaContinuar(todosEpisodios) }
+    val episodioGeralAtual = remember(todosEpisodiosDisponiveis) { episodioParaContinuar(todosEpisodiosDisponiveis) }
     val temAbas = temporadas.size > 1
     val focosAbas = remember(temporadas) { temporadas.associateWith { FocusRequester() } }
     val focoAbaAtiva = focosAbas[temporadaAtiva] ?: remember { FocusRequester() }
-    val registroEpisodios = remember(animeId) { RegistroFoco() }
-    var ultimoEpisodioPorTemporada by remember(animeId) { mutableStateOf<Map<Int, String>>(emptyMap()) }
     val transicaoTemporadaX = remember { Animatable(0f) }
     val transicaoTemporadaAlfa = remember { Animatable(1f) }
     var animandoTemporada by remember { mutableStateOf(false) }
 
-    val listaEpisodios = rememberLazyListState()
-    var episodioFocadoNaFileira by remember { mutableStateOf(false) }
     val larguraCartaoEpPx = with(densidade) { 205.dp.roundToPx() }
     val margemHorizPx = with(densidade) { Formas.margemHorizontal.roundToPx() }
-    var posicionamentoInicialFeito by remember(animeId) { mutableStateOf(false) }
-    val episodioDeRetomada = remember(todosEpisodios, retomadaAnime) {
-        val retomada = retomadaAnime ?: return@remember episodioGeralAtual
-        todosEpisodios.firstOrNull { it.id == retomada.episodioId }
-            ?.let { if (retomada.terminado) todosEpisodios.getOrNull(todosEpisodios.indexOf(it) + 1) ?: it else it }
-            ?: episodioGeralAtual
+    var posicionamentoInicialFeito by rememberSaveable(animeId) { mutableStateOf(false) }
+    val voltouDaNavegacao = remember { posicionamentoInicialFeito }
+    var focoEstavaNaFileiraAntesDaSaida by rememberSaveable(animeId) { mutableStateOf(false) }
+    val episodioDeRetomada = remember(todosEpisodiosDisponiveis, retomadaAnime, temporadas) {
+        resolverEpisodioPrincipal(todosEpisodiosDisponiveis, retomadaAnime, temporadas)
     }
-    LaunchedEffect(animeId, retomadaCarregada, temporadasProntas, todosEpisodios, episodioDeRetomada?.id) {
-        if (!retomadaCarregada || posicionamentoInicialFeito || episodioFocadoNaFileira || temporadaAtiva !in temporadasProntas) return@LaunchedEffect
+    val episodioAtual = if (!retomadaCarregada) null else {
+        todosEpisodiosDisponiveis.firstOrNull { it.id == episodioPrincipalId }
+            ?: episodioDeRetomada
+            ?: episodioGeralAtual.takeUnless { retomadaAnime?.terminado == true }
+    }
+    LaunchedEffect(animeId, ativa, retomadaCarregada, temporadasProntas, todosEpisodios, episodioAtual?.id) {
+        if (!ativa || !retomadaCarregada || posicionamentoInicialFeito || ultimoEpisodioPorTemporada.isNotEmpty() || usuarioMexeuNaFileiraNestaVisita || usuarioMexeuNasAbasNestaVisita) return@LaunchedEffect
         if (todosEpisodios.isEmpty()) return@LaunchedEffect
-        val alvoId = episodioDeRetomada?.id ?: return@LaunchedEffect
+        val alvoId = episodioAtual?.id ?: return@LaunchedEffect
+        val temporadaAlvo = episodioAtual.temporada
+        if (temporadaAtiva != temporadaAlvo) temporadaAtiva = temporadaAlvo
+        if (temporadaAlvo !in temporadasProntas) return@LaunchedEffect
         val idxAlvo = todosEpisodios.indexOfFirst { it.id == alvoId }
         if (idxAlvo < 0) return@LaunchedEffect
         // Armamos antes de suspender: atualizações posteriores de episódios/progresso jamais podem
@@ -495,6 +641,15 @@ fun TelaAnime(
             -(((larguraTelaPx - larguraCartaoEpPx) / 2) - margemHorizPx).coerceAtLeast(0)
         } else 0
         listaEpisodios.scrollToItem(idxAlvo, offsetCentral)
+        if (episodioFocadoNaFileira) registroEpisodios.focar(alvoId)
+    }
+    var restauracaoDeFocoConcluida by remember { mutableStateOf(false) }
+    LaunchedEffect(voltouDaNavegacao, retomadaCarregada, temporadasProntas, todosEpisodios) {
+        if (!voltouDaNavegacao || restauracaoDeFocoConcluida || !focoEstavaNaFileiraAntesDaSaida) return@LaunchedEffect
+        val idSalvo = ultimoEpisodioPorTemporada[temporadaAtiva] ?: return@LaunchedEffect
+        if (todosEpisodios.none { it.id == idSalvo } || temporadaAtiva !in temporadasProntas) return@LaunchedEffect
+        withFrameNanos { }
+        restauracaoDeFocoConcluida = registroEpisodios.focar(idSalvo)
     }
 
     val deslocamentoEpisodiosPx = with(densidade) { (-90).dp.roundToPx() }
@@ -590,6 +745,7 @@ fun TelaAnime(
         val daTemp = todosEpisodios.filter { it.temporada == temporadaAlvo }
         val alvoId = ultimoEpisodioPorTemporada[temporadaAlvo]
             ?.takeIf { id -> daTemp.any { it.id == id } }
+            ?: episodioAtual?.takeIf { it.temporada == temporadaAlvo }?.id
             ?: daTemp.firstOrNull { it.progressoSeg > 0 }?.id
             ?: daTemp.firstOrNull()?.id
             ?: run {
@@ -620,6 +776,17 @@ fun TelaAnime(
 
     // R20 B2 / Ajustes 5 R1: escolher a temporada troca os episódios com animação leve, só
     // graphicsLayer (translationX + alpha): o scroll é instantâneo e as imagens entram depois.
+    LaunchedEffect(retomadaCarregada, acaoPendenteRetomada, episodioAtual?.id) {
+        if (!retomadaCarregada) return@LaunchedEffect
+        when (acaoPendenteRetomada) {
+            "baixo" -> irParaEpisodioAlvo(episodioAtual?.temporada ?: temporadaAtiva)
+            "ok" -> if (retomadaAnime?.terminado == true && episodioAtual == null) {
+                solicitarAberturaSerieTerminada = true
+            } else episodioAtual?.let { aoAbrirPlayer(animeId, it.id) }
+        }
+        acaoPendenteRetomada = null
+    }
+
     fun selecionarTemporada(novaTemporada: Int, focarPrimeiroEpisodio: Boolean) {
         val antiga = temporadaAtiva
         temporadaAtiva = novaTemporada
@@ -666,7 +833,17 @@ fun TelaAnime(
                 temporadasTentando = temporadasTentando - numero
             }
             if (r.isSuccess) {
+                val listaAnterior = episodiosDaFileiraMaisRecentes
+                val primeiroVisivelId = listaEpisodios.layoutInfo.visibleItemsInfo.firstOrNull()
+                    ?.let { listaAnterior.getOrNull(it.index)?.id }
+                val deslocamentoVisivel = listaEpisodios.firstVisibleItemScrollOffset
                 episodios = episodios.filter { it.temporada != numero } + r.getOrThrow()
+                val janelaAtualizada = janelaTemporadas(temporadas, temporadaAtiva)
+                    .flatMap { temporada -> episodios.filter { it.temporada == temporada } }
+                if (primeiroVisivelId != null) {
+                    val novoIndiceVisivel = janelaAtualizada.indexOfFirst { it.id == primeiroVisivelId }
+                    if (novoIndiceVisivel >= 0) listaEpisodios.requestScrollToItem(novoIndiceVisivel, deslocamentoVisivel)
+                }
                 temporadasProntas = temporadasProntas + numero
                 anime?.let { atual ->
                     CacheTelas.animePara(repositorio, animeId)?.let {
@@ -679,12 +856,99 @@ fun TelaAnime(
         }
     }
 
-    // A temporada ativa e a vizinha vão sendo adiantadas, sem o usuário esperar ao chegar nelas.
-    LaunchedEffect(temporadaAtiva, carregando, listaTemporadas) {
+    fun abrirEpisodioPrincipal() {
+        val finalizada = retomadaAnime?.terminado == true && episodioAtual == null
+        if (!finalizada) {
+            (episodioAtual ?: episodioParaContinuar(
+                todosEpisodiosDisponiveis.sortedWith(compareBy<Episodio> { it.temporada }.thenBy { it.numero }),
+            ))?.let { aoAbrirPlayer(animeId, it.id) }
+            return
+        }
+        val primeiraTemporada = temporadas.minOrNull() ?: return
+        temporadaAtiva = primeiraTemporada
+        rolarParaBloco(1)
+        val episodioInicial = todosEpisodiosDisponiveis
+            .filter { it.temporada == primeiraTemporada }
+            .minWithOrNull(compareBy<Episodio> { it.numero }.thenBy { it.id })
+        if (episodioInicial != null) {
+            aoAbrirPlayer(animeId, episodioInicial.id)
+            return
+        }
+        if (primeiraTemporada in temporadasProntas) {
+            temporadasProntas = temporadasProntas - primeiraTemporada
+            temporadasComErro = temporadasComErro + primeiraTemporada
+        }
+        carregarTemporada(primeiraTemporada)
+        if (!abrindoSerieTerminadaPendente) {
+            abrindoSerieTerminadaPendente = true
+            jobAbrirSerieTerminada = escopo.launch(start = CoroutineStart.LAZY) {
+                try {
+                    val (pronta, falhou) = snapshotFlow {
+                        (primeiraTemporada in temporadasProntas) to (primeiraTemporada in temporadasComErro)
+                    }.first { (pronta, falhou) -> pronta || falhou }
+                    if (!pronta || falhou) return@launch
+                    val primeiro = episodios.filter { it.temporada == primeiraTemporada }
+                        .minWithOrNull(compareBy<Episodio> { it.numero }.thenBy { it.id })
+                    if (primeiro != null) {
+                        aoAbrirPlayer(animeId, primeiro.id)
+                    } else {
+                        temporadasProntas = temporadasProntas - primeiraTemporada
+                        temporadasComErro = temporadasComErro + primeiraTemporada
+                    }
+                } finally {
+                    abrindoSerieTerminadaPendente = false
+                    jobAbrirSerieTerminada = null
+                }
+            }
+            jobAbrirSerieTerminada?.start()
+        }
+    }
+
+    fun cancelarAberturaSerieTerminada() {
+        solicitarAberturaSerieTerminada = false
+        if (!abrindoSerieTerminadaPendente) return
+        jobAbrirSerieTerminada?.cancel()
+        jobAbrirSerieTerminada = null
+        abrindoSerieTerminadaPendente = false
+    }
+
+    LaunchedEffect(solicitarAberturaSerieTerminada) {
+        if (!solicitarAberturaSerieTerminada) return@LaunchedEffect
+        solicitarAberturaSerieTerminada = false
+        abrirEpisodioPrincipal()
+    }
+
+    LaunchedEffect(ativa) {
+        if (!ativa) cancelarAberturaSerieTerminada()
+    }
+
+    LaunchedEffect(temporadaAtiva, carregando, temporadas) {
         if (carregando || listaTemporadas.isEmpty()) return@LaunchedEffect
-        val numeros = listaTemporadas.map { it.numero }.sorted()
-        if (temporadaAtiva in numeros && temporadaAtiva !in temporadasComErro) carregarTemporada(temporadaAtiva)
-        numeros.getOrNull(numeros.indexOf(temporadaAtiva) + 1)?.takeIf { it !in temporadasComErro }?.let { carregarTemporada(it) }
+        delay(ATRASO_PRECARREGAR_VIZINHAS_MS)
+        val indice = temporadas.indexOf(temporadaAtiva)
+        if (indice < 0) return@LaunchedEffect
+        if (temporadaAtiva !in temporadasProntas && temporadaAtiva !in temporadasComErro) carregarTemporada(temporadaAtiva)
+        delay(ATRASO_PRECARREGAR_VIZINHAS_MS)
+        listOfNotNull(temporadas.getOrNull(indice - 1), temporadas.getOrNull(indice + 1))
+            .filter { it !in temporadasProntas && it !in temporadasComErro }
+            .filterNot { retomadaAnime?.terminado == true && episodioAtual == null && it == temporadas.firstOrNull() }
+            .forEach(::carregarTemporada)
+    }
+    LaunchedEffect(temporadasProntas, todosEpisodiosDisponiveis, movimentoPendente, direcaoSegurada) {
+        val (temporadaAlvo, direcao, origemId) = movimentoPendente ?: return@LaunchedEffect
+        if (direcaoSegurada != direcao || temporadaAlvo !in temporadasProntas) return@LaunchedEffect
+        if (ultimoEpisodioPorTemporada[temporadaAtiva] != origemId) return@LaunchedEffect
+        val itens = todosEpisodiosDisponiveis.filter { it.temporada == temporadaAlvo }
+        val alvo = if (direcao < 0) itens.lastOrNull() else itens.firstOrNull()
+        if (alvo == null || todosEpisodios.none { it.id == alvo.id }) return@LaunchedEffect
+        withFrameNanos { }
+        if (!registroEpisodios.focar(alvo.id)) {
+            val passoPx = listaEpisodios.layoutInfo.visibleItemsInfo.firstOrNull()
+                ?.let { (it.size + listaEpisodios.layoutInfo.mainAxisItemSpacing).toFloat() } ?: 300f
+            listaEpisodios.scrollBy(direcao * passoPx)
+            tentarFocarRepetindo(tentativas = 6) { registroEpisodios.focar(alvo.id) }
+        }
+        movimentoPendente = null
     }
     // Quando a temporada pedida chega, a fileira mostra o começo dela; o foco só vai ao 1º episódio
     // se o usuário apertou OK na aba (quem só passou por ela mantém o foco onde está).
@@ -869,8 +1133,9 @@ fun TelaAnime(
         if (!destino.tentarFocar()) focoPrincipal.tentarFocar()
     }
 
-    BackHandler(enabled = !algumCardAberto && !menuAberto && !pilulaFocada && blocoFocado > 0) {
-        irParaTopo()
+    BackHandler(enabled = acaoPendenteRetomada != null || !algumCardAberto && !menuAberto && !pilulaFocada && blocoFocado > 0) {
+        acaoPendenteRetomada = null
+        if (blocoFocado > 0) irParaTopo()
     }
 
     val aoNavegarBotaoTopo = { _: FocusRequester ->
@@ -879,16 +1144,22 @@ fun TelaAnime(
                 interacaoFocoSeq++
                 when (evento.key) {
                     Key.DirectionDown -> {
-                        irParaEpisodioAlvo()
+                        if (retomadaCarregada) irParaEpisodioAlvo()
+                        else acaoPendenteRetomada = "baixo"
                         true
                     }
                     Key.DirectionUp -> {
+                        acaoPendenteRetomada = null
                         // Sinopse que cabe inteira não recebe foco: o Up vai direto à pílula.
                         if (!focoSinopse.tentarFocar()) {
                             ultimoFocoAntesPilula = focoPrincipal
                             focoPilula.tentarFocar()
                         }
                         true
+                    }
+                    Key.DirectionLeft, Key.DirectionRight -> {
+                        acaoPendenteRetomada = null
+                        false
                     }
                     else -> false
                 }
@@ -1013,6 +1284,16 @@ fun TelaAnime(
             Box(
                 Modifier
                     .fillMaxSize()
+                    .onPreviewKeyEvent { evento ->
+                        if ((abrindoSerieTerminadaPendente || solicitarAberturaSerieTerminada) &&
+                            evento.type == KeyEventType.KeyDown && evento.key in setOf(
+                                Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight, Key.Back,
+                            )
+                        ) {
+                            cancelarAberturaSerieTerminada()
+                        }
+                        false
+                    }
                     .graphicsLayer {
                         val p = entradaPagina.value
                         alpha = p
@@ -1046,13 +1327,16 @@ fun TelaAnime(
                         userScrollEnabled = false,
                         modifier = Modifier
                             .fillMaxSize()
+                            .testTag("anime:pagina")
                             .focusProperties { canFocus = !algumCardAberto },
                     ) {
                         // Bloco 0: Topo (altura 476 dp -> com abas 44 dp abaixo, episódios começam em y = 520 dp = 1040 px)
                         item(key = "topo") {
                             TopoAnime(
                                 anime = a,
-                                episodioAtual = episodioGeralAtual,
+                                episodioAtual = episodioAtual,
+                                serieTerminada = retomadaAnime?.terminado == true && episodioAtual == null,
+                                aguardandoRetomada = !retomadaCarregada,
                                 primeiroEpisodio = episodios.firstOrNull(),
                                 naMinhaLista = naMinhaLista,
                                 notaSerie = notaSerie,
@@ -1074,10 +1358,8 @@ fun TelaAnime(
                                 },
                                 aoNavegarBotaoTopo = aoNavegarBotaoTopo,
                                 aoIrEpisodios = ::irParaEpisodioAlvo,
-                                aoAbrirPlayer = {
-                                    val ep = episodioGeralAtual
-                                    if (ep != null) aoAbrirPlayer(a.id, ep.id)
-                                },
+                                aoAbrirPlayer = ::abrirEpisodioPrincipal,
+                                aoGuardarAcaoCarregando = { acaoPendenteRetomada = it },
                                 aoAbrirSinopse = ::abrirSinopse,
                                 aoAbrirDetalhes = ::abrirDetalhes,
                                 aoAbrirListas = { abrirListas(focoListasBtn) },
@@ -1116,6 +1398,9 @@ fun TelaAnime(
                                             aoSubir = ::irParaTopo,
                                             aoDescer = { irParaEpisodioAlvo(temporadaAtiva) },
                                             aoFocarTemporada = { temp ->
+                                                temporadaPelaFileira = false
+                                                temporadasRetidas = emptySet()
+                                                usuarioMexeuNasAbasNestaVisita = true
                                                 salvarFoco("aba:$temp")
                                                 pilulaFocada = false
                                                 ultimoFocoAntesPilula = focosAbas.getValue(temp)
@@ -1144,22 +1429,73 @@ fun TelaAnime(
                                 val regraEpisodios = lembrarRegraRolagemFileira()
                                 @OptIn(ExperimentalFoundationApi::class)
                                 CompositionLocalProvider(LocalBringIntoViewSpec provides regraEpisodios) {
-                                    if (temporadaPronta) {
+                                    if (temporadaPronta && todosEpisodios.none { it.temporada == temporadaAtiva }) {
+                                        Box(
+                                            Modifier.fillMaxWidth().height(150.dp).padding(horizontal = Formas.margemHorizontal),
+                                            contentAlignment = Alignment.CenterStart,
+                                        ) { Texto("Nenhum episódio disponível", Textos.metaDestaque, Cores.texto72) }
+                                    } else if (temporadaPronta) {
                                     LazyRow(
                                         state = listaEpisodios,
                                         modifier = Modifier
+                                            .semantics { this[ChaveIdsFileiraEpisodios] = todosEpisodios.map { it.id } }
+                                            .testTag("episodios:lista")
                                             // Ajustes 5 R2: a fileira não pode subir por cima do texto das temporadas.
                                             .clipToBounds()
                                             .graphicsLayer {
                                                 translationX = transicaoTemporadaX.value.dp.toPx()
                                                 alpha = transicaoTemporadaAlfa.value * entradaTemporada.value
                                             }
-                                            .onFocusChanged { episodioFocadoNaFileira = it.hasFocus }
+                                            .onFocusChanged {
+                                                episodioFocadoNaFileira = it.hasFocus
+                                                focoEstavaNaFileiraAntesDaSaida = it.hasFocus
+                                            }
+                                            .onPreviewKeyEvent { evento ->
+                                                val direcao = when (evento.key) {
+                                                    Key.DirectionLeft -> -1
+                                                    Key.DirectionRight -> 1
+                                                    else -> 0
+                                                }
+                                                if (direcao == 0) return@onPreviewKeyEvent false
+                                                if (evento.type == KeyEventType.KeyUp) {
+                                                    if (direcaoSegurada == direcao) direcaoSegurada = 0
+                                                    movimentoPendente = null
+                                                    return@onPreviewKeyEvent false
+                                                }
+                                                if (evento.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                                direcaoSegurada = direcao
+                                                usuarioMexeuNaFileiraNestaVisita = true
+                                                val itensDaAtiva = todosEpisodios.filter { it.temporada == temporadaAtiva }
+                                                val origemId = ultimoEpisodioPorTemporada[temporadaAtiva]
+                                                val naPonta = if (direcao < 0) itensDaAtiva.firstOrNull()?.id else itensDaAtiva.lastOrNull()?.id
+                                                val indiceTemporada = temporadas.indexOf(temporadaAtiva)
+                                                val candidatasAdjacentes = if (direcao < 0) {
+                                                    temporadas.take(indiceTemporada.coerceAtLeast(0)).asReversed()
+                                                } else {
+                                                    temporadas.drop((indiceTemporada + 1).coerceAtMost(temporadas.size))
+                                                }
+                                                val adjacente = candidatasAdjacentes.firstOrNull { candidata ->
+                                                    candidata !in temporadasProntas || todosEpisodiosDisponiveis.any { it.temporada == candidata }
+                                                }
+                                                if (origemId == naPonta && adjacente != null && adjacente !in temporadasProntas) {
+                                                    movimentoPendente = Triple(adjacente, direcao, origemId!!)
+                                                    temporadasRetidas = (temporadasRetidas + adjacente).toSet()
+                                                    temporadaPelaFileira = true
+                                                    sequenciaMudancaTemporada++
+                                                    if (adjacente in temporadasComErro) {
+                                                        temporadasComErro = temporadasComErro - adjacente
+                                                    }
+                                                    carregarTemporada(adjacente)
+                                                    true
+                                                } else {
+                                                    false
+                                                }
+                                            }
                                             .navegacaoHorizontalFileira(
                                                 estadoLista = listaEpisodios,
                                                 quantidade = todosEpisodios.size,
                                                 indiceAtual = {
-                                                    val idAtual = ultimoEpisodioPorTemporada[temporadaAtiva] ?: episodioGeralAtual?.id
+                                                    val idAtual = ultimoEpisodioPorTemporada[temporadaAtiva] ?: episodioAtual?.id
                                                     todosEpisodios.indexOfFirst { it.id == idAtual }.coerceAtLeast(0)
                                                 },
                                                 idDoIndice = { todosEpisodios[it].id },
@@ -1252,7 +1588,7 @@ fun TelaAnime(
                                                     rolarParaBloco(1)
                                                     // R20 B2: ao cruzar a divisa de temporada, a aba ativa troca sozinha.
                                                     if (temporadaAtiva != ep.temporada) {
-                                                        temporadaAtiva = ep.temporada
+                                                        acompanharTemporadaDoFoco(ep.temporada)
                                                     }
                                                     ultimoEpisodioPorTemporada = ultimoEpisodioPorTemporada + (ep.temporada to ep.id)
                                                 },
@@ -1435,7 +1771,6 @@ fun TelaAnime(
                 if (detalhesAbertos) {
                     PainelDetalhesAnime(
                         anime = a,
-                        episodioAtual = episodioGeralAtual,
                         episodios = episodios,
                         totalEpisodios = totalEpisodios,
                         nomesGeneros = nomesGeneros,
@@ -1599,6 +1934,8 @@ private fun FundoPaginaAnime(
 private fun TopoAnime(
     anime: Anime,
     episodioAtual: Episodio?,
+    serieTerminada: Boolean,
+    aguardandoRetomada: Boolean,
     primeiroEpisodio: Episodio?,
     naMinhaLista: Boolean,
     notaSerie: NotaSerie?,
@@ -1613,6 +1950,7 @@ private fun TopoAnime(
     aoNavegarBotaoTopo: (FocusRequester) -> Modifier,
     aoIrEpisodios: () -> Unit,
     aoAbrirPlayer: () -> Unit,
+    aoGuardarAcaoCarregando: (String?) -> Unit,
     aoAbrirSinopse: () -> Unit,
     aoAbrirDetalhes: (FocusRequester) -> Unit,
     aoAbrirListas: () -> Unit,
@@ -1692,13 +2030,19 @@ private fun TopoAnime(
                     modifier = aoNavegarBotaoTopo(focoEpisodiosBtn),
                 )
                 val visto = lembrarVisto(anime)
-                val textoPrincipal = when (visto) {
-                    Visto.EM_DIA -> "Em dia"
-                    Visto.COMPLETO -> "Completo"
-                    null -> if (episodioAtual != null && episodioAtual.progressoSeg > 0) {
-                        "Continuar T${episodioAtual.temporada} E${episodioAtual.numero}"
-                    } else {
-                        "Assistir T${episodioAtual?.temporada ?: 1} E${episodioAtual?.numero ?: 1}"
+                val textoPrincipal = if (aguardandoRetomada) {
+                    "Carregando…"
+                } else {
+                    when (visto) {
+                        Visto.EM_DIA -> "Em dia"
+                        Visto.COMPLETO -> "Completo"
+                        null -> if (serieTerminada) {
+                            "Assistir do in\u00EDcio"
+                        } else if (episodioAtual != null && episodioAtual.progressoSeg > 0) {
+                            "Continuar T${episodioAtual.temporada} E${episodioAtual.numero}"
+                        } else {
+                            "Assistir T${episodioAtual?.temporada ?: 1} E${episodioAtual?.numero ?: 1}"
+                        }
                     }
                 }
                 BotaoTV(
@@ -1709,7 +2053,18 @@ private fun TopoAnime(
                     aoFocar = { aoFocarTopo("principal") },
                     larguraMinima = 210.dp,
                     altura = 33.dp,
-                    modifier = aoNavegarBotaoTopo(focoPrincipal),
+                    modifier = aoNavegarBotaoTopo(focoPrincipal).onPreviewKeyEvent { evento ->
+                        if (!aguardandoRetomada || evento.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (evento.key) {
+                            Key.DirectionDown -> { aoGuardarAcaoCarregando("baixo"); true }
+                            Key.DirectionCenter, Key.Enter -> { aoGuardarAcaoCarregando("ok"); true }
+                            Key.DirectionUp, Key.DirectionLeft, Key.DirectionRight, Key.Back -> {
+                                aoGuardarAcaoCarregando(null)
+                                false
+                            }
+                            else -> false
+                        }
+                    },
                 )
                 BotaoCircularTV(
                     aoClicar = aoAbrirListas,
@@ -1894,6 +2249,7 @@ private fun LinhaDadosAnime(
     notaSerie: NotaSerie? = null,
     modifier: Modifier = Modifier,
 ) {
+    val reduzirMovimento = LocalReduzirMovimento.current
     val dataTexto = remember(primeiroEpisodio?.lancamento, anime.ano) {
         formatarDataBR(primeiroEpisodio?.lancamento) ?: anime.ano.takeIf { it > 0 }?.toString()
     }
@@ -1924,11 +2280,16 @@ private fun LinhaDadosAnime(
             cor = Color.White.copy(alpha = 0.78f),
         )
         Spacer(Modifier.width(3.dp))
-        if (anime.dublado) {
-            SeloContornoPequeno("Dublado")
+        androidx.compose.animation.AnimatedVisibility(
+            visible = anime.dublagemPtBrVerificada == true,
+            enter = fadeIn(tweenMov(180, reduzirMovimento)),
+            exit = fadeOut(tweenMov(120, reduzirMovimento)),
+        ) {
+            SeloContornoPequeno("Dublado", Modifier.testTag("anime:selo:dublado"))
         }
-        SeloContornoPequeno("Legendado")
-        SeloContornoPequeno("HD")
+        if (anime.legendas.any(::idiomaPtBr)) {
+            SeloContornoPequeno("Legendado", Modifier.testTag("anime:selo:legendado"))
+        }
         SeloContornoPequeno("A${anime.classificacao}")
         // Maior que a linha de 16 dp: centrado e sem cortar (unbounded).
         SeloVisto(
@@ -1950,9 +2311,9 @@ private fun LinhaDadosAnime(
 }
 
 @Composable
-private fun SeloContornoPequeno(texto: String) {
+private fun SeloContornoPequeno(texto: String, modifier: Modifier = Modifier) {
     Box(
-        Modifier
+        modifier
             .height(14.dp)
             .border(0.8.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(3.dp))
             .padding(horizontal = 4.dp),
@@ -1969,6 +2330,17 @@ private fun SeloContornoPequeno(texto: String) {
         )
     }
 }
+
+/** Ajusta só o texto informativo; anime.audios continua intacto para o player. */
+internal fun idiomasAudioParaExibicao(anime: Anime, dublagemPtBrVerificada: Boolean?): List<String> {
+    if (dublagemPtBrVerificada != false) return anime.audios
+    return anime.audios.map { idioma ->
+        if (idiomaPtBr(idioma)) "Português (Brasil), em alguns episódios" else idioma
+    }
+}
+
+private fun idiomaPtBr(idioma: String): Boolean =
+    idioma.equals("pt-BR", ignoreCase = true) || idioma.equals("Português (Brasil)", ignoreCase = true)
 
 private fun Episodio.comCurtidas(): Episodio =
     if (curtidas != null) this else copy(curtidas = CacheTelas.curtidas[id])
@@ -2787,7 +3159,7 @@ private fun SecaoSobreAnime(
                 ) {
                     Texto("Idiomas", Textos.botao, Cores.texto)
                     if (anime.audios.isNotEmpty()) {
-                        LinhaInfoDetalhe("Áudio", anime.audios.joinToString(", "))
+                        LinhaInfoDetalhe("Áudio", idiomasAudioParaExibicao(anime, anime.dublagemPtBrVerificada).joinToString(", "))
                     }
                     if (anime.legendas.isNotEmpty()) {
                         LinhaInfoDetalhe("Legendas", anime.legendas.joinToString(", "))
@@ -2947,6 +3319,7 @@ private fun CardSinopseAnime(
                 BarraRolagemFina(
                     scroll = scroll,
                     modifier = Modifier.align(Alignment.CenterEnd).testTag("anime:sinopseCard:barra"),
+                    visivelSempre = true,
                 )
             }
             Box(
@@ -3087,7 +3460,8 @@ private fun CardDetalheEpisodio(
                     )
                     if (anime.audios.isNotEmpty() || anime.legendas.isNotEmpty()) {
                         val idiomas = buildList {
-                            if (anime.audios.isNotEmpty()) add("Áudio: ${anime.audios.joinToString(", ")}")
+                            val audiosExibidos = idiomasAudioParaExibicao(anime, anime.dublagemPtBrVerificada)
+                            if (audiosExibidos.isNotEmpty()) add("Áudio: ${audiosExibidos.joinToString(", ")}")
                             if (anime.legendas.isNotEmpty()) add("Legendas: ${anime.legendas.joinToString(", ")}")
                         }.joinToString(" · ")
                         Texto(
@@ -3175,7 +3549,6 @@ internal fun formatarCompactoBR(valor: Int): String = when {
 @Composable
 private fun PainelDetalhesAnime(
     anime: Anime,
-    episodioAtual: Episodio?,
     episodios: List<Episodio>,
     totalEpisodios: Int = episodios.size,
     nomesGeneros: Map<String, String>,
@@ -3369,7 +3742,7 @@ private fun PainelDetalhesAnime(
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Texto("Idiomas", Textos.botao, Cores.texto)
                                 if (anime.audios.isNotEmpty()) {
-                                    LinhaInfoDetalhe("Áudio", anime.audios.joinToString(", "))
+                                    LinhaInfoDetalhe("Áudio", idiomasAudioParaExibicao(anime, anime.dublagemPtBrVerificada).joinToString(", "))
                                 }
                                 if (anime.legendas.isNotEmpty()) {
                                     LinhaInfoDetalhe("Legendas", anime.legendas.joinToString(", "))
@@ -3379,10 +3752,11 @@ private fun PainelDetalhesAnime(
                         Spacer(Modifier.height(6.dp))
                     }
 
-                    // Barra fina de rolagem proporcional à direita (some 700 ms após parar).
+                    // Pílula fixa de rolagem sempre visível enquanto houver conteúdo abaixo.
                     BarraRolagemFina(
                         scroll = scroll,
                         modifier = Modifier.align(Alignment.CenterEnd).testTag("anime:detalhes:barra"),
+                        visivelSempre = true,
                     )
                 }
             }
@@ -3468,6 +3842,48 @@ internal fun episodioParaContinuar(episodios: List<Episodio>): Episodio? {
         ?: return episodios.firstOrNull { it.progressoSeg > 0 } ?: episodios.firstOrNull()
     if (!ultimo.terminado) return ultimo
     return episodios.getOrNull(episodios.indexOf(ultimo) + 1) ?: ultimo
+}
+
+internal const val PRAZO_RETOMADA_MS = 1_500L
+internal const val ATRASO_PRECARREGAR_VIZINHAS_MS = 180L
+
+internal fun janelaTemporadas(temporadas: List<Int>, ativa: Int): List<Int> {
+    val indice = temporadas.indexOf(ativa)
+    if (indice < 0) return emptyList()
+    return temporadas.subList((indice - 1).coerceAtLeast(0), (indice + 2).coerceAtMost(temporadas.size))
+}
+
+internal fun temporadaDoEpisodioParaRetomada(
+    retomada: Retomada?,
+    temporadas: List<Int>,
+    episodios: List<Episodio> = emptyList(),
+): Int? {
+    if (retomada == null || !retomada.terminado) return retomada?.temporada
+    val daTemporada = episodios.filter { it.temporada == retomada.temporada }
+        .sortedWith(compareBy<Episodio> { it.numero }.thenBy { it.id })
+    val indice = daTemporada.indexOfFirst { it.id == retomada.episodioId || retomada.episodioId in it.outrosIds }
+    if (indice < 0 || indice < daTemporada.lastIndex) return retomada.temporada
+    val indiceTemporada = temporadas.indexOf(retomada.temporada)
+    return if (indiceTemporada >= 0) temporadas.getOrNull(indiceTemporada + 1) ?: retomada.temporada else retomada.temporada
+}
+
+internal fun resolverEpisodioPrincipal(
+    episodios: List<Episodio>,
+    retomada: Retomada?,
+    temporadas: List<Int>,
+): Episodio? {
+    val ordenados = episodios.sortedWith(compareBy<Episodio> { it.temporada }.thenBy { it.numero })
+    if (retomada == null) return episodioParaContinuar(ordenados)
+    val indice = ordenados.indexOfFirst { it.id == retomada.episodioId || retomada.episodioId in it.outrosIds }
+    val atual = ordenados.getOrNull(indice)
+    if (!retomada.terminado) return atual ?: episodioParaContinuar(ordenados)
+    if (indice >= 0) ordenados.getOrNull(indice + 1)?.let { return it }
+    val temporadaSeguinte = temporadaDoEpisodioParaRetomada(retomada, temporadas.sorted(), ordenados)
+    if (temporadaSeguinte != retomada.temporada) {
+        ordenados.firstOrNull { it.temporada == temporadaSeguinte }?.let { return it }
+    }
+    return if (retomada.terminado && atual != null && temporadaSeguinte == retomada.temporada) null
+    else atual ?: episodioParaContinuar(ordenados)
 }
 
 /** Lugar dos episódios enquanto a temporada não chegou: esqueleto com fade; se falhou, "Tentar de novo" só nela. */

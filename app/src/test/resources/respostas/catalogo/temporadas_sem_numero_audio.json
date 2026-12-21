@@ -1,0 +1,6 @@
+{
+  "data": [
+    { "id": "temp-ja", "audio_locale": "ja-JP", "number_of_episodes": 3 },
+    { "id": "temp-pt", "audio_locale": "pt-BR", "number_of_episodes": 3 }
+  ]
+}

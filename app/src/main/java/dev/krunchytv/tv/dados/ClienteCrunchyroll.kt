@@ -314,6 +314,12 @@ class SessaoCrunchyroll(
 
     fun temSessao(): Boolean = sessaoSegura.token() != null
 
+    internal fun lerCachePublico(chave: String): String? = sessaoSegura.lerDadoLocal(chave)
+
+    internal fun guardarCachePublico(chave: String, valor: String) = sessaoSegura.guardarDadoLocal(chave, valor)
+
+    internal fun apagarCachePublico(chave: String) = sessaoSegura.apagarDadoLocal(chave)
+
     /** Access token válido; renova com o refresh token quando preciso (uma renovação por vez). */
     suspend fun accessToken(): String {
         acesso?.let { if (relogio() < expiraEm - 60_000) return it }
@@ -681,7 +687,13 @@ class ClienteCrunchyroll(
                     texto.contains("TOO_MANY_ACTIVE_STREAMS", ignoreCase = true) -> CodigoErro.LIMITE_TELAS
                     else -> classificar(ErroHttp(resposta.codigo))
                 }
-                throw ErroDados(codigo, null, resposta.codigo)
+                throw ErroDados(
+                    codigo,
+                    null,
+                    resposta.codigo,
+                    respostaDaRequisicao = true,
+                    retryAfterSeg = resposta.retryAfterSeg,
+                )
             }
             return resposta.corpo
         }

@@ -124,15 +124,15 @@ class F2F6TelasTest {
     }
 
     @Test
-    fun playerPularSomeApos5s() {
+    fun playerBotaoPularPersisteDuranteOTrecho() {
         montarPlayer(40)
         regra.onNodeWithTag("player:pularTrecho").assertExists()
         regra.mainClock.advanceTimeBy(5_000L) // controles abertos congelam o tempo (v0.9.6)
-        // 5 s de tempo na tela + fade-out.
+        // A contagem automática termina, mas o botão manual permanece no trecho.
         regra.mainClock.advanceTimeBy(5_400L)
         regra.waitForIdle()
-        regra.onNodeWithTag("player:pularTrecho").assertDoesNotExist()
-        capturar("player_pular_sumiu_5s")
+        regra.onNodeWithTag("player:pularTrecho").assertExists()
+        capturar("player_pular_persistente")
     }
 
     @Test

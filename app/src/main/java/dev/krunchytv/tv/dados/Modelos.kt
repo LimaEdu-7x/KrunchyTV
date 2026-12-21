@@ -48,6 +48,8 @@ data class Anime(
      * não há id de série seguro (painel de episódio, id estranho, dados falsos).
      */
     val arteSemLogo: String? = null,
+    /** null = não verificado; true/false = verificação da primeira temporada regular concluída. */
+    val dublagemPtBrVerificada: Boolean? = null,
 )
 
 /**
@@ -154,6 +156,12 @@ interface Repositorio {
     suspend fun continuar(): List<Continuar>
     suspend fun fileirasInicio(): List<Fileira> // sem "Continuar assistindo"
 
+    /** Aguarda a verificação de dublagens iniciada pelo Início; a tela pode recarregar as fileiras depois. */
+    suspend fun aguardarDubladosProntos() = Unit
+
+    /** A tela do anime pode chamar em segundo plano para atualizar o selo quando a prova estiver pronta. */
+    suspend fun verificarDublagemAnime(animeId: String): Boolean? = null
+
     /**
      * Uma página do histórico da conta, do mais recente para o mais antigo e um anime
      * por série. Diferente de [continuar], que mostra só o episódio em andamento.
@@ -172,6 +180,8 @@ interface Repositorio {
     suspend fun historicoEpisodios(pagina: Int = 1): List<ItemHistoricoEpisodio> = emptyList()
     suspend fun generos(): List<Genero>
     suspend fun animesDoGenero(id: String): List<Anime>
+    suspend fun relacionados(animeId: String, generoFallbackId: String): List<Anime> =
+        animesDoGenero(generoFallbackId).filter { it.id != animeId }
     suspend fun minhaLista(): List<Anime>
     suspend fun alternarMinhaLista(animeId: String) // só em memória
 

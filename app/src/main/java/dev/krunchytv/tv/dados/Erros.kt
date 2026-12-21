@@ -41,6 +41,7 @@ enum class CodigoErro(val id: String, val mensagem: String) {
     LIMITE_LISTAS("KTV-APP-07", "Você já tem ${LimitesListas.MAX_LISTAS} listas, o máximo da Crunchyroll. Apague uma para criar outra."),
     LIMITE_SERIES_LISTA("KTV-APP-08", "Esta lista já tem ${LimitesListas.MAX_SERIES_POR_LISTA} séries, o máximo da Crunchyroll. Tire uma para adicionar outra."),
     LIMITE_PERFIS("KTV-APP-09", "Você já atingiu o limite de perfis permitido. Apague um para criar outro."),
+    PERFIL_RECUSADO("KTV-CR-09", "A Crunchyroll recusou apagar este perfil. Você pode apagá-lo pelo app da Crunchyroll."),
     PERFIL_TRAVADO("KTV-APP-06", "Versão de testes: só o perfil Teste pode ser editado."),
 }
 
@@ -52,6 +53,10 @@ class ErroDados(
     val codigo: CodigoErro,
     causa: Throwable? = null,
     val status: Int? = null,
+    /** True quando o status veio da resposta da requisição original, não do refresh do token. */
+    val respostaDaRequisicao: Boolean = false,
+    /** Segundos informados por Retry-After, quando a resposta HTTP os trouxe. */
+    val retryAfterSeg: Long? = null,
 ) : Exception(codigo.mensagem, causa)
 
 /** runCatching que não engole cancelamento de coroutine. */

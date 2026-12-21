@@ -24,6 +24,7 @@ import dev.krunchytv.tv.ui.TelaPlayer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,6 +42,10 @@ class Aj12PlayerTest {
 
     @get:Rule
     val regra = createAndroidComposeRule<ComponentActivity>()
+
+    @After fun restaurarPuloAutomatico() {
+        dev.krunchytv.tv.ui.PreferenciasApp.salvarPularAberturaAuto(regra.activity, false)
+    }
 
     private fun repo(trechos: List<TrechoPular>): Repositorio {
         val anime = Anime(
@@ -103,6 +108,9 @@ class Aj12PlayerTest {
     /** Abre o menu Legendas (a partir de controles ocultos) e o fecha; devolve com controles visíveis. */
     private fun abrirEFecharMenu(segundosAberto: Long) {
         tecla(Key.DirectionUp)
+        tecla(Key.DirectionUp) // se o Próximo estava focado, primeiro vai ao Pular e depois abre os controles
+        tecla(Key.DirectionUp) // com foco inicial na raiz, sobe da barra pelo Pular até Info
+        regra.onNodeWithTag("player:aba:Info").assertIsFocused()
         tecla(Key.DirectionRight)
         tecla(Key.DirectionCenter)
         assertTrue("o menu devia abrir", existe("player:painelAba"))
@@ -127,9 +135,10 @@ class Aj12PlayerTest {
         assertTrue(c.visivel(interfaceAberta = true))
     }
 
-    // Com os controles abertos o Pular não corre; some só depois de 5 s com o player limpo.
+    // Com controles abertos a contagem congela; depois de esgotar, o botão manual permanece no trecho.
     @Test
     fun pularNaoCorreComControlesAbertosEDepoisSome() {
+        dev.krunchytv.tv.ui.PreferenciasApp.salvarPularAberturaAuto(regra.activity, true)
         montar(abertura, 40)
         avancar(2_000)
         assertTrue("controles ainda abertos: o Pular não deve ter corrido nem sumido", pularContando())
@@ -137,12 +146,14 @@ class Aj12PlayerTest {
         avancar(4_000)
         assertTrue("4,2 s limpos: ainda há tempo", pularContando())
         avancar(1_500)
-        assertFalse("5,7 s limpos: o Pular some", pular())
+        assertFalse("o pulo automático encerrou o trecho", pular())
+        assertFalse("a contagem automática esgotou", pularContando())
     }
 
     // Abrir e fechar a engrenagem no meio não reinicia a contagem.
     @Test
     fun engrenagemNoMeioNaoReiniciaOPular() {
+        dev.krunchytv.tv.ui.PreferenciasApp.salvarPularAberturaAuto(regra.activity, true)
         montar(abertura, 40)
         avancar(5_200)
         avancar(2_000) // ~2,6 s limpos
@@ -152,12 +163,14 @@ class Aj12PlayerTest {
         avancar(1_000)
         assertTrue("~3,8 s: ainda há tempo", pularContando())
         avancar(2_400)
-        assertFalse("~6,2 s no total: some (sem recomeçar do zero)", pular())
+        assertFalse("a contagem original encerrou o trecho", pular())
+        assertFalse("~6,2 s no total: a contagem não reiniciou", pularContando())
     }
 
     // A barra aberta (pausa) por mais de 5 s também congela.
     @Test
     fun barraAbertaPorMaisDe5sCongelaOPular() {
+        dev.krunchytv.tv.ui.PreferenciasApp.salvarPularAberturaAuto(regra.activity, true)
         montar(abertura, 40)
         avancar(5_200)
         tecla(Key.DirectionUp)
@@ -171,29 +184,32 @@ class Aj12PlayerTest {
         avancar(3_000)
         assertTrue("~3,8 s limpos no total: ainda há tempo", pularContando())
         avancar(2_400)
-        assertFalse(pular())
+        assertFalse("a contagem automática encerrou o trecho", pular())
+        assertFalse("a contagem automática terminou", pularContando())
     }
 
-    // Esgotado: reaparece com a interface aberta (sem progresso), some ao fechar e não conta de novo.
+    // A contagem esgotada não remove o botão manual, com controles abertos ou escondidos.
     @Test
-    fun esgotadoReapareceComInterfaceAbertaESomeAoFechar() {
+    fun pularManualContinuaAposContagemComControles() {
+        dev.krunchytv.tv.ui.PreferenciasApp.salvarPularAberturaAuto(regra.activity, false)
         montar(abertura, 40)
         avancar(5_200)
         avancar(5_600)
-        assertFalse(pular())
+        assertTrue(pular())
         tecla(Key.DirectionUp)
         avancar(500)
-        assertTrue("interface aberta: o Pular reaparece", pular())
+        assertTrue("interface aberta: o Pular permanece", pular())
         assertFalse("sem nova contagem", pularContando())
         avancar(5_200)
-        assertFalse("interface fechou: some", pular())
+        assertTrue("o botão continua visível após fechar os controles", pular())
         avancar(6_000)
-        assertFalse("e não volta a contar", pular())
+        assertTrue("continua visível sem iniciar outra contagem", pular())
     }
 
     // Trecho novo recomeça a contagem.
     @Test
-    fun trechoNovoRecomeca() {
+    fun trechoNovoAdjacenteMantemBotaoManual() {
+        dev.krunchytv.tv.ui.PreferenciasApp.salvarPularAberturaAuto(regra.activity, true)
         val dois = listOf(
             TrechoPular(TipoTrechoPular.Abertura, inicioSeg = 30, fimSeg = 60),
             TrechoPular(TipoTrechoPular.Recapitulacao, inicioSeg = 60, fimSeg = 400),
@@ -201,30 +217,19 @@ class Aj12PlayerTest {
         montar(dois, 40)
         avancar(5_200)
         avancar(5_600)
-        assertFalse("a abertura esgotou", pular())
-        tecla(Key.DirectionRight, 5) // abre os controles e avança para dentro da recapitulação
-        assertTrue("trecho novo: o Pular volta, contando", pularContando())
-        avancar(5_200) // controles somem
-        avancar(2_500)
-        assertTrue("~3 s limpos no trecho novo: ainda há tempo", pularContando())
-        avancar(3_000)
-        assertFalse("~6 s: some", pular())
+        assertTrue("a abertura adjacente terminou no início da recapitulação", pular())
+        assertFalse("recapitulação não inicia a contagem de pulo automático", pularContando())
     }
 
-    // Próximo: 12 s só com o player limpo; a engrenagem no meio não reinicia.
+    // Próximo mantém sua contagem independente do botão manual de Pular.
     @Test
-    fun proximoNaoReiniciaComEngrenagem() {
+    fun proximoEsgotaIndependentementeDoPularManual() {
         montar(creditos, 1310)
         avancar(5_200)
         avancar(8_000) // 8,2 s limpos
         assertTrue(proximo())
-        abrirEFecharMenu(10)
-        assertTrue("o Próximo volta ao fechar o menu", proximo())
-        avancar(5_200) // 8,4 s
-        avancar(2_000)
-        assertTrue("10,4 s: ainda há tempo", proximo())
-        avancar(2_400)
-        assertFalse("12,8 s no total: some (sem recomeçar do zero)", proximo())
+        avancar(4_200)
+        assertFalse("a contagem de 12 s do Próximo esgota independentemente do Pular", proximo())
     }
 
     // Próximo esgotado: reaparece com a interface aberta e some ao fechar.
@@ -261,21 +266,22 @@ class Aj12PlayerTest {
         avancar(500)
     }
 
-    // Esgotado + foco na barra: a interface fecha sozinha, o botão some e o foco volta à raiz.
+    // Depois da contagem, ao fechar os controles, o botão manual retoma o foco.
     @Test
-    fun pularEsgotadoComFocoNaBarraDevolveOFocoAORaiz() {
+    fun pularManualRecuperaFocoAoFecharControles() {
+        dev.krunchytv.tv.ui.PreferenciasApp.salvarPularAberturaAuto(regra.activity, false)
         montar(abertura, 40)
         avancar(5_200)
         avancar(5_600)
-        assertFalse(pular())
+        assertTrue(pular())
         tecla(Key.DirectionUp)
         tecla(Key.DirectionDown) // Pular (reaparece com a interface aberta)
         tecla(Key.DirectionDown) // barra
         regra.onNodeWithTag("player:barra").assertIsFocused()
         avancar(5_600)
         assertFalse(existe("player:controles"))
-        assertFalse(pular())
-        regra.onNodeWithTag("player:raiz").assertIsFocused()
+        assertTrue(pular())
+        regra.onNodeWithTag("player:pularTrecho").assertIsFocused()
     }
 
     @Test
@@ -294,6 +300,7 @@ class Aj12PlayerTest {
     // Pausado com os controles escondidos por Voltar: a contagem não corre.
     @Test
     fun pausadoComControlesEscondidosCongelaOPular() {
+        dev.krunchytv.tv.ui.PreferenciasApp.salvarPularAberturaAuto(regra.activity, false)
         montar(abertura, 40)
         avancar(5_200)
         tecla(Key.DirectionUp)
@@ -303,29 +310,40 @@ class Aj12PlayerTest {
         voltar() // esconde os controles
         assertFalse(existe("player:controles"))
         avancar(9_000)
-        assertTrue("pausado: o Pular segue com tempo", pularContando())
+        assertTrue("pausado: o botão manual continua visível", pular())
+        assertFalse("com automático desligado não há contagem", pularContando())
+        tecla(Key.DirectionUp) // abre os controles com foco na aba Info
+        tecla(Key.DirectionDown, 2) // volta ao Pular e à barra
+        regra.onNodeWithTag("player:barra").assertIsFocused()
         tecla(Key.DirectionCenter) // play: a contagem retoma de onde parou
         avancar(5_200) // controles somem
         avancar(6_000)
-        assertFalse("tocando e limpo: a contagem retomou e esgotou", pular())
+        assertTrue("o botão manual permanece até sair do trecho", pular())
+        assertFalse("com automático desligado não há contagem", pularContando())
     }
 
-    // Sair do trecho e voltar a ele por seek reinicia a contagem (o usuário reabriu o trecho).
+    // Sair do trecho e voltar a ele por seek faz o botão manual reaparecer.
     @Test
-    fun voltarAoMesmoTrechoDepoisDeSairReiniciaAContagem() {
+    fun voltarAoMesmoTrechoReexibeBotaoManual() {
+        dev.krunchytv.tv.ui.PreferenciasApp.salvarPularAberturaAuto(regra.activity, false)
         montar(abertura, 40)
         avancar(5_200)
         avancar(5_600)
-        assertFalse("a abertura esgotou", pular())
+        assertTrue("o botão manual permanece após a contagem", pular())
+        assertFalse("a contagem automática esgotou", pularContando())
+        tecla(Key.DirectionDown) // abre os controles com foco na barra
         tecla(Key.DirectionLeft, 6) // sai da abertura (antes dos 30 s)
         assertFalse("fora do trecho", pular())
         tecla(Key.DirectionRight, 5) // volta para dentro dela
-        assertTrue("reabriu o trecho: conta de novo", pularContando())
+        avancar(1_300) // aguarda o seek assentar antes de reiniciar os cinco segundos
+        assertTrue("reabriu o trecho: o botão manual reaparece", pular())
+        assertFalse("com automático desligado não há contagem", pularContando())
     }
 
-    // Troca de episódio no meio da contagem: o Próximo velho não vaza para o episódio novo.
+    // Troca de episódio: botões e dados do episódio anterior não vazam para o novo.
     @Test
-    fun trocaDeEpisodioNoMeioDaContagemComecaDoZero() {
+    fun trocaDeEpisodioNaoVazaBotoesDoAnterior() {
+        dev.krunchytv.tv.ui.PreferenciasApp.salvarPularAberturaAuto(regra.activity, false)
         montar(listOf(TrechoPular(TipoTrechoPular.Abertura, inicioSeg = 0, fimSeg = 300)) + creditos, 1310)
         avancar(5_200)
         avancar(6_000) // ~6 s do Próximo
@@ -333,13 +351,14 @@ class Aj12PlayerTest {
         tecla(Key.DirectionCenter) // Próximo: abre o episódio 2 do começo
         avancar(1_000)
         assertFalse("episódio novo: sem Próximo antes dos créditos", proximo())
-        assertTrue("abertura do episódio novo conta do zero", pularContando())
+        assertTrue("botão manual da abertura no episódio novo", pular())
         avancar(2_000) // controles do episódio novo ainda abertos: congelado
-        assertTrue("a contagem só corre limpa", pularContando())
+        assertFalse("com automático desligado não há contagem", pularContando())
         avancar(3_500) // controles somem; ~0,5 s limpo
         avancar(2_000)
-        assertTrue("~2,5 s limpos: ainda há tempo", pularContando())
+        assertFalse("com automático desligado não há contagem", pularContando())
         avancar(3_500)
-        assertFalse("passou dos 5 s limpos: some", pular())
+        assertTrue("o botão manual permanece no trecho", pular())
+        assertFalse("com automático desligado não há contagem", pularContando())
     }
 }

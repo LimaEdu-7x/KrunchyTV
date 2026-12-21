@@ -74,6 +74,17 @@ class ErrosTest {
     }
 
     @Test
+    fun recusaAoApagarPerfilMostraOrientacaoSemMandarAoLogin() {
+        val cartao = mapearErroParaCatalogo(ErroDados(CodigoErro.PERFIL_RECUSADO, status = 401))
+        assertEquals("KTV-CR-09", cartao.id)
+        assertEquals("Não foi possível apagar o perfil", cartao.titulo)
+        assertTrue(cartao.oQueAconteceu.contains("A Crunchyroll recusou o pedido"))
+        assertTrue(cartao.oQueAconteceu.contains("pelo app da Crunchyroll"))
+        assertFalse(cartao.oQueAconteceu.contains("entre de novo", ignoreCase = true))
+        assertFalse(cartao.causas.any { it.contains("entrar", ignoreCase = true) || it.contains("login", ignoreCase = true) })
+    }
+
+    @Test
     fun idsSeguemOPadraoKtv() {
         for (codigo in CodigoErro.entries) {
             assertTrue(codigo.id, Regex("KTV-(NET|CR|APP|AUTH)-\\d{2,3}").matches(codigo.id))

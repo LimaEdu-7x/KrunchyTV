@@ -6,10 +6,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowInsetsCompat
 import dev.krunchytv.tv.dados.AesGcmCriptografia
 import dev.krunchytv.tv.dados.ArmazenamentoPreferencias
+import dev.krunchytv.tv.dados.AcessoWatchNext
 import dev.krunchytv.tv.dados.AutenticacaoCrunchyroll
 import dev.krunchytv.tv.dados.ClienteCrunchyroll
 import dev.krunchytv.tv.dados.CrunchyrollReproducao
@@ -19,6 +23,7 @@ import dev.krunchytv.tv.dados.FonteAniList
 import dev.krunchytv.tv.dados.NomeOriginalAniList
 import dev.krunchytv.tv.dados.FonteStreamCrunchyroll
 import dev.krunchytv.tv.dados.PerfisCrunchyroll
+import dev.krunchytv.tv.dados.PublicadorWatchNext
 import dev.krunchytv.tv.dados.PerfisGerenciamentoCrunchyroll
 import dev.krunchytv.tv.dados.Repositorio
 import dev.krunchytv.tv.dados.RepositorioCrunchyroll
@@ -58,6 +63,7 @@ internal class LimiteRepeticao(private val intervaloMs: Long = 130L) {
 
 class MainActivity : ComponentActivity() {
     private val limiteRepeticao = LimiteRepeticao()
+    private var solicitacaoDeepLink by mutableStateOf(SolicitacaoDeepLink(null, 0))
 
     /**
      * O Compose consome o DOWN do Voltar (AndroidComposeView.dispatchKeyEventPreIme ->
@@ -103,6 +109,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        solicitacaoDeepLink = proximaSolicitacaoDeepLink(solicitacaoDeepLink, intent.data)
         setContent {
             KrunchyTVTheme {
                 val contexto = LocalContext.current
@@ -153,6 +160,10 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val publicadorWatchNext = remember(repositorio) {
+                    PublicadorWatchNext(contexto.applicationContext, repositorio).also { AcessoWatchNext.publicador = it }
+                }
+
                 val autenticacaoRepositorio = remember {
                     if (usarFalsos || sessao == null) {
                         AutenticacaoFalsa()
@@ -193,6 +204,7 @@ class MainActivity : ComponentActivity() {
                                 AesGcmCriptografia(chaveDoKeystore()),
                             ),
                             baixarLegenda = ::baixarTextoDeLegenda,
+                            publicacaoWatchNext = publicadorWatchNext,
                         )
                     }
                 }
@@ -211,6 +223,9 @@ class MainActivity : ComponentActivity() {
                     perfisGerenciamento = perfisGerenciamento,
                     fonteStream = fonteStream,
                     extrasReproducao = extrasReproducao,
+                    episodioSolicitado = solicitacaoDeepLink.episodioId,
+                    sequenciaDeepLink = solicitacaoDeepLink.sequencia,
+                    publicadorWatchNext = publicadorWatchNext,
                     aoSairDaConta = {
                         sessao?.sair()
                         perfisGerenciamento?.limpar()
@@ -221,6 +236,34 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        solicitacaoDeepLink = proximaSolicitacaoDeepLink(solicitacaoDeepLink, intent.data)
+    }
+}
+
+internal data class SolicitacaoDeepLink(val episodioId: String?, val sequencia: Int)
+
+internal fun proximaSolicitacaoDeepLink(atual: SolicitacaoDeepLink, uri: android.net.Uri?): SolicitacaoDeepLink =
+    SolicitacaoDeepLink(episodioDoDeepLink(uri), atual.sequencia + 1)
+
+internal fun episodioDoDeepLink(uri: android.net.Uri?): String? {
+    if (uri?.scheme != "krunchytv" || uri.host != "assistir") return null
+    return uri.getQueryParameter("episodio")?.takeIf { it.isNotBlank() }
+}
+
+internal enum class ComandoTeclaMidia { PLAY_PAUSE, PLAY, PAUSE, AVANCAR, VOLTAR, PROXIMO }
+
+internal fun comandoTeclaMidia(codigo: Int): ComandoTeclaMidia? = when (codigo) {
+    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> ComandoTeclaMidia.PLAY_PAUSE
+    KeyEvent.KEYCODE_MEDIA_PLAY -> ComandoTeclaMidia.PLAY
+    KeyEvent.KEYCODE_MEDIA_PAUSE -> ComandoTeclaMidia.PAUSE
+    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> ComandoTeclaMidia.AVANCAR
+    KeyEvent.KEYCODE_MEDIA_REWIND -> ComandoTeclaMidia.VOLTAR
+    KeyEvent.KEYCODE_MEDIA_NEXT -> ComandoTeclaMidia.PROXIMO
+    else -> null
 }
 
 internal fun criarExtrasReproducao(

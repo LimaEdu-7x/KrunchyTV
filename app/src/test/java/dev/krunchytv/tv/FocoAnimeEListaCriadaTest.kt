@@ -351,6 +351,9 @@ class FocoAnimeEListaCriadaTest {
         val b: Repositorio,
         val g3: CompletableDeferred<Unit>,
         val g4: CompletableDeferred<Unit>,
+        val pediuG4: CompletableDeferred<Unit>,
+        val carregouG3: CompletableDeferred<Unit>,
+        val carregouG4: CompletableDeferred<Unit>,
     ) : Repositorio by b {
         override suspend fun temporadas(animeId: String): List<Temporada> = listOf(
             Temporada(1, "Temporada 1", 3), Temporada(2, "Temporada 2", 3),
@@ -361,13 +364,16 @@ class FocoAnimeEListaCriadaTest {
             val modelo = b.episodios(animeId).first()
             when (temporada) {
                 3 -> g3.await()
-                4 -> g4.await()
+                4 -> { pediuG4.complete(Unit); g4.await() }
             }
-            return (1..3).map { n ->
+            val episodiosNovos = (1..3).map { n ->
                 modelo.copy(
                     id = "$animeId-t${temporada}e$n", animeId = animeId, temporada = temporada, numero = n, progressoSeg = 0,
                 )
             }
+            if (temporada == 3) carregouG3.complete(Unit)
+            if (temporada == 4) carregouG4.complete(Unit)
+            return episodiosNovos
         }
 
         override suspend fun episodios(animeId: String): List<Episodio> {
@@ -380,7 +386,10 @@ class FocoAnimeEListaCriadaTest {
     fun anime_okEmTemporadaCarregando_naoRoubaFocoDepoisQueUsuarioSaiuDaAba() {
         val g3 = CompletableDeferred<Unit>()
         val g4 = CompletableDeferred<Unit>()
-        val r = RepoQuatroTemporadas(base(), g3, g4)
+        val pediuG4 = CompletableDeferred<Unit>()
+        val carregouG3 = CompletableDeferred<Unit>()
+        val carregouG4 = CompletableDeferred<Unit>()
+        val r = RepoQuatroTemporadas(base(), g3, g4, pediuG4, carregouG3, carregouG4)
         regra.mainClock.autoAdvance = false
         regra.setContent {
             KrunchyTVTheme { TelaAnime(repositorio = r, animeId = "113415", aoAbrirPlayer = { _, _ -> }) }
@@ -406,17 +415,18 @@ class FocoAnimeEListaCriadaTest {
         assertTrue("foco na T2: ${tagsFocadas()}", tagsFocadas().contains("temporada:Temporada 2"))
         // A T3 chega enquanto o foco está na T2.
         g3.complete(Unit)
-        quadros(60)
-        regra.waitUntil(5_000) { existe("ep:113415-t3e1") }
+        regra.waitUntil(5_000) { carregouG3.isCompleted }
+        assertTrue("foco permanece na T2 quando T3 chega", tagsFocadas().contains("temporada:Temporada 2"))
         // Usuário volta o foco para a T3 (já carregada), sem OK; a T4 (vizinha, carregando) chega depois.
         focar("temporada:Temporada 3")
         quadros(10)
         assertTrue("foco na T3: ${tagsFocadas()}", tagsFocadas().contains("temporada:Temporada 3"))
+        regra.waitUntil(5_000) { pediuG4.isCompleted }
         g4.complete(Unit)
         quadros(120)
         regra.mainClock.autoAdvance = true
         passar(1500)
-        regra.waitUntil(10_000) { existe("ep:113415-t4e1") }
+        regra.waitUntil(10_000) { carregouG4.isCompleted }
         println("ANIME_PENDENTE foco=${tagsFocadas()}")
         assertEquals(
             "o pedido antigo (OK na T3) não pode roubar o foco para o episódio quando a T4 chega",

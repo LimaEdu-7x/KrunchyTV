@@ -15,11 +15,16 @@ import dev.krunchytv.tv.dados.SessaoCrunchyroll
 import dev.krunchytv.tv.dados.SessaoSegura
 import dev.krunchytv.tv.dados.TransporteHttp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -29,6 +34,11 @@ import javax.crypto.spec.SecretKeySpec
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
 class RepositorioFasesTest {
+
+    private val escopoTeste = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+    @After
+    fun cancelarVerificacoesDoTeste() { escopoTeste.cancel() }
 
     private fun resposta(nome: String): String =
         javaClass.classLoader!!.getResourceAsStream("respostas/$nome")!!.bufferedReader().readText()
@@ -77,7 +87,10 @@ class RepositorioFasesTest {
     }
 
     private fun repositorio(tamanhoPagina: Int = 100) =
-        RepositorioCrunchyroll(ClienteCrunchyroll(transporte, sessao), sessao, tamanhoPagina = tamanhoPagina)
+        RepositorioCrunchyroll(
+            ClienteCrunchyroll(transporte, sessao), sessao, tamanhoPagina = tamanhoPagina,
+            escopoDeVerificacaoDublados = escopoTeste,
+        )
 
     // ---------------------------------------------------------------- F2
 
@@ -117,6 +130,64 @@ class RepositorioFasesTest {
         assertEquals(listOf("serie-4"), lista.map { it.id })
         assertTrue(transporte.pedidos.any { it.url.contains("/watch-history?page_size=1") })
         assertTrue(transporte.pedidos.none { it.url.contains("/cms/series/") })
+    }
+
+    @Test
+    fun relacionadosUsaSimilarTo() = runBlocking {
+        entrar()
+        transporte.respostas += json("catalogo/similar_to.json")
+
+        val lista = repositorio().relacionados("serie-1", "action")
+
+        assertEquals(listOf("serie-4"), lista.map { it.id })
+        assertTrue(transporte.pedidos.any { it.url.contains("/similar_to/serie-1") })
+        assertTrue(transporte.pedidos.none { it.url.contains("categories=action") })
+    }
+
+    @Test
+    fun relacionadosUsaGeneroQuandoSimilarToVemVazio() = runBlocking {
+        entrar()
+        transporte.respostas += RespostaHttpCrua(200, """{"data":[]}""".toByteArray())
+        transporte.respostas += json("catalogo/browse.json")
+
+        val lista = repositorio().relacionados("serie-1", "action")
+
+        assertTrue(lista.none { it.id == "serie-1" })
+        assertTrue(transporte.pedidos.any { it.url.contains("/similar_to/serie-1") })
+        assertTrue(transporte.pedidos.any { it.url.contains("categories=action") })
+    }
+
+    @Test
+    fun relacionadosUsaGeneroQuandoSimilarToFalha() = runBlocking {
+        entrar()
+        transporte.respostas += RespostaHttpCrua(500, ByteArray(0))
+        transporte.respostas += json("catalogo/browse.json")
+
+        val lista = repositorio().relacionados("serie-1", "action")
+
+        assertTrue(lista.none { it.id == "serie-1" })
+        assertTrue(transporte.pedidos.any { it.url.contains("/similar_to/serie-1") })
+        assertTrue(transporte.pedidos.any { it.url.contains("categories=action") })
+    }
+
+    @Test
+    fun relacionadosNaoRepeteBrowseSeSimilarToDa429() = runBlocking {
+        entrar()
+        transporte.respostas += RespostaHttpCrua(429, ByteArray(0), retryAfterSeg = 300)
+
+        val erro = runCatching { repositorio().relacionados("serie-1", "action") }.exceptionOrNull()
+
+        assertTrue(erro is ErroDados && erro.status == 429)
+        assertTrue(transporte.pedidos.none { it.url.contains("categories=action") })
+    }
+
+    @Test
+    fun relacionadosSemGeneroNaoMontaCategoriesVazio() = runBlocking {
+        entrar()
+        transporte.respostas += RespostaHttpCrua(200, """{"data":[]}""".toByteArray())
+
+        assertTrue(repositorio().relacionados("serie-1", "").isEmpty())
+        assertTrue(transporte.pedidos.none { it.url.contains("categories=") })
     }
 
     @Test
@@ -625,6 +696,7 @@ class RepositorioFasesTest {
             sessao,
             validadeCacheMs = 1_000,
             relogio = { agora },
+            escopoDeVerificacaoDublados = escopoTeste,
         )
 
         repo.generos()

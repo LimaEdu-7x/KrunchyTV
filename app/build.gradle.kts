@@ -19,8 +19,8 @@ android {
         applicationId = "dev.krunchytv.tv"
         minSdk = 28
         targetSdk = 34
-        versionCode = 32
-        versionName = "0.9.12"
+        versionCode = 34
+        versionName = "0.9.14"
         buildConfigField("String", "CLIENT_AUTH", "\"${propriedadesLocais.getProperty("CLIENT_AUTH") ?: ""}\"")
         // Trava de teste: com o id aqui (local.properties), só esse perfil aceita gravação.
         buildConfigField("String", "PERFIL_TESTE", "\"${propriedadesLocais.getProperty("PERFIL_TESTE") ?: ""}\"")
@@ -69,6 +69,7 @@ dependencies {
     implementation(composeBom)
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.tv:tv-material:1.1.0")
+    implementation("androidx.tvprovider:tvprovider:1.1.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")
     // Módulo de rede do Coil 3: sem ele, URL https não carrega.
@@ -80,6 +81,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-dash:$media3")
     implementation("androidx.media3:media3-ui:$media3")
+    implementation("androidx.media3:media3-session:$media3")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.18.1")
