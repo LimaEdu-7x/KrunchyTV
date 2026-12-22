@@ -1,120 +1,116 @@
-[English](README.md) · [Português (Brasil)](README.pt-BR.md)
+[Português (Brasil)](README.md) · [English](README.en.md)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.en.svg">
-  <img alt="KrunchyTV v0.9.14. A Crunchyroll client for Google TV and Android TV." src="assets/banner-light.en.svg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.pt-BR.svg">
+  <img alt="KrunchyTV v0.9.14. Cliente da Crunchyroll para Google TV e Android TV." src="assets/banner-light.pt-BR.svg" width="100%">
 </picture>
 
 # <img src="assets/logo.svg" width="36" height="36" alt=""> KrunchyTV
 
-![Version 0.9.14](assets/badge-version.svg) ![License Apache-2.0](assets/badge-license.svg) ![Projeto Brasileiro Open-Source](assets/badge-brasil.svg)
+![Versão 0.9.14](assets/badge-version.svg) ![Licença Apache-2.0](assets/badge-license.svg) ![Projeto Brasileiro Open-Source](assets/badge-brasil.svg)
 
-A Crunchyroll client for Google TV and Android TV: browse the catalog, manage profiles, and watch episodes in the built-in player. Your session is stored on the device, encrypted. The interface is in Brazilian Portuguese for now.
+Cliente da Crunchyroll para Google TV e Android TV. Navegue pelo catálogo, gerencie perfis e assista a episódios no player integrado. A sessão fica cifrada no aparelho. A interface está em português do Brasil.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/screens-dark.svg">
-  <img alt="Simplified TV screens: a content row with the focus moving, an anime page, and the player." src="assets/screens-light.svg" width="100%">
-</picture>
+## KrunchyTV na TV
 
-<sub>A content row, an anime page and the player, drawn as simple shapes. Not real screens.</sub>
+Os prints abaixo são da TV, na v0.9.14 com perfil de teste. A imagem do Player é uma renderização do app com dados de exemplo.
 
-## What it does
+<p align="center"><img src="docs/telas/01-inicio.jpg" alt="Tela inicial do KrunchyTV" width="70%"></p>
 
-- **Home:** recommendation rows and Continue watching, plus genres and search for anime, characters and studios.
-- **Anime pages:** seasons, episodes, dubbed or subtitled labels, cast and related titles. Mark episodes or seasons as watched.
-- **Your area:** My list, History and your own lists: create, rename, sort and delete them, or add an anime from its page.
-- **Profiles:** pick, add and edit Crunchyroll profiles (name, avatar, background).
-- **Sign-in:** e-mail and password, or a QR code and activation code on your phone.
-- **Player:** subtitle, audio and quality tabs, skip intro and credits (button or automatic), next episode with optional autoplay, and a configurable seek step.
-- **Subtitles:** style, size, colors, background, outline and position, with a preview. You can also use the TV's own caption editor.
-- **Ratings:** Crunchyroll or AniList as the source.
-- **Reduce motion:** a setting that turns off focus scaling and long transitions.
+<p align="center"><img src="docs/telas/04-anime-episodios.jpg" alt="Página de anime e episódios" width="48%"> <img src="docs/telas/15-player-controles.jpg" alt="Player com controles, renderizado com dados de exemplo" width="48%"></p>
 
-## Where it runs
+<p align="center"><img src="docs/telas/06-buscar.jpg" alt="Busca de animes" width="48%"></p>
 
-Google TV and other Android TV devices with Android 9 (API 28) or newer, with a remote. It uses the TV (Leanback) launcher and a landscape layout. A Crunchyroll account and an Internet connection are required.
+<p align="center"><a href="docs/telas/README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/botao-galeria-dark.svg"><img src="assets/botao-galeria-light.svg" alt="Ver as 17 telas: prints reais da TV e renderizações com dados de exemplo em Perfis e Player" width="100%"></picture></a></p>
 
-## Install (APK)
+## O que faz
 
-1. When a release is published, download its APK from the [Releases](../../releases) page. Until then, build it yourself (see below).
-2. On the TV, turn on Developer options and enable network or USB debugging.
-3. From a computer on the same network, run:
+- **Início:** destaques, fileiras de recomendações, Continuar assistindo, gêneros e busca de animes, personagens e estúdios.
+- **Página do anime:** temporadas, episódios, elenco, relacionados e opções para marcar episódios ou temporadas como assistidos.
+- **Minha área:** Minha lista, histórico e Crunchylistas; crie, renomeie ou apague listas e adicione animes.
+- **Perfis:** selecione, adicione e edite perfis da Crunchyroll.
+- **Entrada:** e-mail e senha ou ativação com QR code e código pelo celular.
+- **Player:** abas de informações, legendas, áudio, qualidade e ajustes; pular abertura e créditos; próximo episódio com reprodução automática opcional; avanço configurável e botões de mídia do controle remoto.
+- **Legendas:** personalize estilo, tamanho, cor, fundo, contorno e posição, ou use o editor de legendas da TV.
+- **Avaliações:** notas da Crunchyroll ou AniList opcional.
+- **Reduzir movimento:** desativa a escala de foco e as transições longas.
+
+## Onde roda
+
+Google TV e aparelhos Android TV com Android 9 (API 28) ou mais recente e controle remoto. Requer conta da Crunchyroll e conexão com a Internet.
+
+## Como instalar (APK)
+
+1. Baixe o APK mais recente em [Releases](../../releases/latest).
+2. Na TV, ative as Opções do desenvolvedor e a depuração por rede ou USB.
+3. Em um computador na mesma rede, rode:
 
    ```bash
-   adb connect <tv-address>
+   adb connect <endereco-da-tv>
    adb install krunchytv.apk
    ```
 
-   No computer? Copy the APK to a USB drive, open it with a file manager app on the TV, and allow installs from that app when asked.
+   Também é possível copiar o APK para um pendrive e abri-lo com um gerenciador de arquivos da TV.
 
-## Build
+## Como compilar
 
-Requirements: Android SDK with compileSdk 37 and a JDK supported by the Android Gradle plugin. The Gradle wrapper is included.
+Requisitos: Android SDK com compileSdk 37 e JDK compatível com o Android Gradle Plugin.
 
-1. Create `local.properties` with `sdk.dir` and `CLIENT_AUTH`, the Crunchyroll client credential the app uses to sign in. It is not part of this repository. The file is ignored by Git.
-2. Build the app for the TV:
+1. Crie `local.properties` com `sdk.dir` e `CLIENT_AUTH`, credencial de cliente usada no login. O arquivo não faz parte do repositório.
+2. Gere o app:
 
    ```bash
    ./gradlew assembleRelease
    ```
 
-   The APK is written to `app/build/outputs/apk/release/`. It is signed with the local debug key, so it is meant for installing on your own devices.
-3. Run the unit tests:
+   O APK sai em `app/build/outputs/apk/release/` e usa a chave de depuração local, adequada para instalação nos próprios aparelhos.
+3. Rode os testes unitários:
 
    ```bash
    ./gradlew test
    ```
 
-`./gradlew assembleDebug` builds a debug app that uses built-in sample data and does not talk to Crunchyroll.
+`./gradlew assembleDebug` gera uma versão de depuração com dados de exemplo, sem conexão com a Crunchyroll.
 
-## Remote controls
+## Controle remoto
 
-| Key | What it does |
+| Tecla | Ação |
 | --- | --- |
-| Arrows | Move the focus |
-| OK | Open or select |
-| OK (hold) | On a cover, episode or season: opens a menu, for example mark as watched. On the sign-in screen: shows the password while held |
-| Back | Go back or close a panel |
+| Setas | Movem o foco |
+| OK | Abre ou seleciona |
+| OK (segurar) | Abre o menu contextual em capas, episódios e temporadas; mostra a senha na tela de entrada |
+| Voltar | Volta ou fecha um painel |
 
-In the player:
+No player, as teclas de mídia do controle remoto também atuam na reprodução. As setas e OK mostram os controles; OK no aviso pula o trecho. Esquerda e Direita na barra avançam ou retrocedem pelo intervalo definido em Ajustes; OK pausa ou retoma. Cima abre as abas Info, Legendas, Áudio, Qualidade e Configurações.
 
-| Key | What it does |
-| --- | --- |
-| Any arrow or OK | Show the controls. While a skip prompt is on screen, OK skips it |
-| Left and Right, on the progress bar | Seek back or forward by the step set in Settings |
-| OK, on the progress bar | Play or pause |
-| Up | Open the tabs: Info, Subtitles, Audio, Quality, Settings |
-| OK (hold), on Info | Open the anime page |
-| Back | Close the panel, or leave the player |
+## Privacidade
 
-## Privacy
+A sessão da Crunchyroll fica cifrada no aparelho com uma chave do Android Keystore. A senha não é guardada. O app se conecta à Crunchyroll e só acessa o AniList quando essa fonte é escolhida ou o botão é acionado na busca. Não há anúncios, análise de uso nem relatório de falhas. Consulte [PRIVACY.md](PRIVACY.md) (em inglês).
 
-Your Crunchyroll session is stored on the device, encrypted with a key held by the Android Keystore. The password is never stored. The app connects to Crunchyroll servers, and to AniList only if you choose it as the rating source or press the AniList button in Search. There is no analytics, advertising or crash reporting, and the app uses only basic permissions: Internet, network state and wake lock. Read [PRIVACY.md](PRIVACY.md).
+## Limites conhecidos
 
-## Known limits
+- A interface está disponível em português do Brasil.
+- Catálogo, idiomas, qualidade e transmissões simultâneas dependem da conta e da região da Crunchyroll.
+- A reprodução usa o Widevine padrão do aparelho.
+- A avaliação do AniList é por série e usa a primeira temporada, não por episódio.
+- O app foi feito para controle remoto, sem suporte a toque.
+- A versão 0.9.14 ainda é anterior à 1.0.
 
-- The interface is in Brazilian Portuguese only.
-- Catalog, languages, video quality and the number of simultaneous streams follow your Crunchyroll account and region.
-- Playback uses the device's standard Widevine DRM. There is no workaround.
-- The AniList rating is per series, taken from the first season. It is not per episode.
-- It is built for a remote. There is no touch support.
-- Version 0.9.14 is still before 1.0.
-
-## Code layout
+## Estrutura do código
 
 ```text
 app/src/main/java/dev/krunchytv/tv/
-  MainActivity.kt, App.kt   entry point and navigation
-  dados/                    Crunchyroll client, sign-in, secure storage, playback sources
-  ui/                       TV screens, player and settings (Jetpack Compose)
-app/src/test/               unit and screen tests
-licencas/                   font licenses
+  MainActivity.kt, App.kt   entrada e navegação
+  dados/                    cliente Crunchyroll, login, armazenamento seguro, reprodução
+  ui/                       telas de TV, player e ajustes (Jetpack Compose)
+app/src/test/               testes unitários e de tela
+licencas/                   licenças das fontes
 ```
 
-## License
+## Licença
 
-Distributed under the [Apache License 2.0](LICENSE). Third-party notices are in [NOTICE](NOTICE) and `licencas/`.
+Distribuído sob a [Apache License 2.0](LICENSE). Consulte [NOTICE](NOTICE) e `licencas/` para avisos de terceiros.
 
-## Disclaimer
+## Aviso
 
-Independent project, not affiliated with Crunchyroll. "Crunchyroll" and the artwork it shows belong to their respective owners. The images in this README are simplified shapes, not screenshots.
+Projeto independente, sem vínculo com a Crunchyroll. “Crunchyroll” e as artes exibidas no app pertencem aos seus respectivos titulares. Os prints deste README são da TV, exceto a imagem do Player, renderizada com dados de exemplo. As artes pertencem aos seus respectivos titulares.
