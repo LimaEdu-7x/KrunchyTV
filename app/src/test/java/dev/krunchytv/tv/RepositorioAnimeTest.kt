@@ -14,6 +14,7 @@ import dev.krunchytv.tv.dados.RespostaHttpCrua
 import dev.krunchytv.tv.dados.SessaoCrunchyroll
 import dev.krunchytv.tv.dados.SessaoSegura
 import dev.krunchytv.tv.dados.TransporteHttp
+import dev.krunchytv.tv.dados.arteSemLogoDe
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +36,14 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
 class RepositorioAnimeTest {
+
+    @Test
+    fun arteSemLogoPedeLarguraDeTelaCheia() {
+        assertEquals(
+            "https://imgsrv.crunchyroll.com/cdn-cgi/image/fit=cover,format=jpeg,quality=85,width=1920/keyart/serie-1-backdrop_wide",
+            arteSemLogoDe("serie-1"),
+        )
+    }
 
     private val escopoTeste = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
 

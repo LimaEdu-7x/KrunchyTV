@@ -73,7 +73,7 @@ class ArteSemLogoTest {
     }
 
     private fun arte(id: String) =
-        "https://imgsrv.crunchyroll.com/cdn-cgi/image/fit=cover,format=jpeg,quality=85,width=1280/keyart/$id-backdrop_wide"
+        "https://imgsrv.crunchyroll.com/cdn-cgi/image/fit=cover,format=jpeg,quality=85,width=1920/keyart/$id-backdrop_wide"
 
     @Test
     fun serieDoCatalogoGanhaAUrlSemChamadaExtra() = runBlocking {

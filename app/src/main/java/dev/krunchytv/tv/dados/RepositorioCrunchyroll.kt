@@ -54,12 +54,12 @@ internal object ArteGenero {
 }
 
 /**
- * Keyart larga sem logotipo da série, redimensionada pelo CDN da Crunchyroll (largura 1280, JPEG).
+ * Keyart larga sem logotipo da série, redimensionada pelo CDN da Crunchyroll (largura 1920, JPEG).
  * Só aceita id de série com letras, números, `_` e `-`: qualquer outra coisa não entra na URL.
  */
 internal fun arteSemLogoDe(serieId: String): String? =
     serieId.takeIf { Regex("[A-Za-z0-9_-]{1,40}").matches(it) }?.let {
-        "https://imgsrv.crunchyroll.com/cdn-cgi/image/fit=cover,format=jpeg,quality=85,width=1280/keyart/$it-backdrop_wide"
+        "https://imgsrv.crunchyroll.com/cdn-cgi/image/fit=cover,format=jpeg,quality=85,width=1920/keyart/$it-backdrop_wide"
     }
 
 /**
