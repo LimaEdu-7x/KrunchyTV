@@ -436,6 +436,20 @@ internal fun interface SessaoMediaLiberavel {
     fun liberar()
 }
 
+/** Atualiza apenas o estado visual; o callback não envia comandos de volta ao player/sessão. */
+internal fun sincronizarPausaComPlayWhenReady(playWhenReady: Boolean, atualizarPausa: (Boolean) -> Unit) {
+    atualizarPausa(!playWhenReady)
+}
+
+internal fun ativarSessaoSeEmPrimeiroPlano(
+    estado: androidx.lifecycle.Lifecycle.State,
+    ciclo: CicloSessaoMediaPlayer,
+): Boolean {
+    if (!estado.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return false
+    ciclo.entrarEmPrimeiroPlano()
+    return true
+}
+
 /**
  * Implementação real do [MotorPlayer] usando Media3 [ExoPlayer] + DASH + Widevine padrão.
  */
@@ -451,6 +465,16 @@ internal class MotorExoPlayerReal(
         .setSeekForwardIncrementMs((PreferenciasPlayer.lerAvancarSeg(contexto) * 1000L))
         .build()
         .apply(::configurarFocoDeAudioDeVideo)
+
+    private val ouvintePlayWhenReady = object : Player.Listener {
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            aoMudarPlayWhenReady?.invoke(playWhenReady)
+        }
+    }
+
+    init {
+        exoPlayer.addListener(ouvintePlayWhenReady)
+    }
 
     private var listenerAtual: Player.Listener? = null
 
@@ -473,6 +497,7 @@ internal class MotorExoPlayerReal(
         get() = (exoPlayer.bufferedPosition.coerceAtLeast(0L) / 1000L).toInt()
 
     override var aoMudarFaixas: (() -> Unit)? = null
+    var aoMudarPlayWhenReady: ((Boolean) -> Unit)? = null
 
     override val infoReproducao: InfoReproducaoPlayer
         get() = extrairInfoReproducao(exoPlayer)
@@ -625,6 +650,7 @@ internal class MotorExoPlayerReal(
     }
 
     override fun liberar() {
+        exoPlayer.removeListener(ouvintePlayWhenReady)
         listenerAtual?.let { exoPlayer.removeListener(it) }
         listenerAtual = null
         exoPlayer.release()

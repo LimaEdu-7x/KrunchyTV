@@ -745,6 +745,19 @@ private fun PlayerConteudo(
         if (novoPausado) controladorReal?.pausar() else controladorReal?.retomar()
     }
 
+    DisposableEffect(motorReal) {
+        val motor = motorReal as? MotorExoPlayerReal ?: return@DisposableEffect onDispose {}
+        motor.aoMudarPlayWhenReady = { playWhenReady ->
+            val novoPausado = !playWhenReady
+            if (novoPausado != pausado) {
+                sincronizarPausaComPlayWhenReady(playWhenReady) { pausado = it }
+                controles = true
+                interacao++
+            }
+        }
+        onDispose { motor.aoMudarPlayWhenReady = null }
+    }
+
     DisposableEffect(motorReal, controladorReal, episodio.id, proximoEfetivo?.id) {
         val motor = motorReal as? MotorExoPlayerReal ?: return@DisposableEffect onDispose {}
         val encaminhado = PlayerSessaoEncaminhado(
@@ -767,11 +780,11 @@ private fun PlayerConteudo(
             val sessao = MediaSession.Builder(contexto, encaminhado).build()
             SessaoMediaLiberavel(sessao::release)
         }
-        cicloSessao.entrarEmPrimeiroPlano()
         val observador = LifecycleEventObserver { _, evento ->
             cicloSessao.aoMudarLifecycle(evento)
         }
         lifecycleOwner.lifecycle.addObserver(observador)
+        ativarSessaoSeEmPrimeiroPlano(lifecycleOwner.lifecycle.currentState, cicloSessao)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observador)
             cicloSessao.sairDePrimeiroPlano()

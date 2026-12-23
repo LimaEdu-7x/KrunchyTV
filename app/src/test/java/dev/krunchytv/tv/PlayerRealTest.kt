@@ -63,9 +63,12 @@ import dev.krunchytv.tv.ui.CallbackLicencaWidevine
 import dev.krunchytv.tv.ui.ControladorPlayerReal
 import dev.krunchytv.tv.ui.CicloSessaoMediaPlayer
 import dev.krunchytv.tv.ui.SessaoMediaLiberavel
+import dev.krunchytv.tv.ui.ativarSessaoSeEmPrimeiroPlano
+import dev.krunchytv.tv.ui.sincronizarPausaComPlayWhenReady
 import dev.krunchytv.tv.ui.ErroLimiteTelasException
 import dev.krunchytv.tv.ui.InfoReproducaoPlayer
 import dev.krunchytv.tv.ui.MotorPlayer
+import dev.krunchytv.tv.ui.MotorExoPlayerReal
 import dev.krunchytv.tv.ui.TelaPlayer
 import dev.krunchytv.tv.ui.AudioManualPorSerie
 import dev.krunchytv.tv.ui.LocalPerfilAtual
@@ -111,6 +114,47 @@ class PlayerRealTest {
 
     @get:Rule
     val regra = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun playWhenReadyDoPlayerSincronizaEstadoVisualSemComandoDeRetorno() {
+        val estadosPausado = mutableListOf<Boolean>()
+        val motor = MotorExoPlayerReal(ApplicationProvider.getApplicationContext(), FonteStreamFalsa())
+        motor.aoMudarPlayWhenReady = { playWhenReady ->
+            sincronizarPausaComPlayWhenReady(playWhenReady, estadosPausado::add)
+        }
+
+        try {
+            // ExoPlayer envia playWhenReady=false ao perder foco e true ao retomar.
+            regra.runOnUiThread {
+                motor.exoPlayer.playWhenReady = true
+                motor.exoPlayer.playWhenReady = false
+            }
+            assertEquals(listOf(false, true), estadosPausado)
+        } finally {
+            motor.liberar()
+        }
+    }
+
+    @Test
+    fun sessaoNaoERecriadaPorRecomposicaoEnquantoLifecycleEstaParado() {
+        var criacoes = 0
+        var liberacoes = 0
+        val ciclo = CicloSessaoMediaPlayer {
+            criacoes++
+            SessaoMediaLiberavel { liberacoes++ }
+        }
+
+        assertFalse(ativarSessaoSeEmPrimeiroPlano(Lifecycle.State.CREATED, ciclo))
+        assertFalse(ciclo.ativa)
+        assertEquals(0, criacoes)
+
+        assertTrue(ativarSessaoSeEmPrimeiroPlano(Lifecycle.State.STARTED, ciclo))
+        assertTrue(ciclo.ativa)
+        assertEquals(1, criacoes)
+        ciclo.aoMudarLifecycle(Lifecycle.Event.ON_STOP)
+        assertFalse(ciclo.ativa)
+        assertEquals(1, liberacoes)
+    }
 
     @Test
     fun cicloSessaoMediaLiberaAoSairECriaOutraAoVoltar() {
