@@ -201,9 +201,9 @@ class ListasPerfilPersonagensEAudioTest {
 
     @Test
     fun perfilEContaMostraOEmailMascarado() {
-        abrirPerfilEConta("li•••@gmail.com")
+        abrirPerfilEConta("fu•••@exemplo.com")
         esperar("ajustes:perfil:conta:email")
-        assertEquals("li•••@gmail.com", textoDe("ajustes:perfil:conta:email"))
+        assertEquals("fu•••@exemplo.com", textoDe("ajustes:perfil:conta:email"))
     }
 
     @Test

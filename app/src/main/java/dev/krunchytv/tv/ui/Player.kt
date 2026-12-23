@@ -763,8 +763,19 @@ private fun PlayerConteudo(
             temProximo = proximoEfetivo != null,
             aoProximo = { proximoEfetivo?.let(aoIrParaProximo) },
         )
-        val sessaoMidia = MediaSession.Builder(contexto, encaminhado).build()
-        onDispose { sessaoMidia.release() }
+        val cicloSessao = CicloSessaoMediaPlayer {
+            val sessao = MediaSession.Builder(contexto, encaminhado).build()
+            SessaoMediaLiberavel(sessao::release)
+        }
+        cicloSessao.entrarEmPrimeiroPlano()
+        val observador = LifecycleEventObserver { _, evento ->
+            cicloSessao.aoMudarLifecycle(evento)
+        }
+        lifecycleOwner.lifecycle.addObserver(observador)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observador)
+            cicloSessao.sairDePrimeiroPlano()
+        }
     }
 
     val perfilAtual = LocalPerfilAtual.current

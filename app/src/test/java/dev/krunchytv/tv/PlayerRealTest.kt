@@ -61,6 +61,8 @@ import dev.krunchytv.tv.ui.LegendaPedida
 import dev.krunchytv.tv.ui.KrunchyTVTheme
 import dev.krunchytv.tv.ui.CallbackLicencaWidevine
 import dev.krunchytv.tv.ui.ControladorPlayerReal
+import dev.krunchytv.tv.ui.CicloSessaoMediaPlayer
+import dev.krunchytv.tv.ui.SessaoMediaLiberavel
 import dev.krunchytv.tv.ui.ErroLimiteTelasException
 import dev.krunchytv.tv.ui.InfoReproducaoPlayer
 import dev.krunchytv.tv.ui.MotorPlayer
@@ -109,6 +111,33 @@ class PlayerRealTest {
 
     @get:Rule
     val regra = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun cicloSessaoMediaLiberaAoSairECriaOutraAoVoltar() {
+        var criacoes = 0
+        var liberacoes = 0
+        val ciclo = CicloSessaoMediaPlayer {
+            criacoes++
+            SessaoMediaLiberavel { liberacoes++ }
+        }
+
+        assertFalse(ciclo.ativa)
+        ciclo.aoMudarLifecycle(Lifecycle.Event.ON_START)
+        ciclo.aoMudarLifecycle(Lifecycle.Event.ON_START)
+        assertTrue(ciclo.ativa)
+        assertEquals(1, criacoes)
+
+        ciclo.aoMudarLifecycle(Lifecycle.Event.ON_STOP)
+        ciclo.aoMudarLifecycle(Lifecycle.Event.ON_STOP)
+        assertFalse(ciclo.ativa)
+        assertEquals(1, liberacoes)
+
+        ciclo.aoMudarLifecycle(Lifecycle.Event.ON_START)
+        assertTrue(ciclo.ativa)
+        assertEquals(2, criacoes)
+        ciclo.aoMudarLifecycle(Lifecycle.Event.ON_STOP)
+        assertEquals(2, liberacoes)
+    }
 
     private class FonteStreamFalsa(
         private val erroAoAbrir: Exception? = null,
@@ -193,6 +222,7 @@ class PlayerRealTest {
         var ultimaLegenda: String? = null
         var ultimoAudio: String? = null
         var aplicacoesLegenda: Int = 0
+        var pausas: Int = 0
         var paradas: Int = 0
         var liberacoes: Int = 0
 
@@ -205,6 +235,7 @@ class PlayerRealTest {
 
         override fun pausar() {
             tocando = false
+            pausas++
         }
 
         override fun retomar() {
@@ -589,6 +620,7 @@ class PlayerRealTest {
 
         // ON_STOP: para o motor (sem liberar), encerra stream no escopo do processo e guarda posição 210.
         controlador.pararParaSegundoPlano()
+        assertEquals("ON_STOP pausa para abandonar o foco antes de parar o motor", 1, motor.pausas)
         assertEquals(1, motor.paradas)
         assertEquals(0, motor.liberacoes)
         escopoProcesso.runCurrent()

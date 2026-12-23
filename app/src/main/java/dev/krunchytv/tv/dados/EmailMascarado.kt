@@ -1,7 +1,7 @@
 package dev.krunchytv.tv.dados
 
 /**
- * Máscara do e-mail da conta, ex.: `li•••@example.com`. É a única forma em que o e-mail sai
+ * Máscara do e-mail da conta, ex.: `fu•••@exemplo.com`. É a única forma em que o e-mail sai
  * de `dados/`: o endereço inteiro não vai para tela, log, disco, erro nem `toString`.
  *
  * Regras: no máximo os 2 primeiros caracteres do nome, e nunca mais que a metade dele

@@ -409,6 +409,33 @@ internal interface MotorPlayer {
     fun liberar()
 }
 
+/** Mantém no máximo uma sessão ativa e a recria ao voltar ao primeiro plano. */
+internal class CicloSessaoMediaPlayer(private val criarSessao: () -> SessaoMediaLiberavel) {
+    private var sessao: SessaoMediaLiberavel? = null
+    val ativa: Boolean get() = sessao != null
+
+    fun entrarEmPrimeiroPlano() {
+        if (sessao == null) sessao = criarSessao()
+    }
+
+    fun sairDePrimeiroPlano() {
+        sessao?.liberar()
+        sessao = null
+    }
+
+    fun aoMudarLifecycle(evento: androidx.lifecycle.Lifecycle.Event) {
+        when (evento) {
+            androidx.lifecycle.Lifecycle.Event.ON_START -> entrarEmPrimeiroPlano()
+            androidx.lifecycle.Lifecycle.Event.ON_STOP -> sairDePrimeiroPlano()
+            else -> Unit
+        }
+    }
+}
+
+internal fun interface SessaoMediaLiberavel {
+    fun liberar()
+}
+
 /**
  * Implementação real do [MotorPlayer] usando Media3 [ExoPlayer] + DASH + Widevine padrão.
  */
@@ -423,6 +450,7 @@ internal class MotorExoPlayerReal(
         .setSeekBackIncrementMs((PreferenciasPlayer.lerRetrocederSeg(contexto) * 1000L))
         .setSeekForwardIncrementMs((PreferenciasPlayer.lerAvancarSeg(contexto) * 1000L))
         .build()
+        .apply(::configurarFocoDeAudioDeVideo)
 
     private var listenerAtual: Player.Listener? = null
 
@@ -708,6 +736,25 @@ internal fun extrairInfoReproducao(player: ExoPlayer): InfoReproducaoPlayer {
         buffer = bufferSeg,
     )
 }
+
+/** Pede foco permanente de mídia; uma pausa explícita não autoriza outro app a retomar sozinho. */
+internal fun configurarFocoDeAudioDeVideo(player: ExoPlayer) {
+    val config = configuracaoFocoDeAudioDeVideo()
+    player.setAudioAttributes(config.atributos, config.tratarFocoAutomaticamente)
+}
+
+internal data class ConfiguracaoFocoAudioPlayer(
+    val atributos: androidx.media3.common.AudioAttributes,
+    val tratarFocoAutomaticamente: Boolean,
+)
+
+internal fun configuracaoFocoDeAudioDeVideo() = ConfiguracaoFocoAudioPlayer(
+    atributos = androidx.media3.common.AudioAttributes.Builder()
+        .setUsage(C.USAGE_MEDIA)
+        .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+        .build(),
+    tratarFocoAutomaticamente = true,
+)
 
 /**
  * Traduz falhas de abertura/reprodução em mensagens legíveis para a UI,
@@ -1015,6 +1062,7 @@ internal class ControladorPlayerReal(
         if (streamAtual != null) {
             encerradoParaBackground = true
         }
+        if (!motorLiberado.get()) motor.pausar()
         encerrarSessaoSincrono(liberarMotor = false)
     }
 

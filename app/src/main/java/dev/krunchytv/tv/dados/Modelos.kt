@@ -236,7 +236,7 @@ interface Repositorio {
         episodios(animeId).firstOrNull { it.id == episodioId || episodioId in it.outrosIds }
 
     /**
-     * E-mail da conta logada já mascarado (ex.: "li•••@gmail.com"), ou null quando não dá para
+     * E-mail da conta logada já mascarado (ex.: "fu•••@exemplo.com"), ou null quando não dá para
      * saber. O endereço inteiro nunca sai da camada de dados. Corpo padrão para os falsos.
      */
     suspend fun emailMascarado(): String? = null

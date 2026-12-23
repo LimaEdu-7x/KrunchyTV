@@ -32,7 +32,7 @@ class EmailMascaradoTest {
         assertEquals("a•••@example.com", mascararEmail("ab@example.com")) // 2 letras: 1
         assertEquals("a•••@example.com", mascararEmail("abc@example.com"))
         assertEquals("ab•••@example.com", mascararEmail("abcd@example.com"))
-        assertEquals("li•••@example.com", mascararEmail("lima.fictício@example.com"))
+        assertEquals("fu•••@example.com", mascararEmail("fuba.fictício@example.com"))
     }
 
     @Test
@@ -43,7 +43,7 @@ class EmailMascaradoTest {
         assertFalse("ssoa" in curto)
         assertFalse("ficticia" in longo)
         // O que vem depois de + também não aparece.
-        assertEquals("li•••@example.com", mascararEmail("li+filtro@example.com"))
+        assertEquals("fu•••@example.com", mascararEmail("fu+filtro@example.com"))
     }
 
     @Test
